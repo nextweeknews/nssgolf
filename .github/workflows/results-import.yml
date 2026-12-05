@@ -1,0 +1,41 @@
+name: One-time tournament results import
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Operation for the December 4, 2026 workbook snapshots
+        required: true
+        type: choice
+        options:
+          - verify
+          - prepare
+          - import
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-tournament-results-import
+  cancel-in-progress: false
+
+jobs:
+  results:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: github-pages
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Process the frozen results snapshots
+        run: node scripts/results-production.mjs
+        env:
+          RESULTS_IMPORT_OPERATION: ${{ inputs.operation }}
+          NSSGOLF_SUPABASE_URL: ${{ secrets.NSSGOLF_SUPABASE_URL }}
+          NSSGOLF_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.NSSGOLF_SUPABASE_SERVICE_ROLE_KEY }}

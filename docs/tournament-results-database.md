@@ -1,8 +1,8 @@
 # Tournament and event results database
 
 Design agreed on 4 December 2026, updated to describe phase one as built: the `results_*` tables, the calculations
-the sheets held as formulas, the importer and the parity check. Phase one runs on the local stack only. Page
-changes, the new admin editor, public read access, the production import and the Worker are later phases.
+the sheets held as formulas, the importer and the parity check. The one-time production import is described
+in section 6. Page changes, the new admin editor, public read access and the Worker are later phases.
 
 Sections 1, 3, 4, 6 and 7 are the agreed design. Sections 2, 5, 8 and 9 describe what exists in this repository,
 and section 10 lists where the build differs from the draft design.
@@ -213,8 +213,28 @@ Super League divisions seeded from the qualifier brackets.
    League, then Pro League, which has the most formulas and is live.
 6. Remove the Worker sheet routes, the range registry and the Google secrets once nothing reads them.
 
-The production import should run as a named, approved GitHub workflow using the secrets already stored there, and
-be safe to re-run, so the final import at cutover is the same operation that was rehearsed.
+### One-time production workbook import
+
+The manual `One-time tournament results import` workflow runs on `main` in the `github-pages` environment.
+It uses the existing Supabase service credential for project `kwaprkwemtxizorpnrzq`. The eight private
+December 4 exports are identified by SHA-256 in `scripts/results/production.mjs`. The website continues
+to use its existing data sources.
+
+1. Dispatch `results-import.yml` with `operation=prepare` to create the private `results-import-20261204`
+   Storage bucket. Verify the linked project's ref and that ordinary API roles have no read policy on its objects.
+2. From the linked clean checkout, upload each frozen workbook with the native Storage CLI. For example,
+   `supabase storage cp --experimental --linked /private/path/masters.xlsx ss:///results-import-20261204/masters.xlsx`.
+   Use the eight manifest names with the `.xlsx` extension. Keep the source files out of Git and Actions artifacts.
+3. Dispatch `results-import.yml` with `operation=import`. All eight downloads and checksums pass before
+   the first results write. The workflow claims an empty results database, loads each workbook, then reads all
+   eleven results tables and compares their counts and the workbook calculations against the rehearsal.
+   The expected outcome is 23,747 comparisons and 113 documented differences. Public job logs contain counts.
+4. A failed or interrupted import can be resumed with **Re-run failed jobs** on the original Actions run.
+   A receipt in the private bucket records the run that owns the import. After verification succeeds, further
+   import dispatches only verify. For independent readback, dispatch `operation=verify`.
+5. After that readback passes, remove each of the eight staged `.xlsx` objects with
+   `supabase storage rm --experimental --linked ss:///results-import-20261204/<name>.xlsx`. Retain the receipt.
+   Future workbook-level verification requires staging the same files again.
 
 ## 7. Decisions (agreed 4 December 2026)
 
@@ -278,7 +298,7 @@ be safe to re-run, so the final import at cutover is the same operation that was
 | `adapters/<workbook>.mjs` | One per workbook. Turns the tabs into a document: raw-input rows by natural key, plus the list of formula cells and the question that reproduces each |
 | `document.mjs` | The document: competitions, editions, stages, rounds, teams, entrants, entries, matches, games, stroke rounds, archived rows, expectations, explanations, warnings |
 | `load.mjs` | Upserts a document on the natural keys in dependency order, then removes rows of the imported editions that the document no longer has. Editions the document does not mention are untouched |
-| `database.mjs` | PostgREST client. Takes the local URL and service key from `supabase status`, refuses any host but `127.0.0.1` or `localhost`, and never prints the key |
+| `database.mjs` | PostgREST client. Local commands use the loopback URL from `supabase status`. The manual workflow uses a separate client pinned to the production project |
 | `parity.mjs` | Asks the database for every derived value and compares it with the sheet's value |
 | `synthetic-workbooks.mjs` | Invented workbooks in each real layout, used by the tests and the synthetic parity run |
 
