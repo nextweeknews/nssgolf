@@ -7,6 +7,7 @@ import { createDatabase } from "./database.mjs";
 import { loadDocument } from "./load.mjs";
 import { formatReport, sameValue } from "./parity.mjs";
 import { syntheticWorkbooks } from "./synthetic-workbooks.mjs";
+import { workbookFromObject } from "./xlsx.mjs";
 
 const build = (key) => adapterFor(key).build(syntheticWorkbooks[key]());
 const match = (document, stageKey, matchKey, editionKey = null) => document.matches.find((row) =>
@@ -120,6 +121,38 @@ test("a row dropped from the sheet is removed on the next load, other editions a
   assert.equal(database.tables.get("results_matches").size, build("masters").matches.length + build("championship").matches.length);
 });
 
+test("stale match deletion clears feeder links across batch boundaries", async () => {
+  const ids = Array.from({ length: 151 }, (_, index) => index + 1);
+  const rows = new Map(ids.map((id) => [id, {}]));
+  rows.set(151, { a_from_match_id: 1, a_from_outcome: "winner", b_from_match_id: 2, b_from_outcome: "loser" });
+  rows.set(152, { a_from_match_id: 153, a_from_outcome: "winner" });
+  rows.set(153, {});
+
+  const database = createDatabase({ url: "http://127.0.0.1", key: "fixture", fetchImpl: async (url, options) => {
+    const filter = new URL(url).searchParams.get("id");
+    const batch = new Set(filter.match(/[0-9]+/g).map(Number));
+    assert.ok(batch.size <= 150);
+    if (options.method === "PATCH") {
+      const changes = JSON.parse(options.body);
+      for (const id of batch) Object.assign(rows.get(id), changes);
+      return new Response(null, { status: 204 });
+    }
+    assert.equal(options.method, "DELETE");
+    for (const [id, row] of rows) {
+      if (batch.has(id)) continue;
+      for (const side of ["a", "b"]) {
+        const feeder = row[side + "_from_match_id"];
+        assert.equal(feeder == null, row[side + "_from_outcome"] == null);
+        assert.ok(!batch.has(feeder), `surviving match ${id} still references feeder ${feeder}`);
+      }
+    }
+    for (const id of batch) rows.delete(id);
+    return Response.json([...batch].map((id) => ({ id })));
+  } });
+  assert.equal(await database.removeIds("results_matches", ids), 151);
+  assert.deepEqual([...rows], [[152, { a_from_match_id: 153, a_from_outcome: "winner" }], [153, {}]]);
+});
+
 test("masters: feeder links, one-score matches and qualification aliases", () => {
   const document = build("masters");
   assert.deepEqual(stage(document, "qualifiers").rules, { score_required: "either", tie_winner: "b" });
@@ -174,6 +207,22 @@ test("worldopen: pairings come out of the draw as links to earlier matches", () 
   assert.equal(entrant(document, "invited two").discord_user_id, "900000000000000302");
   assert.equal(entrant(document, "not entered"), undefined);
   assert.equal(entrant(document, "open player 01").details.signup.time_zone, "UTC");
+});
+
+test("worldopen: pending pairings keep both feeder links before the winners are known", () => {
+  const workbook = workbookFromObject({
+    "2026 Results": {
+      C2: "First", E2: "Second", C3: "Third", E3: "Fourth",
+      H2: { f: 'IF(D2="","",C2)', v: "" }, H3: { f: 'IF(D3="","",C3)', v: "" },
+      J2: { f: "H2", v: "" }, L2: { f: "H3", v: "" }, O2: { f: 'IF(K2="","",J2)', v: "" },
+    },
+  });
+  const document = adapterFor("worldopen").build(workbook);
+  const pending = match(document, "bracket", "r2-1");
+  assert.ok(pending, "the round-two pairing exists before its feeders finish");
+  assert.deepEqual(pending.a, { from: { stage_key: "bracket", match_key: "r1-1" }, outcome: "winner" });
+  assert.deepEqual(pending.b, { from: { stage_key: "bracket", match_key: "r1-2" }, outcome: "winner" });
+  assert.deepEqual(document.expectations.map(({ cell }) => cell).sort(), ["H2", "H3", "J2", "L2", "O2"]);
 });
 
 test("lightningcup: sign-up answers, the rating scale, a typed winner and sets", () => {

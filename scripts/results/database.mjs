@@ -114,10 +114,22 @@ export function createDatabase({ url, key, fetchImpl = fetch }) {
     },
 
     async removeIds(table, ids) {
-      let removed = 0;
+      const batches = [];
       for (let start = 0; start < ids.length; start += 150) {
-        removed += await this.remove(table, { id: `in.(${ids.slice(start, start + 150).join(",")})` });
+        batches.push({ id: `in.(${ids.slice(start, start + 150).join(",")})` });
       }
+      if (table === "results_matches" && batches.length > 1) {
+        // Each DELETE commits separately. Detach stale matches from their feeders
+        // before any batch deletes a match that a later batch still references.
+        for (const batch of batches) {
+          const filters = { ...batch, or: "(a_from_match_id.not.is.null,b_from_match_id.not.is.null)" };
+          await request("PATCH", `${table}?${encodeFilters(filters)}`, {
+            body: { a_from_match_id: null, a_from_outcome: null, b_from_match_id: null, b_from_outcome: null },
+          });
+        }
+      }
+      let removed = 0;
+      for (const batch of batches) removed += await this.remove(table, batch);
       return removed;
     },
 

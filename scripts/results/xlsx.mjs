@@ -125,13 +125,13 @@ export class Sheet {
     return this.cells.get(ref)?.f !== undefined;
   }
 
-  // Last row at or below `fromRow` that has a value in the given column.
-  lastRowInColumn(column, fromRow = 1) {
+  // Match-discovery callers can include formulas that currently display a blank.
+  lastRowInColumn(column, fromRow = 1, { includeFormulas = false } = {}) {
     let last = 0;
     for (const [ref, cell] of this.cells) {
       const parts = splitRef(ref);
       if (parts.column !== column || parts.row < fromRow) continue;
-      if (cell.v === undefined || cell.v === "") continue;
+      if ((cell.v === undefined || cell.v === "") && !(includeFormulas && cell.f !== undefined)) continue;
       if (parts.row > last) last = parts.row;
     }
     return last;

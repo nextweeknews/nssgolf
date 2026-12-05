@@ -104,9 +104,10 @@ export function build(workbook) {
   }
 
   // Which match each winner cell belongs to, read from its own formula.
+  const lastBracketRow = (column) => results.lastRowInColumn(column, 2, { includeFormulas: true });
   const matchRows = ROUNDS.map((round) => {
     const rows = [];
-    const last = Math.max(results.lastRowInColumn(round.a, 2), results.lastRowInColumn(round.b, 2));
+    const last = Math.max(lastBracketRow(round.a), lastBracketRow(round.b));
     for (let row = 2; row <= last; row += 1) {
       if (isBlank(results.value(`${round.a}${row}`)) && isBlank(results.value(`${round.b}${row}`))
         && !results.isFormula(`${round.a}${row}`) && !results.isFormula(`${round.b}${row}`)) continue;
@@ -117,10 +118,8 @@ export function build(workbook) {
   const matchKey = (round, row) => `${round.code.toLowerCase()}-${row - 1}`;
   const winnerCells = new Map();
   ROUNDS.forEach((round, index) => {
-    const last = results.lastRowInColumn(round.winner, 2);
-    const formulaRows = new Set(results.formulaCells()
-      .map(splitRef).filter((cell) => cell.column === round.winner).map((cell) => cell.row));
-    for (let row = 2; row <= Math.max(last, ...formulaRows); row += 1) {
+    const last = lastBracketRow(round.winner);
+    for (let row = 2; row <= last; row += 1) {
       const formula = results.formula(`${round.winner}${row}`);
       if (formula === null) continue;
       const scoreCell = referencesIn(formula).find((ref) => ref.sheet === null && ref.column === round.scoreA);
