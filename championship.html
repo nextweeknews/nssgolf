@@ -1306,7 +1306,7 @@
     import { readProLeagueRange } from "/proleague/published-results.mjs";
     import { readNoptationalRows } from "/noptational-results.mjs";
     import { setAdminVisibility } from "/admin/admin-visibility.mjs?v=20260818-audited-hide";
-    import { appendHiddenTournamentRows } from "/championship-qualifier-state.mjs?v=20260818-hidden-rows";
+    import { appendHiddenTournamentRows, proLeagueRosterBlocks } from "/championship-qualifier-state.mjs?v=20261205-rosters";
 
     const supabase = createBrowserSupabaseClient();
     const isEmbeddedSettingsView = document.documentElement.classList.contains("admin-settings-embedded");
@@ -2798,21 +2798,10 @@
     }
 
     function parseProLeagueStageRosters(values){
-      const rawRows = (values || [])
-        .filter(row => Array.isArray(row) && row.some(cell => normalizeText(cell)));
-      const hasHeader = normalizeAliasKey(rawRows[0]?.[2]) === "teamplayer";
-      const rows = hasHeader ? rawRows.slice(1) : rawRows;
       const rosters = new Map();
-      for(let index = 0; index < rows.length; index += 5){
-        const teamName = normalizeText(rows[index]?.[2]);
-        if(!teamName) continue;
-        const rank = wholeNumber(rows[index]?.[0]);
-        const score = finiteNumber(rows[index]?.[3]);
-        const players = [];
-        for(let playerIndex = 1; playerIndex <= 4; playerIndex += 1){
-          const name = normalizeText(rows[index + playerIndex]?.[2]);
-          if(name) players.push(name);
-        }
+      for(const { teamRow, teamName, players } of proLeagueRosterBlocks(values, 2)){
+        const rank = wholeNumber(teamRow[0]);
+        const score = finiteNumber(teamRow[3]);
         rosters.set(normalizeNameKey(teamName), { teamName, rank, score, players });
       }
       return rosters;
@@ -2869,24 +2858,9 @@
     }
 
     function parseProLeagueChampionshipRoster(values){
-      const rawRows = (values || [])
-        .filter(row => Array.isArray(row) && row.some(cell => normalizeText(cell)));
-      const hasHeader = normalizeAliasKey(rawRows[0]?.[0]) === "teamplayer";
-      const rows = hasHeader ? rawRows.slice(1) : rawRows;
-      const teams = [];
-      for(let index = 0; index < rows.length; index += 5){
-        const teamName = normalizeText(rows[index]?.[0]);
-        if(!teamName) continue;
-        const semifinalScore = finiteNumber(rows[index]?.[1]);
-        const finalScore = finiteNumber(rows[index]?.[2]);
-        const players = [];
-        for(let playerIndex = 1; playerIndex <= 4; playerIndex += 1){
-          const name = normalizeText(rows[index + playerIndex]?.[0]);
-          if(name) players.push(name);
-        }
-        teams.push({ teamName, semifinalScore, finalScore, players });
-      }
-      return teams;
+      return proLeagueRosterBlocks(values, 0).map(({ teamRow, teamName, players }) => ({
+        teamName, semifinalScore:finiteNumber(teamRow[1]), finalScore:finiteNumber(teamRow[2]), players,
+      }));
     }
 
     async function loadProLeagueChampionshipWinners(season){

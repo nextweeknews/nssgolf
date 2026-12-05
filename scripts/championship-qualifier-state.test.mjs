@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 
-import { appendHiddenTournamentRows } from "../championship-qualifier-state.mjs";
+import { appendHiddenTournamentRows, proLeagueRosterBlocks } from "../championship-qualifier-state.mjs";
 
 test("appends scored hidden tournament players after visible rows for admins", () => {
   const visible = [{ name:"Visible", total:10, hidden:false, rank:1, rankLabel:"1", qualified:true }];
@@ -100,4 +100,20 @@ test("the World Open preserves direct qualifier field order and early draw relea
   assert.equal(rounds[0].allowMatchups, true);
   assert.equal(rounds[1].allowMatchups, false);
   assert.deepEqual(rounds[2].field, ["First", "Second"]);
+});
+
+test("Championship qualifiers keep each Pro League player in the correct five-row team block", () => {
+  const teams = ["North", "N1", "", "N3", "N4", "South", "S1", "S2", "S3", "S4"];
+  for(const nameColumn of [0, 2]){
+    const rows = teams.map(name => name ? [...Array(nameColumn).fill(""), name] : []);
+    const header = [...Array(nameColumn).fill(""), "Team/Player"];
+    for(const input of [rows, [header, ...rows]]){
+      const blocks = proLeagueRosterBlocks(input, nameColumn);
+      assert.deepEqual(blocks.map(({ teamName, players }) => [teamName, players]), [
+        ["North", ["N1", "N3", "N4"]],
+        ["South", ["S1", "S2", "S3", "S4"]],
+      ]);
+      assert.equal(blocks[1].teamRow, rows[5]);
+    }
+  }
 });
