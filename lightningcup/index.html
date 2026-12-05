@@ -1929,8 +1929,8 @@
       shouldShowRegionLabel,
     } from "/lightningcup/match-feature.js";
 
-    const WORKER_BASE = "https://small-mud-2771.nextweekmedia.workers.dev/";
-    const SHEET_ID = "1nqZpVdf8bRlNAS-a16HeW5Lp9za5bKT18GofnXI7FXQ";
+    import { readLightningCup } from "/lightningcup/published-results.mjs";
+
     const AUTH_RETURN_PATH = "/lightningcup/index.html";
     const ROUND_ORDER = ["R64", "R32", "R16", "R8", "R4", "Final"];
     const ROUND_NUMBER = { R64: 1, R32: 2, R16: 3, R8: 4, R4: 5, Final: 6 };
@@ -2601,72 +2601,11 @@
       els.topbarUserMenu.classList.add("is-visible");
     };
 
-    async function fetchSheet(range){
-      const url = new URL(WORKER_BASE);
-      url.searchParams.set("sheetId", SHEET_ID);
-      url.searchParams.set("range", range);
-      const res = await fetch(url.toString());
-      if(!res.ok) throw new Error(`Worker fetch failed (${res.status})`);
-      return res.json();
-    }
-
-    function buildActualMatchesFromSheet(raw){
-      const rows = Array.isArray(raw?.values) ? raw.values : [];
-      const buildSetScores = (row, startIndex) => [0, 1, 2].map((offset) => normalizeName(row?.[startIndex + offset]));
-      return rows.slice(1).map((r) => ({
-        id: Number(r[0]),
-        round: normalizeName(r[1]),
-        region: Number(r[2]) || 0,
-        top: {
-          seed: Number(r[3]) || null,
-          name: normalizeName(r[4]),
-          score: normalizeName(r[5]) || null,
-          setScores: buildSetScores(r, 14),
-        },
-        bottom: {
-          seed: Number(r[6]) || null,
-          name: normalizeName(r[7]),
-          score: normalizeName(r[8]) || null,
-          setScores: buildSetScores(r, 17),
-        },
-        winner: normalizeName(r[9]),
-      })).filter((m) => Number.isFinite(m.id) && ROUND_ORDER.includes(m.round));
-    }
-
-    function parsePlayers(raw){
-      const rows = Array.isArray(raw?.values) ? raw.values : [];
-      const map = new Map();
-      rows.slice(1).forEach((r) => {
-        const name = normalizeName(r[0]);
-        if(!name) return;
-        map.set(name, { name, best9: normalizeName(r[1]), best18: normalizeName(r[2]), bestGlobalScore: normalizeName(r[3]), bestGlobalRating: normalizeName(r[4]), discordId: normalizeName(r[6]) });
-      });
-      return map;
-    }
-
     function normalizeDiscordPlayerId(value){
       const raw = normalizeName(value);
       if(!raw) return "";
       const mentionMatch = raw.match(/^<@!?(\d+)>$/);
       return mentionMatch ? mentionMatch[1] : raw;
-    }
-
-    function parseSeedsNameDiscordMap(raw){
-      const rows = Array.isArray(raw?.values) ? raw.values : [];
-      const exact = new Map();
-      const lower = new Map();
-      rows.forEach((row, index) => {
-        const name = normalizeName(row?.[0]);
-        const discordId = normalizeDiscordPlayerId(row?.[2]);
-        if(!name) return;
-        if(index === 0 && name.toLowerCase() === "name") return;
-        const lowerKey = name.toLowerCase();
-        const previous = exact.get(name) || "";
-        const next = discordId || previous;
-        exact.set(name, next);
-        lower.set(lowerKey, next);
-      });
-      return { exact, lower };
     }
 
     function formatOrdinal(value){
@@ -4162,10 +4101,8 @@
     }
 
     async function loadTournament(){
-      const [bracketRaw, playersRaw, seedsRaw, eventSettingsResult] = await Promise.all([
-        fetchSheet("Bracket!A:T"),
-        fetchSheet("Form Responses!B:H"),
-        fetchSheet("Seeds!C:E"),
+      const [results, eventSettingsResult] = await Promise.all([
+        readLightningCup(TOURNAMENT_YEAR),
         supabase
           .from("bracket_event_settings")
           .select("year,event_key,display_name,edit_deadline_at,picks_public_at")
@@ -4173,13 +4110,12 @@
           .single(),
       ]);
       if(eventSettingsResult.error) throw eventSettingsResult.error;
-      state.actualMatches = buildActualMatchesFromSheet(bracketRaw);
-      state.players = parsePlayers(playersRaw);
+      state.actualMatches = results.actualMatches;
+      state.players = results.players;
       state.bracketEventSettings = eventSettingsResult.data;
       state.lockFlag = Date.now() >= Date.parse(state.bracketEventSettings.edit_deadline_at) ? "yes" : "no";
-      const seedsMaps = parseSeedsNameDiscordMap(seedsRaw);
-      state.seedDiscordMap = seedsMaps.exact;
-      state.seedDiscordMapLower = seedsMaps.lower;
+      state.seedDiscordMap = results.seedDiscordMap;
+      state.seedDiscordMapLower = results.seedDiscordMapLower;
       state.context = buildBracketContext(state.actualMatches);
       const applied = applyUserPicksToPredictedBracket(state.context, state.userPicks);
       state.predicted = applied.predicted;

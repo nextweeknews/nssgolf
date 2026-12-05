@@ -86,7 +86,9 @@ test("uses the public configuration row while preserving config.js exports", asy
   const source = await readFile(new URL("../config.js", import.meta.url), "utf8");
   assert.match(source, /\/rest\/v1\/season_configuration/);
   assert.match(source, /cache:"no-store"/);
-  assert.match(source, /NSSGOLF_SUPABASE_CONFIG/);
+  assert.match(source, /from "\.\/supabase-public-config\.mjs"/);
+  const connection = await readFile(new URL("../supabase-public-config.mjs", import.meta.url), "utf8");
+  assert.match(connection, /NSSGOLF_SUPABASE_CONFIG/);
   assert.match(source, /export const CURRENT_RANKED_LEAGUE_SEASON/);
   assert.match(source, /export const SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON/);
   assert.match(source, /export const SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE/);

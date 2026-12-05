@@ -797,16 +797,13 @@
   </main>
 
   <script type="module">
+    import { readNoptationalRows } from "/noptational-results.mjs";
     import { mountNoptationalTabs } from "/noptational-tabs.bundle.js";
     import { createBrowserSupabaseClient } from "/auth/supabase-auth.js";
 
     mountNoptationalTabs(document.getElementById("noptationalTabsRoot"));
 
     const supabase = createBrowserSupabaseClient();
-    const WORKER_URL = "https://small-mud-2771.nextweekmedia.workers.dev/";
-    const SHEET_ID = "1T7kmgUtimrOW3LaTw2hYLMFvO600SjmUDLTecL6gY00";
-    const SHEET_NAME = "Round Scores (2026)";
-    const SHEET_RANGE = `'${SHEET_NAME}'!A1:J250`;
     const MEMBER_PAGE_SIZE = 1000;
 
     const COURSES = [
@@ -832,57 +829,6 @@
     const leaderboardCard = document.getElementById("leaderboardCard");
     const leaderboardShell = document.getElementById("leaderboardShell");
     let discordMembersByUsernamePromise = null;
-
-    function normalizeValues(resp){
-      if(!resp) return [];
-      if(resp.error){
-        throw new Error(resp.error.message || "Google Sheets request failed.");
-      }
-      if(Array.isArray(resp)) return resp;
-      if(Array.isArray(resp.values)) return resp.values;
-      if(Array.isArray(resp.data?.values)) return resp.data.values;
-      if(Array.isArray(resp.result?.values)) return resp.result.values;
-      return [];
-    }
-
-    async function readWorkerResponse(response){
-      const text = await response.text();
-      let payload = null;
-      try{
-        payload = text ? JSON.parse(text) : null;
-      }catch(e){
-        if(!response.ok) throw new Error(`Worker request failed (${response.status}).`);
-        throw new Error("Worker returned an unreadable response.");
-      }
-
-      if(!response.ok){
-        const message = payload?.error?.message || payload?.message || text;
-        throw new Error(`Worker request failed (${response.status}). ${message}`.trim());
-      }
-      return normalizeValues(payload);
-    }
-
-    async function fetchRange(range){
-      const payload = { sheetId:SHEET_ID, range };
-
-      try{
-        const response = await fetch(WORKER_URL, {
-          method:"POST",
-          headers:{ "Content-Type":"application/json" },
-          body:JSON.stringify(payload),
-        });
-        return await readWorkerResponse(response);
-      }catch(e){
-        if(e?.message && !/Failed to fetch|NetworkError|Load failed/i.test(e.message)){
-          throw e;
-        }
-      }
-
-      const url = new URL(WORKER_URL);
-      url.searchParams.set("sheetId", SHEET_ID);
-      url.searchParams.set("range", range);
-      return readWorkerResponse(await fetch(url.toString()));
-    }
 
     function escapeHtml(value){
       return String(value ?? "")
@@ -1174,7 +1120,7 @@
 
     async function loadLeaderboard(){
       try{
-        const values = await fetchRange(SHEET_RANGE);
+        const values = await readNoptationalRows();
         const players = buildPlayers(values);
         if(!players.length){
           showStatus("No leaderboard rows found yet.");

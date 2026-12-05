@@ -925,14 +925,13 @@
   <script type="module" src="/site-topbar.js?v=d2e1e33e4105"></script>
   <script type="module">
     import { createBrowserSupabaseClient } from "/auth/supabase-auth.js";
+    import { readPublishedWorldCup } from "/published-worldcup.mjs";
     import { mountWorldCupTabs } from "/worldcup-tabs.bundle.js?v=20260609-rosters3";
     import {
       WORLD_CUP_YEARS,
-      fetchWorldCupValues,
       findWorldCupTeamNamesForDiscordId,
       getWorldCupMatchOutcome,
       normalizeWorldCupDiscordId,
-      parseWorldCupSheet,
       worldCupMatchesForTeam,
       worldCupRoundLabel,
       worldCupFlagForTeam,
@@ -1030,7 +1029,10 @@
 
     async function loadYearData(year){
       if(dataCache.has(year)) return dataCache.get(year);
-      const promise = fetchWorldCupValues(year).then(values => parseWorldCupSheet(values, { year }));
+      const promise = readPublishedWorldCup(year).catch(error => {
+        dataCache.delete(year);
+        throw error;
+      });
       dataCache.set(year, promise);
       return promise;
     }

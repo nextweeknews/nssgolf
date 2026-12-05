@@ -66,3 +66,38 @@ test("World Cup data requests bypass browser caches", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("the Lightning Cup distinguishes an advancing bye from a scored bracket pick", async () => {
+  const { lightningCupResults } = await import("../lightningcup/published-results.mjs");
+  const bracket = {
+    stages:[{ id:1, stage_key:"bracket" }],
+    entrants:[{ id:2, display_name:"Player", discord_user_id:"12345", details:{} }],
+    stage_entries:[{ stage_id:1, entrant_id:2, seed:3, slot:1 }],
+    matches:[{ id:7, stage_id:1, round_code:"R64", match_number:1, group_key:"1" }],
+    bracket_state:[{ match_id:7, a_entrant_id:2, b_is_bye:true, winner_side:"a", status:"bye" }],
+    match_games:[],
+  };
+  const results = lightningCupResults(bracket);
+  assert.equal(results.seedDiscordMap.get("Player"), "12345");
+  const [match] = results.actualMatches;
+  assert.equal(match.winner, "");
+  assert.deepEqual(match.top, { name:"Player", seed:3, score:null, setScores:["", "", ""] });
+  assert.equal(match.bottom.name, "BYE");
+});
+
+test("the World Open preserves direct qualifier field order and early draw releases", async () => {
+  const { worldOpenResults } = await import("../worldopen/published-results.mjs");
+  const bracket = {
+    stages:[{ id:1, stage_key:"bracket", rules:{ draw_released:{ R1:true, R2:false } } }],
+    entrants:[{ id:2, display_name:"First" }, { id:3, display_name:"Second" }],
+    stage_entries:[
+      { stage_id:1, entrant_id:3, details:{ enters_at:"R32", field_order:2 } },
+      { stage_id:1, entrant_id:2, details:{ enters_at:"R32", field_order:1 } },
+    ],
+    matches:[], bracket_state:[], match_games:[],
+  };
+  const { rounds } = worldOpenResults(bracket);
+  assert.equal(rounds[0].allowMatchups, true);
+  assert.equal(rounds[1].allowMatchups, false);
+  assert.deepEqual(rounds[2].field, ["First", "Second"]);
+});

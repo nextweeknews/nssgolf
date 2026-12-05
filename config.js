@@ -1,15 +1,8 @@
 import { DEFAULT_SEASON_CONFIGURATION, normalizeSeasonConfiguration } from "./season-configuration-core.mjs";
 
-const DEFAULT_SUPABASE_URL = "https://kwaprkwemtxizorpnrzq.supabase.co";
-const DEFAULT_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_gJ6-wdgZYpDBF1YxxNrlLg_BrtYUeL_";
-const CONFIG_PROMISE_KEY = Symbol.for("nssgolf.seasonConfiguration");
-const runtimeConfig = globalThis.NSSGOLF_SUPABASE_CONFIG || {};
-const SUPABASE_URL = (String(runtimeConfig.url || "").trim() || DEFAULT_SUPABASE_URL).replace(/\/+$/, "");
-const SUPABASE_PUBLISHABLE_KEY = String(runtimeConfig.publishableKey || "").trim() || DEFAULT_SUPABASE_PUBLISHABLE_KEY;
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./supabase-public-config.mjs";
 
-if(/service[_-]?role/i.test(SUPABASE_PUBLISHABLE_KEY)){
-  throw new Error("Season configuration requires a publishable key, not a service-role key.");
-}
+const CONFIG_PROMISE_KEY = Symbol.for("nssgolf.seasonConfiguration");
 
 async function loadSeasonConfiguration(){
   const controller = new AbortController();

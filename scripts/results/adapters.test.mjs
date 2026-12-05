@@ -236,7 +236,8 @@ test("worldopen: pairings come out of the draw as links to earlier matches", () 
   // Round of 32: a player typed straight into the field, and a round-2 winner.
   assert.deepEqual(match(document, "bracket", "r32-1").a, { from: { stage_key: "bracket", match_key: "r2-1" }, outcome: "winner" });
   assert.deepEqual(match(document, "bracket", "r32-1").b, { entrant: "invited two" });
-  assert.equal(entry(document, "bracket", "entrant:invited two").details.enters_at, "R32");
+  assert.deepEqual(entry(document, "bracket", "entrant:invited two").details, { enters_at:"R32", field_order:2 });
+  assert.deepEqual(stage(document, "bracket").rules.draw_released, { R1:false, R2:false });
   assert.deepEqual(match(document, "bracket", "qf-1").a, { from: { stage_key: "bracket", match_key: "r16-1" }, outcome: "winner" });
   assert.deepEqual(stage(document, "bracket").rules.first_to, { R32: 3, R16: 3, QF: 4 });
   assert.equal(entrant(document, "invited two").discord_user_id, "900000000000000302");

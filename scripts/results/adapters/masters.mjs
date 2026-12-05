@@ -124,7 +124,7 @@ export function build(workbook) {
     if (isBlank(name)) continue;
     document.annotateEntrant(edition, String(name), {
       discordId: asDiscordId(qualifierSheet.value(`A${row}`)),
-      details: { qualification: qualifierSheet.text(`C${row}`) || null, qualification_list_name: String(name).trim() },
+      details: { qualification_order: row, qualification: qualifierSheet.text(`C${row}`) || null, qualification_list_name: String(name).trim() },
     });
   }
 

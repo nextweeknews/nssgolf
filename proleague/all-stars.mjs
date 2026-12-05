@@ -31,7 +31,7 @@ export function normalizeAllStars(rows){
           rounds.slice(0, 2).some(Number.isFinite) ? rounds.slice(0, 2).filter(Number.isFinite).reduce((a, b) => a + b, 0) : null,
           rounds.slice(2, 4).some(Number.isFinite) ? rounds.slice(2, 4).filter(Number.isFinite).reduce((a, b) => a + b, 0) : null,
         ],
-        score: best.length ? best.reduce((a, b) => a + b, 0) : (toNumber(row?.[1]) ?? 0),
+        score: toNumber(row?.[1]) ?? 0,
         played: playedRounds.length,
       };
     })
@@ -59,10 +59,10 @@ if (typeof process !== "undefined" && decodeURIComponent(new URL(import.meta.url
     ["One", "-45", "-24", "-21"],
     ["Two", "0"],
     ["Tie", "-45", "-20", "-25"],
-    ["Solo", "-45", "-45"],
+    ["Solo", "0", "-45"],
     ["Best", "-60", "-30", "-30", "-30", "-10"],
   ]);
-  if (result.map(({ name, rank, score }) => `${name}:${rank}:${score}`).join("|") !== "Best:1:-60|One:2:-45|Tie:2:-45|Solo:2:-45|Two:5:0") throw new Error("All-Stars ranking check failed");
+  if (result.map(({ name, rank, score }) => `${name}:${rank}:${score}`).join("|") !== "Best:1:-60|One:2:-45|Tie:2:-45|Solo:4:0|Two:5:0") throw new Error("All-Stars ranking check failed");
   if (result[0].best.join(",") !== "-30,-30" || result[0].weekTotals.join(",") !== "-60,-40" || result[0].countedRoundIndices.join(",") !== "0,1") throw new Error("All-Stars score check failed");
   console.log("All-Stars checks passed");
 }

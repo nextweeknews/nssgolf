@@ -897,16 +897,11 @@
   <script type="module">
     import { createBrowserSupabaseClient } from "/auth/supabase-auth.js?v=20260817-singleton";
 
+    import { readTournamentEdition } from "/tournament-results.mjs";
+    import { mastersPageResults } from "/masters-results.mjs";
+
     const supabase = createBrowserSupabaseClient();
-    const WORKER_URL = "https://small-mud-2771.nextweekmedia.workers.dev/";
-    const FETCH_NO_STORE = { cache:"no-store" };
     const VIEW_QUERY_PARAM = "view";
-    const MASTERS_SHEET = {
-      sheetId:"16r1G1StlWQflPjAqFbHip_Y3hRo85F6iS3jYyK25CwE",
-      qualifiersRange:"'Qualifiers'!A:T",
-      bracketRange:"'Bracket'!A1:R16",
-      discordIdsRange:"'Discord IDs'!A:B",
-    };
     const BRACKET_ROUNDS = [
       { key:"R16", label:"Round of 16", matches:8 },
       { key:"R8", label:"Quarterfinals", matches:4 },
@@ -960,235 +955,6 @@
         .replace(/'/g, "&#39;");
     }
 
-    function normalizeValues(resp){
-      if(!resp) return [];
-      if(Array.isArray(resp)) return resp;
-      if(Array.isArray(resp.values)) return resp.values;
-      if(Array.isArray(resp.data?.values)) return resp.data.values;
-      if(Array.isArray(resp.result?.values)) return resp.result.values;
-      return [];
-    }
-
-    function parseSheetRange(range){
-      const text = normalizeText(range);
-      const match = text.match(/^'([^']+)'!(.+)$/) || text.match(/^([^!]+)!(.+)$/);
-      if(match) return { sheetName:match[1], a1:match[2] };
-      return { sheetName:"", a1:text };
-    }
-
-    function parseGvizResponse(text){
-      const match = String(text || "").match(/google\.visualization\.Query\.setResponse\((.*)\);?\s*$/s);
-      if(!match) throw new Error("Unable to parse Google Sheets response.");
-      const payload = JSON.parse(match[1]);
-      const rows = payload?.table?.rows ?? [];
-      return rows.map(row => (row.c ?? []).map(cell => cell?.v ?? ""));
-    }
-
-    async function fetchSheetRangeGviz(sheetId, range){
-      const { sheetName, a1 } = parseSheetRange(range);
-      const url = new URL(`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq`);
-      url.searchParams.set("tqx", "out:json");
-      if(sheetName) url.searchParams.set("sheet", sheetName);
-      if(a1) url.searchParams.set("range", a1);
-      const response = await fetch(url.toString(), FETCH_NO_STORE);
-      if(!response.ok){
-        const text = await response.text().catch(() => "");
-        throw new Error(`Google Sheets request failed (${response.status}). ${text}`.trim());
-      }
-      return parseGvizResponse(await response.text());
-    }
-
-    async function fetchSheetRange(sheetId, range){
-      const payload = { sheetId, range };
-      try{
-        const response = await fetch(WORKER_URL, {
-          ...FETCH_NO_STORE,
-          method:"POST",
-          headers:{ "Content-Type":"application/json" },
-          body:JSON.stringify(payload),
-        });
-        if(response.ok) return normalizeValues(await response.json());
-      }catch{
-      }
-
-      try{
-        const url = new URL(WORKER_URL);
-        url.searchParams.set("sheetId", sheetId);
-        url.searchParams.set("range", range);
-        const response = await fetch(url.toString(), FETCH_NO_STORE);
-        if(response.ok) return normalizeValues(await response.json());
-      }catch{
-      }
-
-      return fetchSheetRangeGviz(sheetId, range);
-    }
-
-    function splitCsvLine(value){
-      const text = normalizeText(value);
-      if(!text) return [];
-      const cells = [];
-      let current = "";
-      let inQuotes = false;
-      for(let index = 0; index < text.length; index += 1){
-        const char = text[index];
-        const nextChar = text[index + 1];
-        if(char === "\"" && inQuotes && nextChar === "\""){
-          current += "\"";
-          index += 1;
-        }else if(char === "\""){
-          inQuotes = !inQuotes;
-        }else if(char === "," && !inQuotes){
-          cells.push(current);
-          current = "";
-        }else{
-          current += char;
-        }
-      }
-      cells.push(current);
-      return cells.map(normalizeText).filter(Boolean);
-    }
-
-    function splitQualifications(value){
-      return normalizeText(value)
-        .split(/\r?\n|;/)
-        .flatMap(splitCsvLine)
-        .filter(Boolean);
-    }
-
-    function isHeaderRow(row){
-      const idCell = normalizeText(row?.[0]).toLowerCase();
-      const qualificationCell = normalizeText(row?.[2]).toLowerCase();
-      return idCell === "discord id" || qualificationCell === "qualification" || qualificationCell === "qualifications";
-    }
-
-    function parseQualifierRows(rows){
-      return rows
-        .filter(row => !isHeaderRow(row))
-        .map((row, index) => {
-          const discordId = normalizeDiscordId(row?.[0]);
-          const qualifications = splitQualifications(row?.[2]);
-          return { discordId, qualifications, sourceIndex:index };
-        })
-        .filter(row => row.discordId && row.qualifications.length);
-    }
-
-    function normalizeBracketRound(value){
-      const text = normalizeText(value);
-      const normalized = text.toLowerCase().replace(/[\s_-]+/g, "");
-      if(["r16", "roundof16", "16"].includes(normalized)) return "R16";
-      if(["r8", "roundof8", "quarterfinal", "quarterfinals", "qf", "8"].includes(normalized)) return "R8";
-      if(["r4", "roundof4", "semifinal", "semifinals", "sf", "4"].includes(normalized)) return "R4";
-      if(["f", "final", "finals", "championship"].includes(normalized)) return "Final";
-      return text;
-    }
-
-    function bracketScore(value){
-      const text = normalizeText(value);
-      if(!text) return "";
-      const number = Number(text);
-      return Number.isFinite(number) ? String(number) : text;
-    }
-
-    function parseQualifierBracketParticipants(rows){
-      const participants = [];
-      rows.forEach((row) => {
-        const bracketDiscordId = normalizeDiscordId(row?.[4]);
-        const bracketName = normalizeText(row?.[5]);
-        if(bracketDiscordId && bracketName) participants.push({ discordId:bracketDiscordId, name:bracketName });
-
-        const qualifierDiscordId = normalizeDiscordId(row?.[0]);
-        const qualifierName = normalizeText(row?.[1]);
-        if(qualifierDiscordId && qualifierName) participants.push({ discordId:qualifierDiscordId, name:qualifierName });
-      });
-      return participants;
-    }
-
-    function bracketParticipantMap(participants){
-      const discordIdsByName = new Map();
-      participants.forEach((participant) => {
-        discordIdsByName.set(normalizeNameKey(participant.name), participant.discordId);
-      });
-      return discordIdsByName;
-    }
-
-    function qualifierBracketSortValue(match){
-      const idText = normalizeText(match?.id);
-      const exact = Number(idText);
-      if(Number.isFinite(exact)) return exact;
-      const embedded = idText.match(/\d+/);
-      return embedded ? Number(embedded[0]) : Number(match?.sourceIndex || 0);
-    }
-
-    function qualifierBracketSlot({ name, score, gameScores = [], suddenDeath = "", discordIdsByName }){
-      return {
-        seed:null,
-        name:normalizeText(name),
-        discordId:discordIdsByName.get(normalizeNameKey(name)) || "",
-        score:bracketScore(score),
-        gameScores:(Array.isArray(gameScores) ? gameScores : []).map(bracketScore).filter(Boolean),
-        suddenDeath:bracketScore(suddenDeath),
-      };
-    }
-
-    function parseQualifierBracketMatches(rows, participants){
-      const discordIdsByName = bracketParticipantMap(participants);
-      return rows
-        .map((row, index) => ({
-          id:normalizeText(row?.[7]) || `${index + 1}`,
-          sourceIndex:index,
-          round:normalizeBracketRound(row?.[8]),
-          top:qualifierBracketSlot({
-            name:row?.[9],
-            gameScores:[row?.[10], row?.[11], row?.[12]],
-            score:row?.[13],
-            discordIdsByName,
-          }),
-          bottom:qualifierBracketSlot({
-            name:row?.[14],
-            gameScores:[row?.[15], row?.[16], row?.[17]],
-            score:row?.[18],
-            discordIdsByName,
-          }),
-          winner:normalizeText(row?.[19]),
-        }))
-        .filter(match => (
-          BRACKET_ROUNDS.some(round => round.key === match.round) &&
-          match.id
-        ))
-        .sort((left, right) => qualifierBracketSortValue(left) - qualifierBracketSortValue(right));
-    }
-
-    function parseBracketDiscordIds(rows){
-      return rows
-        .map(row => ({ name:normalizeText(row?.[0]), discordId:normalizeDiscordId(row?.[1]) }))
-        .filter(participant => participant.name && participant.discordId);
-    }
-
-    function parseMastersBracketMatches(rows, participants){
-      const discordIdsByName = bracketParticipantMap(participants);
-      return rows
-        .map((row, index) => ({
-          id:`${index + 1}`,
-          round:normalizeBracketRound(row?.[0]),
-          top:qualifierBracketSlot({
-            name:row?.[1],
-            gameScores:row?.slice(2, 7),
-            suddenDeath:row?.[7],
-            score:row?.[8],
-            discordIdsByName,
-          }),
-          bottom:qualifierBracketSlot({
-            name:row?.[9],
-            gameScores:row?.slice(10, 15),
-            suddenDeath:row?.[15],
-            score:row?.[16],
-            discordIdsByName,
-          }),
-          winner:normalizeText(row?.[17]),
-        }))
-        .filter(match => BRACKET_ROUNDS.some(round => round.key === match.round));
-    }
-
     function qualificationKind(qualification){
       const text = normalizeText(qualification);
       if(/^defending champion$/i.test(text)) return "defending";
@@ -1229,9 +995,9 @@
       return `<span class="qualification-chip ${chipClass(qualification)}">${label}</span>`;
     }
 
-    function memberDisplayName(discordId){
+    function memberDisplayName(discordId, listedName){
       const member = state.members.get(discordId);
-      return normalizeText(member?.display_name) || normalizeText(member?.username) || discordId || "Player";
+      return normalizeText(member?.display_name) || normalizeText(member?.username) || listedName || discordId || "Player";
     }
 
     function avatarUrlFor(discordId){
@@ -1240,7 +1006,7 @@
     }
 
     function renderPlayer(row, { large = false } = {}){
-      const displayName = memberDisplayName(row.discordId);
+      const displayName = memberDisplayName(row.discordId, row.name);
       const avatarClass = large ? "defending-champion-avatar" : "qualifier-avatar";
       const nameClass = large ? "defending-champion-name" : "qualifier-name";
       const linkClass = large ? "defending-champion-player" : "qualifier-player-link";
@@ -1493,15 +1259,7 @@
       renderQualifiers();
       renderMastersBracket();
       try{
-        const [qualifierRows, bracketRows, discordIdRows] = await Promise.all([
-          fetchSheetRange(MASTERS_SHEET.sheetId, MASTERS_SHEET.qualifiersRange),
-          fetchSheetRange(MASTERS_SHEET.sheetId, MASTERS_SHEET.bracketRange),
-          fetchSheetRange(MASTERS_SHEET.sheetId, MASTERS_SHEET.discordIdsRange),
-        ]);
-        state.qualifiers = parseQualifierRows(qualifierRows);
-        state.qualifierBracketParticipants = parseQualifierBracketParticipants(qualifierRows);
-        state.qualifierBracketMatches = parseQualifierBracketMatches(qualifierRows, state.qualifierBracketParticipants);
-        state.bracketMatches = parseMastersBracketMatches(bracketRows, parseBracketDiscordIds(discordIdRows));
+        Object.assign(state, mastersPageResults(await readTournamentEdition("masters", "2026")));
         try{
           await loadMembers();
         }catch(error){

@@ -4,6 +4,11 @@ import { dirname, extname, join, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { adapterFor } from "./results/adapters/index.mjs";
+import { createDatabase } from "./results/database.mjs";
+import { loadDocument } from "./results/load.mjs";
+import { syntheticWorkbooks } from "./results/synthetic-workbooks.mjs";
+
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const projectId = "nssgolf";
 const networkId = "nssgolf-local";
@@ -253,6 +258,12 @@ async function reset() {
   runSupabase(["db", "reset", "--local"]);
   await waitForAuth(status.API_URL);
   await bootstrapIdentities(status);
+  const database = createDatabase({ url: status.API_URL, key: status.SECRET_KEY });
+  for (const [competition, makeWorkbook] of Object.entries(syntheticWorkbooks)) {
+    const document = adapterFor(competition).build(makeWorkbook({ includePagePeriods: true }));
+    for (const edition of document.editions) edition.status = "published";
+    await loadDocument(document, database);
+  }
   verify();
   console.log(`Local data is ready. Run \`npm run dev\`, then open http://${appHost}:${appPort}/__local/login.`);
 }
@@ -390,6 +401,17 @@ async function smoke() {
     });
     if (!Array.isArray(publicRows) || publicRows.length !== 3) throw new Error("Public local GPI fixture was unavailable.");
 
+    for (const [competition, edition] of Object.entries({
+      masters: "2026", championship: "2026", noptational: "2026", lightningcup: "2026",
+      worldopen: "2026", worldcup: "2025", proleague: "7", superleague: "6",
+    })) {
+      const result = await requestJson(`${status.API_URL}/rest/v1/rpc/published_tournament_results`, {
+        key: status.PUBLISHABLE_KEY, body: { p_competition: competition, p_edition: edition },
+      });
+      if (!result?.entrants?.length || !(result.matches?.length || result.stroke_rounds?.length)) {
+        throw new Error(`No published tournament fixture for ${competition} ${edition}.`);
+      }
+    }
     const [adminSession, playerSession] = await Promise.all(users.map((user) => signIn(status, user.email)));
     const actor = async (session) => requestJson(`${status.API_URL}/rest/v1/rpc/get_my_discord_actor`, {
       key: status.PUBLISHABLE_KEY,

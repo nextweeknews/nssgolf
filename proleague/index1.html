@@ -1380,9 +1380,8 @@
     </div>
   </div>
 
-  <script>
-    const WORKER_URL  = "https://small-mud-2771.nextweekmedia.workers.dev/";
-    const SHEET_ID    = "1qIM0HKhx9Y-3eCJCFzBqrbATwiPrK3C1ynATwZzRC1o";
+  <script type="module">
+    import { readProLeagueRange as fetchRange } from "./published-results.mjs";
     const REFRESH_MS  = 60000;
 
     // set via ?currentSeason=6
@@ -1432,40 +1431,6 @@
       if (!name) return null;
       const key = String(name).trim().toUpperCase();
       return TEAM_STYLES[key] || null;
-    }
-
-    function normalizeValues(resp){
-      if(!resp) return [];
-      if(Array.isArray(resp)) return resp;
-      if(Array.isArray(resp.values)) return resp.values;
-      if(Array.isArray(resp.data?.values)) return resp.data.values;
-      if(Array.isArray(resp.result?.values)) return resp.result.values;
-      return [];
-    }
-
-    async function fetchRange(range){
-      const payload = { sheetId: SHEET_ID, range };
-
-      // POST first
-      try{
-        const r = await fetch(WORKER_URL, {
-          method:"POST",
-          headers:{ "Content-Type":"application/json" },
-          body: JSON.stringify(payload),
-        });
-        if(r.ok) return normalizeValues(await r.json());
-      }catch(e){}
-
-      // fallback GET
-      const u = new URL(WORKER_URL);
-      u.searchParams.set("sheetId", SHEET_ID);
-      u.searchParams.set("range", range);
-      const r2 = await fetch(u.toString());
-      if(!r2.ok){
-        const text = await r2.text().catch(()=>"");
-        throw new Error(`Worker request failed (${r2.status}). ${text}`.trim());
-      }
-      return normalizeValues(await r2.json());
     }
 
     function rowHasAnyValue(row){
@@ -1570,7 +1535,7 @@
     }
 
     function parseTeamRosters(values){
-      const cleaned = (values || []).filter(rowHasAnyValue);
+      const cleaned = values || [];
       const byTeam = new Map();
       const byPlayer = new Map();
       const playerTeamByName = new Map();

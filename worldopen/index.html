@@ -700,62 +700,13 @@
     </div>
   </div>
 
-  <script>
-    const WORKER_URL = "https://small-mud-2771.nextweekmedia.workers.dev/";
-    const SHEET_ID   = "1WcRVGmEpQkRDTwe8aDfQgxuDoapvLxAdSjnqg4PHgXM";
-    const SHEET_NAME = "2026 Results";
-    const REFRESH_MS = 60000;
+  <script type="module">
+    import { readWorldOpen, WORLD_OPEN_ROUNDS as ROUNDS } from "/worldopen/published-results.mjs";
 
     // Signup closes: January 15, 2026 at 10:30 AM US Central
     // Use fixed offset for CST (-06:00). (Jan 15 is standard time.)
     const SIGNUP_CLOSE_ISO = "2026-01-15T10:30:00-06:00";
     const SIGNUP_CLOSE_MS  = Date.parse(SIGNUP_CLOSE_ISO);
-
-    // Round 1 matchups gated by F1, Round 2 matchups gated by M1.
-    const ROUNDS = [
-      { key:"r1", title:"FIRST ROUND",      field:"A2:A65", fieldSize:64, matchups:"C2:F33",  matchSize:32, showFlag:"F1:F1" },
-      { key:"r2", title:"SECOND ROUND",     field:"H2:H33", fieldSize:32, matchups:"J2:M17",  matchSize:16, showFlag:"M1:M1" },
-      { key:"r3", title:"ROUND OF 32",      field:"O2:O17", fieldSize:16, byes:"O18:O33", byesSize:16, matchups:"Q2:T17", matchSize:16 },
-      { key:"r4", title:"ROUND OF 16",      field:"V2:V17", fieldSize:16, matchups:"X2:AA9",  matchSize:8 },
-      { key:"r5", title:"QUARTERFINALS",    field:"AC2:AC9",fieldSize:8,  matchups:"AE2:AH5", matchSize:4 },
-      { key:"r6", title:"SEMI-FINALS",      field:"AJ2:AJ5",fieldSize:4,  matchups:"AL2:AO3", matchSize:2 },
-      { key:"r7", title:"FINALS",           field:"AQ2:AQ3",fieldSize:2,  matchups:"AS2:AV2", matchSize:1, champion:"AX2:AX2" },
-    ];
-
-    function normalizeValues(resp){
-      if(!resp) return [];
-      if(Array.isArray(resp)) return resp;
-      if(Array.isArray(resp.values)) return resp.values;
-      if(Array.isArray(resp.data?.values)) return resp.data.values;
-      if(Array.isArray(resp.result?.values)) return resp.result.values;
-      return [];
-    }
-
-    async function fetchRange(a1){
-      const range = `'${SHEET_NAME}'!${a1}`;
-      const payload = { sheetId: SHEET_ID, range };
-
-      // POST first
-      try{
-        const r = await fetch(WORKER_URL, {
-          method:"POST",
-          headers:{ "Content-Type":"application/json" },
-          body: JSON.stringify(payload),
-        });
-        if(r.ok) return normalizeValues(await r.json());
-      }catch(e){}
-
-      // fallback GET
-      const u = new URL(WORKER_URL);
-      u.searchParams.set("sheetId", SHEET_ID);
-      u.searchParams.set("range", range);
-      const r2 = await fetch(u.toString());
-      if(!r2.ok){
-        const text = await r2.text().catch(()=> "");
-        throw new Error(`Worker request failed (${r2.status}). ${text}`.trim());
-      }
-      return normalizeValues(await r2.json());
-    }
 
     function escapeHtml(s){
       return String(s ?? "")
@@ -766,7 +717,6 @@
         .replace(/'/g,"&#39;");
     }
 
-    // Points: display EXACTLY what is in the sheet.
     function fmtPoints(v){
       const s = String(v ?? "").trim();
       return s === "" ? "—" : s;
@@ -777,33 +727,6 @@
       if (!s) return null;
       const n = Number(s);
       return Number.isFinite(n) ? n : null;
-    }
-
-    function extractColumnFixed(values, expected){
-      const out = [];
-      for(let i=0;i<expected;i++){
-        const raw = values?.[i]?.[0] ?? "";
-        out.push(String(raw ?? ""));
-      }
-      return out;
-    }
-
-    function extractMatchupsFixed(values, expected){
-      const out = [];
-      for(let i=0;i<expected;i++){
-        const r = values?.[i] ?? [];
-        out.push({
-          p1: String(r?.[0] ?? ""),
-          s1: r?.[1] ?? "",
-          p2: String(r?.[2] ?? ""),
-          s2: r?.[3] ?? "",
-        });
-      }
-      return out;
-    }
-
-    function readSingleCell(values){
-      return String(values?.[0]?.[0] ?? "").trim();
     }
 
     function nonEmptyTrim(list){
@@ -818,10 +741,6 @@
       const advanced = fixed.filter(v => String(v ?? "").trim() !== "");
       const blanks   = fixed.filter(v => String(v ?? "").trim() === "");
       return advanced.concat(blanks);
-    }
-
-    function allowMatchupsFromFlag(flagText){
-      return String(flagText ?? "").trim().toLowerCase() === "yes";
     }
 
     function isByeName(s){
@@ -844,8 +763,7 @@
       });
     }
 
-    async function findLatestRoundIndexWithMatchups(){
-      const roundData = await Promise.all(ROUNDS.map((round)=> fetchRoundData(round)));
+    function findLatestRoundIndexWithMatchups(roundData){
       let latestIndex = 0;
       roundData.forEach((data, idx)=>{
         if (data.allowMatchups && hasMatchupData(data.matchups)){
@@ -911,7 +829,7 @@
     const championName = document.getElementById("championName");
 
     let currentRoundIndex = 0;
-    const roundCache = new Map();
+    let roundData = [];
 
     function isBigRound(idx){
       return idx >= 4; // Quarterfinals+
@@ -937,10 +855,11 @@
     }
 
     function setRoundIndex(idx){
+      if(!roundData.length) return;
       currentRoundIndex = Math.max(0, Math.min(ROUNDS.length - 1, idx));
       applyRoundSizing();
       applyFinalsLayout();
-      renderRoundFromCacheOrFetch();
+      renderRound();
       syncNavButtons();
 
       const params = new URLSearchParams(location.search);
@@ -1112,80 +1031,43 @@
       championName.classList.toggle("empty", !clean);
     }
 
-    async function fetchRoundData(round){
-      if(roundCache.has(round.key)) return roundCache.get(round.key);
-
-      const tasks = [
-        fetchRange(round.field),
-        fetchRange(round.matchups),
-        round.byes ? fetchRange(round.byes) : Promise.resolve([]),
-        round.champion ? fetchRange(round.champion) : Promise.resolve([]),
-        round.showFlag ? fetchRange(round.showFlag) : Promise.resolve([]),
-      ];
-
-      const [fieldVals, matchupVals, byesVals, champVals, flagVals] = await Promise.all(tasks);
-
-      const flagText = round.showFlag ? readSingleCell(flagVals) : "yes";
-      const allowMatchups = round.showFlag ? allowMatchupsFromFlag(flagText) : true;
-
-      const data = {
-        field: extractColumnFixed(fieldVals, round.fieldSize),
-        matchups: extractMatchupsFixed(matchupVals, round.matchSize),
-        byes: round.byes ? extractColumnFixed(byesVals, round.byesSize || 0) : [],
-        champion: round.champion ? (champVals?.[0]?.[0] ?? "") : "",
-        allowMatchups,
-      };
-
-      roundCache.set(round.key, data);
-      return data;
-    }
-
-    async function renderRoundFromCacheOrFetch(){
+    function renderRound(){
       const round = ROUNDS[currentRoundIndex];
       roundTitle.textContent = round.title;
 
-      try{
-        const data = await fetchRoundData(round);
+      const data = roundData[currentRoundIndex];
 
-        // matchups (always show TBD structure; BYE matches removed into BYES card)
-        renderMatchupsGrid(data.matchups, round.matchSize, data.allowMatchups);
+      // matchups (always show TBD structure; BYE matches removed into BYES card)
+      renderMatchupsGrid(data.matchups, round.matchSize, data.allowMatchups);
 
-        // fields
-        if(round.key === "r1"){
-          renderRangeRound1(data.field); // no blanks in list
-        }else if(round.key === "r3"){
-          renderRangeFixed("Field", data.byes, round.byesSize || 16);
-        }else if(round.key !== "r7"){
-          renderRangeFixed("Field", data.field, round.fieldSize); // advanced first, TBD last
-        }
-
-        // round 3 "season 10 top 16" list
-        if(round.key === "r3"){
-          renderByesFixed(data.field, round.fieldSize || 16);
-          round2Header.classList.remove("hidden");
-          rangePane.insertBefore(round2Header, fieldList);
-          rangePane.insertBefore(byesBlock, round2Header);
-        }else{
-          byesBlock.classList.add("hidden");
-          byesList.innerHTML = "";
-          round2Header.classList.add("hidden");
-        }
-
-        // finals champion
-        if(round.key === "r7"){
-          renderChampion(data.champion);
-        }
-
-        statusCard.style.display = "none";
-        roundCard.style.display = "";
-      }catch(err){
-        statusCard.style.display = "";
-        roundCard.style.display = "none";
-        statusCard.innerHTML =
-          `<div class="error"><b>Couldn’t load bracket</b>` +
-          `<div style="margin-top:8px;opacity:.85;">${escapeHtml(err.message || "Failed to load.")}</div></div>`;
-        console.error(err);
+      // fields
+      if(round.key === "r1"){
+        renderRangeRound1(data.field); // no blanks in list
+      }else if(round.key === "r3"){
+        renderRangeFixed("Field", data.byes, round.byesSize || 16);
+      }else if(round.key !== "r7"){
+        renderRangeFixed("Field", data.field, round.fieldSize); // advanced first, TBD last
       }
+
+      // round 3 "season 10 top 16" list
+      if(round.key === "r3"){
+        renderByesFixed(data.field, round.fieldSize || 16);
+        round2Header.classList.remove("hidden");
+        rangePane.insertBefore(round2Header, fieldList);
+        rangePane.insertBefore(byesBlock, round2Header);
+      }else{
+        byesBlock.classList.add("hidden");
+        byesList.innerHTML = "";
+        round2Header.classList.add("hidden");
+      }
+
+      // finals champion
+      if(round.key === "r7"){
+        renderChampion(data.champion);
+      }
+
+      statusCard.style.display = "none";
+      roundCard.style.display = "";
     }
 
     (async function boot(){
@@ -1193,20 +1075,24 @@
       tickCountdown();
       setInterval(tickCountdown, 1000);
 
-      // round selection via ?round=#
-      const params = new URLSearchParams(location.search);
-      const roundParam = Number(params.get("round"));
-      if (Number.isFinite(roundParam) && roundParam >= 1 && roundParam <= ROUNDS.length){
-        currentRoundIndex = roundParam - 1;
-      }else{
-        currentRoundIndex = await findLatestRoundIndexWithMatchups();
-      }
+      roundData = (await readWorldOpen()).rounds;
+      const roundParam = Number(new URLSearchParams(location.search).get("round"));
+      currentRoundIndex = Number.isInteger(roundParam) && roundParam >= 1 && roundParam <= ROUNDS.length
+        ? roundParam - 1
+        : findLatestRoundIndexWithMatchups(roundData);
 
       applyRoundSizing();
       applyFinalsLayout();
       syncNavButtons();
-      renderRoundFromCacheOrFetch();
-    })();
+      renderRound();
+    })().catch(err => {
+      statusCard.style.display = "";
+      roundCard.style.display = "none";
+      statusCard.innerHTML =
+        `<div class="error"><b>Couldn’t load bracket</b>` +
+        `<div style="margin-top:8px;opacity:.85;">${escapeHtml(err.message || "Failed to load.")}</div></div>`;
+      console.error(err);
+    });
   </script>
   <script type="module" src="/site-topbar.js?v=d2e1e33e4105"></script>
 </body>

@@ -30,7 +30,7 @@ npm run dev:reset
 npm run dev
 ```
 
-The site runs at `http://127.0.0.1:8080`. Use `http://127.0.0.1:8080/__local/login` to sign in as a synthetic admin or player; those accounts, their canonical Discord identities, and all seeded records exist only in the local stack. The local server injects the local Supabase endpoint without changing deployable browser configuration.
+The site runs at `http://127.0.0.1:8080`. Use `http://127.0.0.1:8080/__local/login` to sign in as a synthetic admin or player; those accounts, their canonical Discord identities, and all seeded records exist only in the local stack. A reset also publishes invented results for the eight tournament pages. The local server injects the local Supabase endpoint without changing deployable browser configuration.
 
 Use `npm run dev:verify`, `npm run dev:check`, and `npm run dev:smoke` for the database and authorization gates, and `npm run dev:stop` to stop only the `nssgolf` stack while preserving its data volume. Create schema changes with `supabase migration new descriptive_name`, then verify them locally. Before any approved hosted change, inspect `supabase db push --linked --dry-run`; do not run a non-dry-run push until the PR has passed the workflow in `AGENTS.md`, independent review, and explicit release approval. Supabase CLI authentication remains in the native credential store, and secrets must not be committed to this repository.
 

@@ -2,7 +2,7 @@
 
 Design agreed on 4 December 2026, updated to describe phase one as built: the `results_*` tables, the calculations
 the sheets held as formulas, the importer and the parity check. The one-time production import is described
-in section 6. Page changes, the new admin editor, public read access and the Worker are later phases.
+in section 6. Section 3 describes public reads for the eight tournament pages.
 
 Sections 1, 3, 4, 6 and 7 are the agreed design. Sections 2, 5, 8 and 9 describe what exists in this repository,
 and section 10 lists where the build differs from the draft design.
@@ -84,21 +84,23 @@ Choices that hold throughout:
 Following `docs/supabase-security-model.md`: row security is enabled on all eleven tables with no policy, every
 privilege is revoked from `PUBLIC`, `anon` and `authenticated`, and only `service_role` holds table privileges. The
 calculation views are security-invoker views granted to `service_role` only, and `EXECUTE` on the two bracket
-functions is granted to `service_role` only. There are no write functions and no public read in this phase.
+functions is granted to `service_role` only. The published-edition read below is the public entry point.
 
-## 3. Reading: database calls instead of Worker fetches (later phase)
+## 3. Published tournament pages
 
-- Derived numbers come from the views and functions in section 5.
-- Each page view makes one call to a read function that returns that page's whole payload, instead of several range
-  reads through the Worker and Google.
-- Anonymous read access is granted on the read functions and views only. Editions have a `status`, so an unpublished
-  edition is not readable publicly.
+Masters, Championship, Noptational, World Open, Lightning Cup, World Cup, Super League and Pro League read
+one edition at a time through `published_tournament_results(p_competition, p_edition)`. The same read supplies
+the Championship qualification calculations and the tournament match, export and broadcast views. The browser
+uses the site's publishable key. Anonymous and authenticated visitors can read an edition when its status is
+`published`. A draft, locked or missing edition returns null. The function exposes selected results fields,
+including the profile links and golf statistics used on the pages. Raw registrations and other private metadata
+remain behind the existing table grants.
 
-Code that reads the sheets today and has to move: the eight event pages, `player-profile.js`,
-`home-leagues-data.mjs`, the Championship qualifier calculation, `gpi.html`, the export, OBS and stream-graphic
-pages, the admin results editor, and three bot scripts (`tournament-gpi.js`, `super-league-standings.js`,
-`proleague-player-aliases.js`). `tournament-gpi.js` already copies sheet matches into
-`internal_tournament_matches`; that table keeps its shape and is fed from `results_matches` instead.
+The publication migration lists the 20 verified archive editions explicitly. New editions start as drafts.
+The World Open draw-release flags and seeded field order and the Masters qualification list order come from
+the verified 2026 workbooks. The import adapters also retain this layout for local rehearsals.
+
+Player profiles, the homepage, GPI, the admin editor and bot jobs have their own data sources and release scopes.
 
 ## 4. Admin editing (later phase)
 
