@@ -75,7 +75,11 @@ jobs:
 
       - name: Rebuild and verify isolated local Supabase
         if: steps.supabase.outputs.changed == 'true'
-        run: npm run dev:reset
+        run: |
+          # Match the local database image. The baseline drops its preinstalled pg_graphql extension.
+          mkdir -p supabase/.temp
+          printf '%s' '17.6.1.104' > supabase/.temp/postgres-version
+          npm run dev:reset
 
       - name: Run database tests, lint, and advisors
         if: steps.supabase.outputs.changed == 'true'
