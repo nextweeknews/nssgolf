@@ -149,10 +149,15 @@ function resolver(data) {
   const sheetRows = (rows, valueOf, adjust) => {
     const ids = (keys) => new Set((keys ?? []).map((key) => requireEntrant(key).id));
     const blank = ids(adjust.blank);
+    const blankZero = ids(adjust.blank_zero);
     const exclude = ids(adjust.exclude);
     const kept = rows
       .filter((row) => !exclude.has(row.entrant_id))
-      .map((row) => ({ ...row, value: blank.has(row.entrant_id) ? null : valueOf(row) }));
+      .map((row) => {
+        const value = valueOf(row);
+        const hidden = blank.has(row.entrant_id) || (value === 0 && blankZero.has(row.entrant_id));
+        return { ...row, value: hidden ? null : value };
+      });
     const order = (value) => (value === null || value === undefined ? Number.MAX_SAFE_INTEGER : value);
     kept.sort((a, b) => order(a.value) - order(b.value) || order(a.slot) - order(b.slot) || a.stage_entry_id - b.stage_entry_id);
     for (const row of kept) {
@@ -172,20 +177,9 @@ function resolver(data) {
     const stage = requireStage(query);
     switch (query.source) {
       case "stroke_player": {
-        if (query.field !== "rank" && query.field !== "total") return undefined;
+        if (query.field !== "rank") return undefined;
         const rows = sheetRows(data.playerTotals.filter((row) => row.stage_id === stage.id), (row) => row.total, adjust);
-        const row = rows.find((candidate) => candidate.entrant_id === requireEntrant(query.entrant).id);
-        if (!row) return null;
-        return query.field === "rank" ? row.rank : row.value;
-      }
-      case "stroke_player_group": {
-        // A week total the sheet's formula leaves blank.
-        if (query.field !== "total") return undefined;
-        const entrantId = requireEntrant(query.entrant).id;
-        if (new Set((adjust.blank ?? []).map((key) => requireEntrant(key).id)).has(entrantId)) return null;
-        const row = data.playerGroups.find((candidate) => candidate.stage_id === stage.id
-          && candidate.round_group === query.group && candidate.entrant_id === entrantId);
-        return row ? row.group_total : null;
+        return rows.find((candidate) => candidate.entrant_id === requireEntrant(query.entrant).id)?.rank;
       }
       case "stroke_player_list":
         return listValue(
@@ -428,7 +422,8 @@ export async function runParity(document, database, { workbook = null } = {}) {
         difference.cause = query.sheet_cause;
         report.explained += 1;
       } else {
-        difference.note = `expected the database to be ${query.sheet_offset} below the sheet`;
+        difference.note = query.sheet_offset === 0 ? "expected a numeric even-par total of 0"
+          : `expected the database to be ${query.sheet_offset} below the sheet`;
       }
       report.differences.push(difference);
       continue;
@@ -441,7 +436,7 @@ export async function runParity(document, database, { workbook = null } = {}) {
       }
       // The adapter states a cause where the sheet itself shows why its value
       // is off (for example a SUM that skips a number typed as text).
-      if (query.sheet_adjust && query.sheet_adjust.blank.length + query.sheet_adjust.exclude.length > 0) {
+      if (query.sheet_adjust?.causes.length) {
         // Only a cause that reproduces the sheet's value exactly is accepted.
         const sheetStyle = resolvers.get(editionRef(query)).sheetValue(query);
         if (sheetStyle !== undefined && sameValue(expected, sheetStyle)) {

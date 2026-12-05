@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { adapterFor, adapters } from "./adapters/index.mjs";
 import { createDatabase } from "./database.mjs";
 import { loadDocument } from "./load.mjs";
-import { formatReport, sameValue } from "./parity.mjs";
+import { formatReport, runParity, sameValue } from "./parity.mjs";
 import { syntheticWorkbooks } from "./synthetic-workbooks.mjs";
 import { workbookFromObject } from "./xlsx.mjs";
 
@@ -42,6 +42,11 @@ function fakeDatabase() {
       return rows.map((row) => {
         const conflictKey = onConflict.split(",").map((column) => JSON.stringify(row[column])).join("|");
         const existing = stored.get(conflictKey);
+        if (table === "results_stage_rounds") {
+          const taken = [...stored.values()].some((other) => other.stage_id === row.stage_id
+            && other.round_order === row.round_order && other.round_key !== row.round_key);
+          assert.ok(!taken, `round order ${row.round_order} is already occupied`);
+        }
         const saved = { ...existing, ...row, id: existing?.id ?? (nextId += 1) };
         stored.set(conflictKey, saved);
         return saved;
@@ -119,6 +124,36 @@ test("a row dropped from the sheet is removed on the next load, other editions a
   const summary = await loadDocument(trimmed, database);
   assert.equal(summary.results_match_games.deleted, 1);
   assert.equal(database.tables.get("results_matches").size, build("masters").matches.length + build("championship").matches.length);
+});
+
+test("re-import removes and swaps round columns while keeping surviving scores and round IDs", async () => {
+  const database = fakeDatabase();
+  const workbook = syntheticWorkbooks.proleague();
+  const load = () => loadDocument(adapterFor("proleague").build(workbook), database);
+  await load();
+  const [edition] = await database.select("results_editions", { filters: { edition_key: "eq.6" } });
+  const [stage] = await database.select("results_stages", { filters: { edition_id: `eq.${edition.id}`, stage_key: "eq.stage-1" } });
+  const byStage = { filters: { stage_id: `eq.${stage.id}` } };
+  const rounds = async () => (await database.select("results_stage_rounds", byStage)).sort((a, b) => a.round_order - b.round_order);
+  const initial = await rounds();
+  const scores = await database.select("results_stroke_rounds", byStage);
+  const sheet = workbook.sheet("Season 6, Stage 1");
+  sheet.cells.delete("L3");
+  assert.equal((await load()).results_stage_rounds.deleted, 1);
+  assert.deepEqual((await rounds()).map((r) => [r.id, r.round_order]), initial.slice(1).map((r, i) => [r.id, i + 1]));
+  // Swap the two surviving headers and their score cells together.
+  for (let row = 3; row <= sheet.maxRow; row += 1) {
+    const left = sheet.cell(`M${row}`);
+    const right = sheet.cell(`N${row}`);
+    if (right) sheet.set(`M${row}`, right); else sheet.cells.delete(`M${row}`);
+    if (left) sheet.set(`N${row}`, left); else sheet.cells.delete(`N${row}`);
+  }
+  await load();
+  const reordered = await rounds();
+  assert.deepEqual(reordered.slice(0, 2).map((r) => [r.id, r.round_order]), [[initial[2].id, 1], [initial[1].id, 2]]);
+  assert.deepEqual(await database.select("results_stroke_rounds", byStage), scores.filter((r) => r.round_key !== "1-1"));
+  assert.equal((await load()).results_stage_rounds.deleted, 0);
+  assert.deepEqual(await rounds(), reordered);
 });
 
 test("stale match deletion clears feeder links across batch boundaries", async () => {
@@ -318,13 +353,13 @@ test("proleague: teams, solo players, stage rules, championship and All-Stars", 
   // expectation carries the fault so the parity check can prove it.
   const evenTotal = document.expectations.find((row) => row.source === "stroke_player" && row.entrant === "sol even" && row.field === "total");
   assert.equal(evenTotal.expected, null);
-  assert.deepEqual(evenTotal.sheet_adjust.blank, ["sol even"]);
-  assert.match(evenTotal.sheet_adjust.causes[0], /shows a total of exactly 0 as blank/);
-  const evenWeeks = document.expectations.filter((row) => row.source === "stroke_player_group" && row.sheet_adjust)
+  assert.equal(evenTotal.sheet_offset, 0);
+  assert.match(evenTotal.sheet_cause, /shows a total of exactly 0 as blank/);
+  const evenWeeks = document.expectations.filter((row) => row.source === "stroke_player_group" && row.sheet_offset === 0)
     .map((row) => [row.entrant, row.group, row.expected]);
   assert.deepEqual(evenWeeks, [["bo blue", "w1", null], ["sol even", "w1", null]]);
   // A player with no round has nothing to explain.
-  assert.equal(document.expectations.some((row) => row.source === "stroke_player_group" && row.entrant === "sol two" && row.sheet_adjust), false);
+  assert.equal(document.expectations.some((row) => row.source === "stroke_player_group" && row.entrant === "sol two" && row.sheet_offset === 0), false);
   assert.equal(entry(document, "stage-1", "entrant:rob red", "6").team, "red team");
   assert.equal(entry(document, "stage-1", "entrant:sol one", "6").team, null);
   assert.equal(entry(document, "stage-1", "team:blue team", "6").slot, 9);
@@ -347,12 +382,12 @@ test("proleague: listed placeholder scores are left out, and only while the cell
     .find((row) => row.source === "stroke_player_group" && row.entrant === "bo blue" && row.group === "w1");
   const asTyped = build("proleague");
   assert.deepEqual(rounds(asTyped), ["1-1", "1-2", "3-1"]);
-  assert.ok(weekOne(asTyped).sheet_adjust, "two real rounds of 0 are a week total the sheet hides");
+  assert.equal(weekOne(asTyped).sheet_offset, 0, "two real rounds of 0 are a week total the sheet hides");
 
   const listed = [{ tab: "Season 6, Stage 1", cells: ["L11", "M11"], value: 0, reason: "placeholders in a test" }];
   const corrected = adapterFor("proleague").build(syntheticWorkbooks.proleague(), { placeholderScores: listed });
   assert.deepEqual(rounds(corrected), ["3-1"]);
-  assert.equal(weekOne(corrected).sheet_adjust, undefined, "an unplayed week is blank in the sheet and in the database");
+  assert.equal(weekOne(corrected).sheet_offset, undefined, "an unplayed week is blank in the sheet and in the database");
   assert.equal(corrected.warnings.filter((warning) => /placeholders in a test/.test(warning)).length, 2);
 
   // One of the cells no longer holds the listed value: nothing is left out.
@@ -360,6 +395,25 @@ test("proleague: listed placeholder scores are left out, and only while the cell
   const untouched = adapterFor("proleague").build(syntheticWorkbooks.proleague(), { placeholderScores: moved });
   assert.deepEqual(rounds(untouched), ["1-1", "1-2", "3-1"]);
   assert.ok(untouched.warnings.some((warning) => /no longer all 0/.test(warning)));
+});
+
+test("the Pro League even-par exception requires numeric zero for both stage and weekly totals", async () => {
+  const document = build("proleague");
+  document.editions = document.editions.filter((r) => r.edition_key === "6");
+  document.expectations = document.expectations.filter((r) => r.tab === "Season 6, Stage 1" && ["D19", "H11"].includes(r.cell));
+  assert.equal(document.expectations.length, 2);
+  for (const total of [0, -10, null]) {
+    const tables = {
+      results_editions: [{ competition_key: "proleague", edition_key: "6", id: 1 }],
+      results_stages: [{ stage_key: "stage-1", id: 2 }],
+      results_entrants: [{ name_key: "sol even", id: 3 }, { name_key: "bo blue", id: 4 }],
+      results_stroke_player_totals: [{ stage_id: 2, entrant_id: 3, total }],
+      results_stroke_player_group_totals: [{ stage_id: 2, entrant_id: 4, round_group: "w1", group_total: total }],
+    };
+    const report = await runParity(document, { select: async (name) => tables[name] ?? [], rpc: async () => [] });
+    assert.equal(report.differences, 2);
+    assert.equal(report.explainedDifferences, total === 0 ? 2 : 0);
+  }
 });
 
 test("parity values compare the way the sheets show them", () => {

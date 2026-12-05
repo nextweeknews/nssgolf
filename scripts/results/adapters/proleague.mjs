@@ -87,11 +87,10 @@ function importStageTab(document, edition, workbook, tab, { stageKey, label, sor
 
   // Where the sheet itself goes wrong, the parity check is told how, so it
   // can show that a difference is exactly that and nothing else:
-  //   blank    players whose total cell has no formula, or whose formula
-  //            shows a real total of 0 as blank, so the sheet leaves them
-  //            without a total or a rank;
+  //   blank    players whose total cell has no formula;
+  //   blank_zero    players whose formula hides an even-par total;
   //   exclude  players whose rows a rank or list formula does not read.
-  const rankAdjust = { blank: [], exclude: [], causes: [] };
+  const rankAdjust = { blank: [], blank_zero: [], exclude: [], causes: [] };
   const blankCauses = [];
   // The same for a week: players whose two rounds of the week add up to 0.
   const weekBlank = new Map();
@@ -191,11 +190,17 @@ function importStageTab(document, edition, workbook, tab, { stageKey, label, sor
       document.strokeRound(stage, entrant, roundKey, score);
       roundsEntered += 1;
     }
+    let evenParCause;
     if (roundsEntered > 0 && isBlank(sheet.value(`D${row}`))) {
       const cause = sheet.isFormula(`D${row}`)
         ? `D${row} shows a total of exactly 0 as blank, so the sheet gives that player no total or rank; the database counts it`
         : `D${row} has no total formula, so the sheet gives that player no total or rank`;
-      rankAdjust.blank.push(entrant);
+      if (sheet.isFormula(`D${row}`)) {
+        evenParCause = cause;
+        rankAdjust.blank_zero.push(entrant);
+      } else {
+        rankAdjust.blank.push(entrant);
+      }
       rankAdjust.causes.push(cause);
       blankCauses.push(cause);
     }
@@ -203,7 +208,9 @@ function importStageTab(document, edition, workbook, tab, { stageKey, label, sor
     for (const [column, field] of [["A", "rank"], ["D", "total"], ["E", "best1"], ["F", "best2"], ["G", "best3"]]) {
       if (sheet.isFormula(`${column}${row}`)) {
         document.expect(tab, `${column}${row}`, sheet.value(`${column}${row}`), {
-          ...query, field, ...(field === "rank" || field === "total" ? { sheet_adjust: rankAdjust } : {}),
+          ...query, field,
+          ...(field === "rank" ? { sheet_adjust: rankAdjust } : {}),
+          ...(field === "total" && evenParCause ? { sheet_offset: 0, sheet_cause: evenParCause } : {}),
         });
       }
     }
@@ -219,7 +226,8 @@ function importStageTab(document, edition, workbook, tab, { stageKey, label, sor
           blank.blank.push(entrant);
           blank.causes.push(cause);
           weekBlank.set(group, blank);
-          weekQuery.sheet_adjust = { blank: [entrant], exclude: [], causes: [cause] };
+          weekQuery.sheet_offset = 0;
+          weekQuery.sheet_cause = cause;
         }
         document.expect(tab, `${column}${row}`, sheet.value(`${column}${row}`), weekQuery);
       }
@@ -236,7 +244,7 @@ function importStageTab(document, edition, workbook, tab, { stageKey, label, sor
   // A list formula names the rows it sorts: SORTN({$C$5:$D$8;…;$C$66:$D$76},…).
   const listAdjust = (nameColumn, firstRow, title) => {
     const missed = outside(rowsRead(sheet.formula(`${nameColumn}${firstRow}`), "C"));
-    const adjust = { blank: rankAdjust.blank, exclude: missed.map(({ entrant }) => entrant), causes: [...blankCauses] };
+    const adjust = { blank: rankAdjust.blank, blank_zero: rankAdjust.blank_zero, exclude: missed.map(({ entrant }) => entrant), causes: [...blankCauses] };
     if (missed.length > 0) adjust.causes.push(`the ${title} formula does not read player row(s) ${describeRows(missed)}`);
     return adjust;
   };
@@ -279,7 +287,7 @@ function importStageTab(document, edition, workbook, tab, { stageKey, label, sor
       const weekGroup = `w${weekHeading[2]}`;
       const missedInWeek = listAdjust("AB", row + 1, weekHeading[0]);
       const adjust = {
-        blank: weekBlank.get(weekGroup)?.blank ?? [],
+        blank_zero: weekBlank.get(weekGroup)?.blank ?? [],
         exclude: missedInWeek.exclude,
         causes: [...(weekBlank.get(weekGroup)?.causes ?? []), ...missedInWeek.causes.filter((cause) => !blankCauses.includes(cause))],
       };

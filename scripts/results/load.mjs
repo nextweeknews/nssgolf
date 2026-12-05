@@ -33,6 +33,37 @@ function sideColumns(prefix, side, edition, ids, withFeeders) {
   return columns;
 }
 
+// The stage/order constraint is immediate. Free occupied destination slots
+// before writing a changed layout, keeping round keys (and their scores) intact.
+async function upsertStageRounds(database, rounds) {
+  const table = "results_stage_rounds";
+  const conflictKey = "stage_id,round_key";
+  const ordersByStage = new Map();
+  for (const round of rounds) {
+    if (!ordersByStage.has(round.stage_id)) ordersByStage.set(round.stage_id, new Map());
+    const desired = ordersByStage.get(round.stage_id);
+    if (desired.has(round.round_order)) throw new Error(`Duplicate round order ${round.round_order} in stage ${round.stage_id}.`);
+    desired.set(round.round_order, round.round_key);
+  }
+  for (const [stageId, desired] of ordersByStage) {
+    const existing = await database.select(table, {
+      columns: "stage_id,round_key,round_group,round_order,label",
+      filters: { stage_id: `eq.${stageId}` },
+    });
+    const occupied = new Set([...desired.keys(), ...existing.map((round) => round.round_order)]);
+    const displaced = [];
+    let freeOrder = 1;
+    for (const round of existing) {
+      if (!desired.has(round.round_order) || desired.get(round.round_order) === round.round_key) continue;
+      while (occupied.has(freeOrder)) freeOrder += 1;
+      displaced.push({ ...round, round_order: freeOrder });
+      freeOrder += 1;
+    }
+    if (displaced.length) await database.upsert(table, displaced, conflictKey);
+  }
+  return database.upsert(table, rounds, conflictKey);
+}
+
 export async function loadDocument(document, database) {
   const summary = {};
   const note = (table, upserted, deleted = 0) => {
@@ -78,7 +109,7 @@ export async function loadDocument(document, database) {
     round_order: round.round_order,
     label: round.label,
   }));
-  keep("results_stage_rounds", await database.upsert("results_stage_rounds", roundRows, "stage_id,round_key"));
+  keep("results_stage_rounds", await upsertStageRounds(database, roundRows));
   note("results_stage_rounds", roundRows.length);
 
   const teamRows = document.teams.map((team) => ({
