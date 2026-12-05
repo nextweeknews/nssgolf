@@ -1,8 +1,6 @@
 // Minimal PostgREST client for the importer and parity check.
 //
-// Phase one runs against the isolated local Supabase stack only: the client
-// reads the local API URL and service key from `supabase status` and refuses
-// any other host. The key is never printed.
+// Local commands and the production workflow have separate target checks.
 
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -50,13 +48,27 @@ function encodeFilters(filters = {}) {
   return parts.join("&");
 }
 
-export function createDatabase({ url, key, fetchImpl = fetch }) {
-  assertLocal(url);
+export function createDatabase(options) {
+  assertLocal(options.url);
+  return postgrest(options);
+}
+
+export const RESULTS_PRODUCTION_URL = "https://kwaprkwemtxizorpnrzq.supabase.co";
+
+export function createProductionDatabase({ url, key }) {
+  if (url?.replace(/\/$/, "") !== RESULTS_PRODUCTION_URL || !key) {
+    throw new Error("The production results project and its service credential are required.");
+  }
+  return postgrest({ url: RESULTS_PRODUCTION_URL, key });
+}
+
+function postgrest({ url, key, fetchImpl = fetch }) {
   const base = `${url.replace(/\/+$/, "")}/rest/v1`;
 
   async function request(method, path, { body, prefer, headers = {} } = {}) {
     const response = await fetchImpl(`${base}/${path}`, {
       method,
+      redirect: "error",
       headers: {
         apikey: key,
         Authorization: `Bearer ${key}`,
