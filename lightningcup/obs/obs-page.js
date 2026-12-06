@@ -1,7 +1,7 @@
+import { readLightningCup } from "/lightningcup/published-results.mjs";
 import { createBrowserSupabaseClient } from "/auth/supabase-auth.js";
 import {
   MATCH_QUERY_PARAM,
-  buildActualMatchesFromSheet,
   buildBracketContext,
   buildMatchRealtimeChannelName,
   buildResolvedMatchMap,
@@ -10,8 +10,6 @@ import {
   normalizeName,
 } from "/lightningcup/match-feature.js";
 
-const WORKER_BASE = "https://small-mud-2771.nextweekmedia.workers.dev/";
-const SHEET_ID = "1nqZpVdf8bRlNAS-a16HeW5Lp9za5bKT18GofnXI7FXQ";
 const MATCH_STATE_TABLE = "match_states";
 const MATCH_STATE_VERSION = 1;
 
@@ -483,20 +481,9 @@ function renderPage(){
   renderCourses();
 }
 
-async function fetchSheet(range){
-  const url = new URL(WORKER_BASE);
-  url.searchParams.set("sheetId", SHEET_ID);
-  url.searchParams.set("range", range);
-  const response = await fetch(url.toString());
-  if(!response.ok){
-    throw new Error(`Worker fetch failed (${response.status})`);
-  }
-  return response.json();
-}
-
 async function loadMatchContext(){
-  const bracketRaw = await fetchSheet("Bracket!A:T");
-  state.actualMatches = buildActualMatchesFromSheet(bracketRaw);
+  const { actualMatches } = await readLightningCup();
+  state.actualMatches = actualMatches;
   state.context = buildBracketContext(state.actualMatches);
   state.resolvedMatches = buildResolvedMatchMap(state.actualMatches, state.context);
   state.match = state.resolvedMatches.get(Number(state.matchId)) || null;

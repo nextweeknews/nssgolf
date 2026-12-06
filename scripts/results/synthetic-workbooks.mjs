@@ -269,30 +269,32 @@ function lightningcup() {
 // World Cup: one year with a four-team group, a forfeit, a bye and a short
 // knockout stage, plus two archived ranked seasons. No formulas, as in the
 // real workbook.
-function worldcup() {
+function worldcup({ includePagePeriods = false } = {}) {
+  const event = {
+    A1: "Rosters", E1: "Group Stage", S1: "Final Stage",
+    A2: "Alpha", B2: "Al One", C2: "900000000000000511", A3: "Alpha", B3: "Al Two", C3: "900000000000000512",
+    A4: "Bravo", B4: "Bea One", C4: "900000000000000513", A5: "Bravo", B5: "Bea Two",
+    A6: "Charlie", B6: "Cal One", C6: "900000000000000515", A7: "Delta", B7: "Dee One", C7: "900000000000000516",
+    E2: "Group A", F2: "Pts", G2: "Diff", H2: "W-L-S",
+    E3: "Alpha", F3: "6", G3: "-10", H3: "3-0-0",
+    E4: "Bravo", F4: 4, G4: "-5", H4: "2-1-0",
+    E5: "Charlie", F5: 2, G5: "+3", H5: "1-2-0",
+    E6: "Delta", F6: "0", G6: "12", H6: "0-3-0",
+    J2: "Alpha", K2: 2, J3: "Delta", K3: 0, J5: "Bravo", K5: "W", J6: "Charlie", K6: "F",
+    M2: "Alpha", N2: 2, M3: "Charlie", N3: 1, M5: "Bravo", N5: "W", M6: "Bye",
+    P2: "Alpha", Q2: 2, P3: "Bravo", Q3: 0, P5: "Charlie", Q5: 2, P6: "Delta", Q6: 1,
+    S2: 1, T2: "SF", U2: "Alpha", V2: 2, W2: "Delta", X2: 0,
+    S3: 2, T3: "SF", U3: "Bravo", V3: "W", W3: "Bye",
+    S4: 3, T4: "F", U4: "Alpha", V4: 3, W4: "Bravo", X4: 1,
+  };
   return workbookFromObject({
     Checklist: { A1: "Send invitations" },
     "Ranked Seasons 1-6": {
       A1: "SEASON 1", A2: 1, B2: "900000000000000501", C2: "Rank Holder", D2: 2404, A3: 2, C3: "No Id Player", D3: 2314.5,
       F1: "SEASON 2", F2: 1, G2: "900000000000000502", H2: "Second Season", I2: 2593,
     },
-    "World Cup 2024": {
-      A1: "Rosters", E1: "Group Stage", S1: "Final Stage",
-      A2: "Alpha", B2: "Al One", C2: "900000000000000511", A3: "Alpha", B3: "Al Two", C3: "900000000000000512",
-      A4: "Bravo", B4: "Bea One", C4: "900000000000000513", A5: "Bravo", B5: "Bea Two",
-      A6: "Charlie", B6: "Cal One", C6: "900000000000000515", A7: "Delta", B7: "Dee One", C7: "900000000000000516",
-      E2: "Group A", F2: "Pts", G2: "Diff", H2: "W-L-S",
-      E3: "Alpha", F3: "6", G3: "-10", H3: "3-0-0",
-      E4: "Bravo", F4: 4, G4: "-5", H4: "2-1-0",
-      E5: "Charlie", F5: 2, G5: "+3", H5: "1-2-0",
-      E6: "Delta", F6: "0", G6: "12", H6: "0-3-0",
-      J2: "Alpha", K2: 2, J3: "Delta", K3: 0, J5: "Bravo", K5: "W", J6: "Charlie", K6: "F",
-      M2: "Alpha", N2: 2, M3: "Charlie", N3: 1, M5: "Bravo", N5: "W", M6: "Bye",
-      P2: "Alpha", Q2: 2, P3: "Bravo", Q3: 0, P5: "Charlie", Q5: 2, P6: "Delta", Q6: 1,
-      S2: 1, T2: "SF", U2: "Alpha", V2: 2, W2: "Delta", X2: 0,
-      S3: 2, T3: "SF", U3: "Bravo", V3: "W", W3: "Bye",
-      S4: 3, T4: "F", U4: "Alpha", V4: 3, W4: "Bravo", X4: 1,
-    },
+    "World Cup 2024": event,
+    ...(includePagePeriods ? { "World Cup 2025": event } : {}),
   });
 }
 
@@ -495,7 +497,7 @@ function superleague() {
 // single-tab season; All-Stars. The derived values are worked out here the
 // way the sheet's formulas do, including the formula that shows a real total
 // of 0 as blank, which the database deliberately does not copy.
-function proleague() {
+function proleague({ includePagePeriods = false } = {}) {
   const ROUNDS = ["L", "M", "N", "O", "P", "Q", "R", "S"];
   const WEEKS = ["H", "I", "J", "K"];
   const sum = (values) => values.reduce((total, value) => total + value, 0);
@@ -659,6 +661,7 @@ function proleague() {
       N3: 1, O3: f("B4", "Red Team"), P3: -13, N5: 2, O5: f("B7", "Blue Team"), P5: -14, R4: "Blue Team", S4: -12, U6: "Blue Team",
     },
     "Season 6, Stage 1": stageOne.cells,
+    ...(includePagePeriods ? { "Season 7, Stage 3": stageOne.cells } : {}),
     "2026 All-Stars": {
       B3: "Player", C3: "Score", D3: "1-1", E3: "1-2", F3: "2-1", G3: "2-2",
       B4: "Star One", C4: f("IFERROR(SUM(SMALL(D4:G4,1),SMALL(D4:G4,2)),0)", -56), D4: -28, E4: -28, F4: -25, G4: -24,

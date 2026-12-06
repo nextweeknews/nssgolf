@@ -61,7 +61,13 @@ export function build(workbook) {
     label: "Bracket",
     format: "bracket",
     sortOrder: 1,
-    rules: { score_required: "both", tie_winner: "b", first_to: firstTo },
+    rules: {
+      score_required: "both", tie_winner: "b", first_to: firstTo,
+      draw_released: {
+        R1: /^yes$/i.test(results.text("F1")?.trim() || ""),
+        R2: /^yes$/i.test(results.text("M1")?.trim() || ""),
+      },
+    },
   });
 
   if (signupsTab) {
@@ -168,7 +174,7 @@ export function build(workbook) {
     if (isByeName(value)) return { bye: true };
     const enters = tab === resultsTab ? ROUNDS.find((round, index) => index > 0 && ROUNDS[index - 1].winner === cell.column) : null;
     return {
-      entrant: appear(document, edition, stage, String(value), enters ? { details: { enters_at: enters.code } } : {}),
+      entrant: appear(document, edition, stage, String(value), enters ? { details: { enters_at: enters.code, field_order: cell.row - 1 } } : {}),
     };
   };
 

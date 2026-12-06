@@ -600,8 +600,7 @@ import {
   SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE,
 } from "/config.js?v=20260818-season-configuration";
 
-const WORKER_URL = "https://small-mud-2771.nextweekmedia.workers.dev/";
-const SHEET_ID = "1qIM0HKhx9Y-3eCJCFzBqrbATwiPrK3C1ynATwZzRC1o";
+import { readProLeagueRange as fetchRange } from "./published-results.mjs";
 
 const RANGE_PLAYER_STANDINGS_A1 = "AE4:AH101";
 const LOOKUP_RANGE_A1 = "A3:S250";
@@ -647,38 +646,6 @@ const DISPLAY_DURATION_MS = 15000;
 const INTRO_TITLE_DURATION_MS = 5000;
 const INTRO_DESCRIPTION_DURATION_MS = 7000;
 const INITIAL_FADE_MS = 300;
-
-function normalizeValues(resp) {
-  if (!resp) return [];
-  if (Array.isArray(resp)) return resp;
-  if (Array.isArray(resp.values)) return resp.values;
-  if (Array.isArray(resp.data?.values)) return resp.data.values;
-  if (Array.isArray(resp.result?.values)) return resp.result.values;
-  return [];
-}
-
-async function fetchRange(range) {
-  const payload = { sheetId: SHEET_ID, range };
-
-  try {
-    const response = await fetch(WORKER_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (response.ok) return normalizeValues(await response.json());
-  } catch (error) {}
-
-  const url = new URL(WORKER_URL);
-  url.searchParams.set("sheetId", SHEET_ID);
-  url.searchParams.set("range", range);
-  const fallback = await fetch(url.toString());
-  if (!fallback.ok) {
-    const text = await fallback.text().catch(() => "");
-    throw new Error(`Worker request failed (${fallback.status}). ${text}`.trim());
-  }
-  return normalizeValues(await fallback.json());
-}
 
 function rowHasAnyValue(row) {
   return Array.isArray(row) && row.some((cell) => String(cell ?? "").trim() !== "");
@@ -802,7 +769,7 @@ function normalizeStandingsGeneric(rows) {
 }
 
 function parseTeamRosters(values) {
-  const cleaned = (values || []).filter(rowHasAnyValue);
+  const cleaned = values || [];
   const byTeam = new Map();
   const byPlayer = new Map();
   const playerTeamByName = new Map();
