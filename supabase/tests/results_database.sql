@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
-\echo 1..9
+\echo 1..10
 
 -- Results database, phase one. Every row here is invented and the whole file
 -- runs inside one transaction that is rolled back.
@@ -975,8 +975,68 @@ $$;
 
 \echo ok 8 - bracket winners feeder links byes forfeits and overrides
 
+-- Every calculated array in the payload must equal the calculation view or
+-- function it is read from, field for field and in the same order. The views
+-- are read behind OFFSET 0, which stops the edition filter from being pushed
+-- into them, so the payload's edition-only calculation is also compared with
+-- the calculation over every edition. The test uses the three synthetic editions in this transaction.
+UPDATE public.results_editions SET status = 'published' WHERE competition_key = 'test-results';
+
+DO $$
+DECLARE
+  ed record;
+  src record;
+  payload jsonb;
+  fields text[];
+  expected jsonb;
+  covered jsonb := '{}'::jsonb;
+BEGIN
+  FOR ed IN
+    SELECT id, competition_key, edition_key FROM public.results_editions
+    WHERE competition_key = 'test-results' ORDER BY competition_key, edition_key
+  LOOP
+    payload := public.published_tournament_results(ed.competition_key, ed.edition_key);
+    FOR src IN SELECT * FROM (VALUES
+      ('stroke_player_totals', 'stage_entry_id,stage_id,entrant_id,team_id,slot,rounds_played,counting_scores,total,total_rank,list_position,team_total', '(SELECT * FROM public.results_stroke_player_totals OFFSET 0) r WHERE r.edition_id = $1',
+        'r.stage_id, r.list_position'),
+      ('stroke_player_group_totals', 'stage_entry_id,stage_id,entrant_id,team_id,slot,round_group,group_order,rounds_played,group_total,group_rank,list_position', '(SELECT * FROM public.results_stroke_player_group_totals OFFSET 0) r WHERE r.edition_id = $1',
+        'r.stage_id, r.group_order, r.list_position'),
+      ('stroke_team_totals', 'stage_entry_id,stage_id,team_id,slot,players,counted_rounds,total,total_rank,list_position', '(SELECT * FROM public.results_stroke_team_totals OFFSET 0) r WHERE r.edition_id = $1',
+        'r.stage_id, r.list_position'),
+      ('stroke_team_group_totals', 'stage_entry_id,stage_id,team_id,slot,round_group,group_order,group_total', '(SELECT * FROM public.results_stroke_team_group_totals OFFSET 0) r WHERE r.edition_id = $1',
+        'r.stage_id, r.group_order, r.stage_entry_id'),
+      ('match_game_results', 'match_id,stage_id,match_key,is_pending,is_void,games_won_a,games_won_b,diff_a,diff_b,result_a,result_b', '(SELECT * FROM public.results_match_game_results OFFSET 0) r WHERE r.edition_id = $1',
+        'r.stage_id, r.sort_order, r.match_id'),
+      ('round_robin_standings', 'stage_entry_id,stage_id,entrant_id,group_key,slot,withdrawn,matches_played,match_wins,match_losses,games_won,games_lost,diff', '(SELECT * FROM public.results_round_robin_standings OFFSET 0) r WHERE r.edition_id = $1',
+        'r.stage_id, r.slot, r.stage_entry_id'),
+      ('entrant_seed_points', 'entrant_id,seed_points,calculated_seed', '(SELECT * FROM public.results_entrant_seed_points OFFSET 0) r WHERE r.edition_id = $1',
+        'r.calculated_seed, r.entrant_id'),
+      ('bracket_state', 'match_id,stage_id,match_key,sort_order,a_entrant_id,a_team_id,a_is_bye,a_pending_match_id,a_pending_outcome,b_entrant_id,b_team_id,b_is_bye,b_pending_match_id,b_pending_outcome,status,winner_side,winner_entrant_id,winner_team_id,winner_is_bye,loser_entrant_id,loser_team_id,loser_is_bye,display_number', 'public.results_bracket_state($1) r', 'r.stage_id, r.sort_order, r.match_id'),
+      ('stage_placements', 'stage_entry_id,stage_id,entry_key,group_key,slot,from_match_id,from_outcome,entrant_id,team_id,is_bye', 'public.results_stage_placements($1) r', 'r.stage_id, r.slot, r.stage_entry_id')
+    ) AS source(payload_key, public_fields, from_clause, order_by) LOOP
+      fields := string_to_array(src.public_fields, ',');
+      EXECUTE format(
+        'SELECT COALESCE(jsonb_agg((SELECT jsonb_object_agg(f, to_jsonb(r)->f) FROM unnest($2::text[]) f) ORDER BY %s), ''[]'') FROM %s',
+        src.order_by, src.from_clause)
+      INTO expected USING ed.id, fields;
+      IF payload->src.payload_key IS DISTINCT FROM expected THEN
+        RAISE EXCEPTION '%/% payload % differs from its calculation source',
+          ed.competition_key, ed.edition_key, src.payload_key;
+      END IF;
+      IF jsonb_array_length(expected) > 0 THEN
+        covered := covered || jsonb_build_object(src.payload_key, true);
+      END IF;
+    END LOOP;
+  END LOOP;
+  IF (SELECT count(*) FROM jsonb_object_keys(covered)) <> 9 THEN
+    RAISE EXCEPTION 'published fixtures give rows for only these calculated arrays: %', covered;
+  END IF;
+END;
+$$;
+\echo ok 9 - published calculations match the complete views and functions
+
 -- ---------------------------------------------------------------------------
--- 9. Removing an edition's stages removes what hangs from them
+-- 10. Removing an edition's stages removes what hangs from them
 -- ---------------------------------------------------------------------------
 
 DO $$
@@ -1002,5 +1062,5 @@ $$;
 
 RESET ROLE;
 
-\echo ok 9 - deleting stages and editions cascades to their rows
+\echo ok 10 - deleting stages and editions cascades to their rows
 ROLLBACK;

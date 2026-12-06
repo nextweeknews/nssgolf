@@ -468,3 +468,31 @@ Things the importer reports rather than hides:
    with its typed scores and no player on that side.
 6. **The player listed twice in Pro League Season 2**, and the Discord ID shared by two Super League names: which
    entry is right is a question for the league.
+
+## 12. Published read performance
+
+`supabase/migrations/20261205182604_speed_up_published_tournament_results.sql` makes
+`published_tournament_results` calculate only the requested edition. The function itself is unchanged; the
+calculation views and `results_bracket_state` were rewritten to return the same rows faster:
+
+- The stroke views also partition their rank and list-position windows by `edition_id`. A stage belongs to one
+  edition, so the values are the same, and a filter on `edition_id` now reaches the base tables instead of being
+  applied after every edition has been calculated.
+- `results_stroke_player_group_totals` groups each player's rounds by week or level in one pass. The two team views
+  sum one grouped pass over the player views instead of recalculating them once per team or per team and week.
+- `results_bracket_state` finds match depths with a hash join over the feeder links and keeps its working state in
+  arrays instead of rebuilding a jsonb value for every match.
+
+The review used a local database with the eight original workbooks. All 20 published JSON responses were equal
+before and after migration, including array order. The four stroke views, bracket state and stage placements
+also returned identical rows. The archive check reproduced all 113 documented differences across 23,747 comparisons.
+
+| Database execution time on the local archive | Before | After |
+| --- | --- | --- |
+| Median across all 20 editions, one request at a time | 362 ms | 16 ms |
+| Slowest of the seven simultaneous Championship reads, across three runs | 517 ms | 49 ms |
+
+The concurrent benchmark used separate connections with the anonymous role and a three-second statement timeout.
+The database regression test in `supabase/tests/results_database.sql` compares the nine calculated arrays in
+the public response against the complete views and functions on its own synthetic editions. It checks the public
+fields and array order, including for editions with empty arrays.
