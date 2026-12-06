@@ -151,16 +151,6 @@
       height:14px;
       display:block;
     }
-    .settings-button-icon{
-      display:none;
-      width:14px;
-      height:14px;
-      fill:none;
-      stroke:currentColor;
-      stroke-width:2;
-      stroke-linecap:round;
-      stroke-linejoin:round;
-    }
     .container{
       max-width:1180px;
       margin:0 auto;
@@ -988,55 +978,8 @@
       font-weight:850;
       line-height:1.45;
     }
-    .settings-grid{
-      display:grid;
-      grid-template-columns:repeat(2, minmax(0, 1fr));
-      gap:14px;
-    }
-    .settings-group{
-      border:1px solid rgba(255,255,255,.10);
-      background:rgba(2,6,23,.28);
-      border-radius:14px;
-      padding:14px;
-    }
-    .settings-group h3{
-      margin:0 0 10px;
-      color:rgba(255,255,255,.92);
-      font-size:13px;
-      text-transform:uppercase;
-      letter-spacing:.08em;
-    }
-    .setting-row{
-      display:grid;
-      grid-template-columns:minmax(0, 1fr) 86px;
-      gap:10px;
-      align-items:center;
-      padding:7px 0;
-      border-top:1px solid rgba(255,255,255,.07);
-    }
-    .setting-row:first-of-type{ border-top:0; }
-    .setting-row label{
-      color:rgba(233,238,248,.84);
-      font-size:12px;
-      font-weight:850;
-    }
-    .setting-row input{
-      width:100%;
-      border:1px solid rgba(125,211,252,.26);
-      border-radius:10px;
-      background:rgba(2,6,23,.74);
-      color:rgba(255,255,255,.94);
-      padding:7px 8px;
-      font:inherit;
-      font-weight:900;
-    }
-    .settings-actions{
-      display:flex;
-      justify-content:flex-end;
-      gap:8px;
-      flex-wrap:wrap;
-      margin-top:14px;
-    }
+    .qualification-notes{ margin:0 0 14px; color:var(--muted); font-size:14px; line-height:1.5; }
+    .qualification-notes summary{ cursor:pointer; font-weight:700; }
     .settings-status{
       margin:10px 0 0;
       color:var(--muted);
@@ -1051,9 +994,6 @@
     html.admin-settings-embedded .card{ display:none; }
     html.admin-settings-embedded.admin-settings-ready .championship-settings-loading{ display:none; }
     html.admin-settings-embedded.admin-settings-ready .card{ display:block; }
-    @media (max-width:900px){
-      .settings-grid{ grid-template-columns:1fr 1fr; }
-    }
     @media (max-width:760px){
       .container{ padding:20px 12px 44px; }
       .topbar-inner{ padding:12px; flex-wrap:nowrap; }
@@ -1064,7 +1004,6 @@
       .card{ padding:18px 14px; border-radius:18px; }
       .headline{ font-size:20px; }
       .qualifier-tabs-mount .worldcup-tabs-list{ grid-template-columns:repeat(2, minmax(0, 1fr)); }
-      .settings-grid{ grid-template-columns:1fr; }
       table{ min-width:820px; }
       tbody td,
       thead th{ padding:9px 10px; }
@@ -1086,66 +1025,6 @@
         scroll-snap-stop:always;
       }
       html.admin-embedded .card{ padding:10px; border-radius:10px; }
-      html.admin-embedded #settingsPanel .table-toolbar{
-        gap:4px;
-        margin-bottom:7px;
-        flex-wrap:nowrap;
-      }
-      html.admin-embedded #settingsPanel .toolbar-title{ font-size:11px; }
-      html.admin-embedded #settingsPanel .toolbar-meta{
-        max-width:150px;
-        font-size:7px;
-        line-height:1.2;
-        text-align:right;
-      }
-      html.admin-embedded #settingsPanel .settings-grid{
-        grid-template-columns:repeat(2,minmax(0,1fr));
-        gap:6px;
-      }
-      html.admin-embedded #settingsPanel .settings-group{
-        border-radius:8px;
-        padding:7px;
-      }
-      html.admin-embedded #settingsPanel .settings-group h3{
-        margin-bottom:5px;
-        font-size:8px;
-        letter-spacing:.055em;
-      }
-      html.admin-embedded #settingsPanel .setting-row{
-        grid-template-columns:minmax(0,1fr) 44px;
-        gap:4px;
-        padding:4px 0;
-      }
-      html.admin-embedded #settingsPanel .setting-row label{
-        font-size:7.5px;
-        line-height:1.12;
-      }
-      html.admin-embedded #settingsPanel .setting-row input{
-        min-height:25px;
-        border-radius:6px;
-        padding:3px 4px;
-        font-size:9px;
-      }
-      html.admin-embedded #settingsPanel .settings-actions{
-        gap:5px;
-        margin-top:7px;
-      }
-      html.admin-embedded #settingsPanel .settings-actions .btn{
-        width:30px;
-        min-height:30px;
-        padding:0;
-        border-radius:9px;
-      }
-      html.admin-embedded #settingsPanel .settings-button-icon{ display:block; }
-      html.admin-embedded #settingsPanel .settings-button-label{ display:none; }
-      html.admin-embedded #settingsPanel .settings-status{
-        min-height:14px;
-        margin-top:6px;
-        font-size:8px;
-      }
-    }
-    @media (max-width:340px){
-      html.admin-embedded #settingsPanel .settings-grid{ grid-template-columns:1fr; }
     }
   </style>
   <link rel="stylesheet" href="/site-topbar.css?v=1a744e6af25a" />
@@ -1208,8 +1087,13 @@
 
         <div class="qualifier-panel" id="qualifierTournamentsPanel" data-qualifier-panel="tournaments">
           <div class="table-toolbar">
-            <h2 class="toolbar-title">Tournaments</h2>
+            <h2 class="toolbar-title">2026 tournament qualification</h2>
           </div>
+          <details class="qualification-notes">
+            <summary>How the 2026 rankings were decided</summary>
+            <p>The top 20 qualified for the World Championship. Each event column shows the points a player earned and the finish that earned them. World Cup teammates earned points for their team’s finish. Super League awarded points by division and placement.</p>
+            <p>Players with equal totals were compared by their best event score, then their next best, until the tie broke. Identical sets of scores shared a rank. At the cutoff, Jay_DeChambeau and NSS Leo both had 70 points. Their best event scores were 40 and 25, placing them 20th and 21st.</p>
+          </details>
           <div class="table-scroll">
             <table id="leaderboardTable"></table>
           </div>
@@ -1261,26 +1145,10 @@
         <p class="settings-status" id="adminResultsStatus" aria-live="polite"></p>
       </section>
 
-      <section class="panel" id="settingsPanel" aria-label="Point settings" hidden>
-        <div class="admin-gate" id="settingsGate" hidden>Admin access required.</div>
-        <div class="table-toolbar">
-          <h2 class="toolbar-title">Point Settings</h2>
-          <span class="toolbar-meta">Defaults are used until admin settings are saved.</span>
-        </div>
-        <form id="settingsForm">
-          <div class="settings-grid" id="settingsGrid"></div>
-          <div class="settings-actions">
-            <button class="btn" type="button" id="resetSettingsBtn" aria-label="Reset defaults" title="Reset defaults">
-              <svg class="settings-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-              <span class="settings-button-label">Reset Defaults</span>
-            </button>
-            <button class="btn" type="submit" id="saveSettingsBtn" aria-label="Save settings" title="Save settings">
-              <svg class="settings-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
-              <span class="settings-button-label">Save Settings</span>
-            </button>
-          </div>
-          <p class="settings-status" id="settingsStatus" aria-live="polite"></p>
-        </form>
+      <section class="panel" id="settingsPanel" aria-label="2026 championship points archive" hidden>
+        <h2 class="toolbar-title">2026 championship points</h2>
+        <p>The 2026 tournament points and ranks are archived. The standings include every event award and the tiebreak used at the qualification cutoff.</p>
+        <a class="btn" href="/championship.html?view=leaderboard&amp;qualifier=tournaments" target="_top">View 2026 standings</a>
       </section>
     </section>
   </main>
@@ -1293,18 +1161,10 @@
       CURRENT_RANKED_LEAGUE_SEASON,
     } from "/config.js?v=20260818-season-configuration";
     import { mountWorldCupTabs } from "/worldcup-tabs.bundle.js";
-    import {
-      getWorldCupMatchOutcome,
-      normalizeWorldCupDiscordId,
-    } from "/worldcup-data.js?v=20260818-no-store";
     import { readTournamentEdition } from "/tournament-results.mjs";
     import { publishedBracket } from "/published-bracket.mjs";
-    import { readLightningCup } from "/lightningcup/published-results.mjs";
-    import { readWorldOpen } from "/worldopen/published-results.mjs";
-    import { readPublishedWorldCup } from "/published-worldcup.mjs";
-    import { readSuperLeagueSeason } from "/superleague/published-results.mjs";
+    import { tournamentStandings2026 } from "/championship-2026-qualification.mjs";
     import { readProLeagueRange } from "/proleague/published-results.mjs";
-    import { readNoptationalRows } from "/noptational-results.mjs";
     import { setAdminVisibility } from "/admin/admin-visibility.mjs?v=20260818-audited-hide";
     import { appendHiddenTournamentRows, proLeagueRosterBlocks } from "/championship-qualifier-state.mjs?v=20261205-rosters";
 
@@ -1313,7 +1173,6 @@
 
     const SETTINGS_TABLE = "championship_point_settings";
     const SETTINGS_ID = "current";
-    const TOURNAMENT_QUALIFIER_TARGET = 20;
     const PRO_LEAGUE_QUALIFIER_TARGET = 20;
     const RANKED_LEAGUE_DISPLAY_SEASONS = [12, 11, 10, 9];
     const RANKED_LEAGUE_PRIORITY_SEASONS = [9, 10, 11, 12];
@@ -1372,153 +1231,12 @@
       { key:"superLeagueS6", short:"Super League S6", label:"Super League S6" },
     ];
 
-    const NOPTATIONAL_POINTS_BY_RANK = [
-      100,
-      80,
-      70,
-      60,
-      ...Array(4).fill(50),
-      ...Array(4).fill(40),
-      ...Array(4).fill(30),
-      ...Array(4).fill(25),
-      ...Array(4).fill(20),
-      ...Array(4).fill(15),
-      ...Array(4).fill(10),
-      ...Array(4).fill(6),
-      ...Array(4).fill(4),
-      ...Array(4).fill(2),
-    ];
-
-    const DEFAULT_POINT_SETTINGS = {
-      lightningCup2026:{
-        winner:100,
-        runnerUp:60,
-        semifinalist:40,
-        quarterfinalist:25,
-        roundOf16:15,
-        roundOf32:10,
-        roundOf64:5,
-      },
-      worldCup2025:{
-        winner:100,
-        runnerUp:60,
-        thirdPlace:50,
-        fourthPlace:40,
-        quarterfinalist:25,
-        roundOf16:15,
-        groupThird:10,
-        groupFourth:5,
-      },
-      worldOpen:{
-        secondRound:5,
-        roundOf32:10,
-        roundOf16:20,
-        quarterfinalist:30,
-        semifinalist:50,
-        runnerUp:70,
-        winner:100,
-      },
-      noptational2026:{
-        placements:NOPTATIONAL_POINTS_BY_RANK,
-      },
-      superLeagueS5:{
-        division1:[100,80,65,50,40,30,20,10],
-        division2:[75,55,40,30,20,15,10,5],
-        division3:[50,40,30,20,15,10,5,2],
-      },
-      superLeagueS6:{
-        division1:[100,80,65,50,40,30,20,10],
-        division2:[75,55,40,30,20,15,10,5],
-        division3:[50,40,30,20,15,10,5,2],
-      },
-    };
-
-    const SETTINGS_LABELS = {
-      lightningCup2026:{
-        winner:"Winner",
-        runnerUp:"Runner-up",
-        semifinalist:"Semi-finalists",
-        quarterfinalist:"Quarterfinalists",
-        roundOf16:"Round of 16",
-        roundOf32:"Round of 32",
-        roundOf64:"Round of 64",
-      },
-      worldCup2025:{
-        winner:"Winner",
-        runnerUp:"Runner-up",
-        thirdPlace:"3rd place",
-        fourthPlace:"4th place",
-        quarterfinalist:"Quarterfinalists",
-        roundOf16:"Round of 16",
-        groupThird:"3rd in group",
-        groupFourth:"4th in group",
-      },
-      worldOpen:{
-        secondRound:"2nd round",
-        roundOf32:"Round of 32",
-        roundOf16:"Round of 16",
-        quarterfinalist:"Quarterfinalists",
-        semifinalist:"Semifinalists",
-        runnerUp:"Runner-up",
-        winner:"Winner",
-      },
-      noptational2026:{
-        placements:"Placement",
-      },
-      superLeagueS5:{
-        division1:"Division 1",
-        division2:"Division 2",
-        division3:"Division 3",
-      },
-      superLeagueS6:{
-        division1:"Division 1",
-        division2:"Division 2",
-        division3:"Division 3",
-      },
-    };
-
-    const NOPTATIONAL = {
-      memberPageSize:1000,
-      courses:[
-        { key:"classic", name:"Classic", minimum:-12, columns:[1, 2] },
-        { key:"resort", name:"Resort", minimum:-10, columns:[3, 4] },
-        { key:"specials", name:"Specials", minimum:-3, columns:[5, 6, 7] },
-        { key:"eighteen", name:"18 Holes", minimum:-22, columns:[8, 9] },
-      ],
-    };
-    const NOPTATIONAL_CUT_COURSES = [...NOPTATIONAL.courses].reverse();
-
-    const SUPER_LEAGUE_BASE = {
-      divisions:[
-        { key:"division1", title:"Division 1" },
-        { key:"division2", title:"Division 2" },
-        { key:"division3", title:"Division 3" },
-      ],
-    };
-    const SUPER_LEAGUE_SEASONS = {
-      superLeagueS5:{
-        ...SUPER_LEAGUE_BASE,
-        label:"Super League S5",
-        season:5,
-        resultsUploaded:true,
-        pendingMessage:"Point schedule ready; awaiting uploaded results.",
-      },
-      superLeagueS6:{
-        ...SUPER_LEAGUE_BASE,
-        label:"Super League S6",
-        season:6,
-        resultsUploaded:true,
-        pendingMessage:"Point schedule ready; awaiting uploaded results.",
-      },
-    };
-
     const state = {
       players:new Map(),
       aliasToPlayerKey:new Map(),
       memberCache:new Map(),
-      pointSettings:clonePointSettings(DEFAULT_POINT_SETTINGS),
       hiddenPlayerKeys:new Set(),
-      sourceStatus:new Map(EVENT_DEFS.map(event => [event.key, { tone:"pending", message:"Loading..." }])),
+      archivedTournamentRows:[],
       view:"bracket",
       qualifierView:"tournaments",
       qualifierTabs:null,
@@ -1537,12 +1255,9 @@
       adminSort:{ key:"total", direction:"desc" },
       isAdmin:false,
       session:null,
-      settingsRemote:false,
-      settingsSaveMode:"defaults",
     };
 
     const els = {
-      statusGrid:document.getElementById("statusGrid"),
       leaderboardMeta:document.getElementById("leaderboardMeta"),
       qualifierTabsMount:document.getElementById("qualifierTabsMount"),
       leaderboardTable:document.getElementById("leaderboardTable"),
@@ -1560,17 +1275,7 @@
       settingsPanel:document.getElementById("settingsPanel"),
       adminResultsGate:document.getElementById("adminResultsGate"),
       adminResultsStatus:document.getElementById("adminResultsStatus"),
-      settingsGate:document.getElementById("settingsGate"),
-      settingsGrid:document.getElementById("settingsGrid"),
-      settingsForm:document.getElementById("settingsForm"),
-      resetSettingsBtn:document.getElementById("resetSettingsBtn"),
-      saveSettingsBtn:document.getElementById("saveSettingsBtn"),
-      settingsStatus:document.getElementById("settingsStatus"),
     };
-
-    function clonePointSettings(settings){
-      return JSON.parse(JSON.stringify(settings || DEFAULT_POINT_SETTINGS));
-    }
 
     function normalizeText(value){
       return String(value ?? "").trim();
@@ -1633,28 +1338,6 @@
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
-    }
-
-    function pointValue(eventKey, path){
-      const root = state.pointSettings[eventKey] || {};
-      if(Array.isArray(path)){
-        return Number(path.reduce((node, key) => node?.[key], root)) || 0;
-      }
-      return Number(root[path]) || 0;
-    }
-
-    function formatSourceStatus(eventKey, tone, message){
-      state.sourceStatus.set(eventKey, { tone, message });
-      renderSourceStatuses();
-    }
-
-    function renderSourceStatuses(){
-      if(!els.statusGrid) return;
-      els.statusGrid.innerHTML = EVENT_DEFS.map((event) => {
-        const status = state.sourceStatus.get(event.key) || { tone:"pending", message:"Pending" };
-        const toneClass = status.tone === "ok" ? " is-ok" : status.tone === "error" ? " is-error" : "";
-        return `<div class="source-status${toneClass}"><strong>${escapeHtml(event.label)}</strong><span>${escapeHtml(status.message)}</span></div>`;
-      }).join("");
     }
 
     function sheetRange(sheetName, a1){
@@ -1856,364 +1539,6 @@
       return number == null ? "-" : `${Math.round(number * 10) / 10}%`;
     }
 
-    function numOrZero(value){
-      const number = Number(String(value ?? "").trim());
-      return Number.isFinite(number) ? number : 0;
-    }
-
-    function normalizeDivisionValue(value){
-      const text = normalizeText(value);
-      const match = text.match(/(\d+)/);
-      return match ? match[1] : text;
-    }
-
-    function superLeaguePlayerKey(value){
-      return normalizeText(value).toUpperCase();
-    }
-
-    function superLeagueUsesHeadToHead(config){
-      return config.season >= 6;
-    }
-
-    function comparePctDesc(aWins, aLosses, bWins, bLosses){
-      const aTotal = aWins + aLosses;
-      const bTotal = bWins + bLosses;
-      if(aTotal === 0 && bTotal === 0) return 0;
-      if(aTotal === 0) return bWins > 0 ? 1 : -1;
-      if(bTotal === 0) return aWins > 0 ? -1 : 1;
-
-      const left = aWins * bTotal;
-      const right = bWins * aTotal;
-      if(left === right) return 0;
-      return left > right ? -1 : 1;
-    }
-
-    function compareRoundDiffDesc(aWins, aLosses, bWins, bLosses){
-      const aDiff = aWins - aLosses;
-      const bDiff = bWins - bLosses;
-      return bDiff - aDiff;
-    }
-
-    function mapSuperLeagueRows(values){
-      return (values || [])
-        .map((row = [], index) => {
-          const player = normalizeText(row[0]);
-          const matchesWon = numOrZero(row[1]);
-          const matchesLost = numOrZero(row[2]);
-          const gamesWon = numOrZero(row[3]);
-          const gamesLost = numOrZero(row[4]);
-          return {
-            player,
-            playerKey:superLeaguePlayerKey(player),
-            matchesWon,
-            matchesLost,
-            gamesWon,
-            gamesLost,
-            diff:numOrZero(row[5]),
-            sourceOrder:index,
-            tied:false,
-            rank:"",
-          };
-        })
-        .filter(row => row.player);
-    }
-
-    function buildSuperLeagueHeadToHeadByDivision(scheduleRows){
-      const byDivision = new Map();
-      (scheduleRows || []).forEach((row = []) => {
-        const division = normalizeDivisionValue(row[1]);
-        const p1Name = normalizeText(row[3]);
-        const p2Name = normalizeText(row[12]);
-        const p1Result = normalizeText(row[10]).toUpperCase();
-        const p2Result = normalizeText(row[19]).toUpperCase();
-        if(!division || !p1Name || !p2Name) return;
-        if(!((p1Result === "W" && p2Result === "L") || (p1Result === "L" && p2Result === "W"))) return;
-
-        if(!byDivision.has(division)) byDivision.set(division, new Map());
-        const divisionMap = byDivision.get(division);
-        const p1Key = superLeaguePlayerKey(p1Name);
-        const p2Key = superLeaguePlayerKey(p2Name);
-        if(!divisionMap.has(p1Key)) divisionMap.set(p1Key, new Map());
-        if(!divisionMap.has(p2Key)) divisionMap.set(p2Key, new Map());
-
-        const p1Won = p1Result === "W";
-        divisionMap.get(p1Key).set(p2Key, p1Won ? 1 : -1);
-        divisionMap.get(p2Key).set(p1Key, p1Won ? -1 : 1);
-      });
-      return byDivision;
-    }
-
-    function getSuperLeagueHeadToHeadOutcome(headToHeadMap, playerA, playerB){
-      const aKey = superLeaguePlayerKey(playerA);
-      const bKey = superLeaguePlayerKey(playerB);
-      if(!aKey || !bKey) return null;
-      const aVs = headToHeadMap.get(aKey);
-      if(aVs?.has(bKey)) return aVs.get(bKey);
-      const bVs = headToHeadMap.get(bKey);
-      if(bVs?.has(aKey)) return bVs.get(aKey) === 1 ? -1 : 1;
-      return null;
-    }
-
-    function computeSuperLeagueHeadToHeadPct(row, group, headToHeadMap){
-      let wins = 0;
-      let losses = 0;
-      group.forEach((other) => {
-        if(other.playerKey === row.playerKey) return;
-        const outcome = getSuperLeagueHeadToHeadOutcome(headToHeadMap, row.playerKey, other.playerKey);
-        if(outcome === 1) wins += 1;
-        if(outcome === -1) losses += 1;
-      });
-      const played = wins + losses;
-      return played ? wins / played : null;
-    }
-
-    function rankSuperLeagueRows(rows, divisionTitle, headToHeadByDivision, useHeadToHead){
-      const divisionKey = normalizeDivisionValue(divisionTitle);
-      const headToHeadMap = headToHeadByDivision.get(divisionKey) || new Map();
-      const ranked = rows.map(row => ({ ...row }));
-
-      ranked.sort((a, b) => comparePctDesc(a.matchesWon, a.matchesLost, b.matchesWon, b.matchesLost));
-
-      const ordered = [];
-      for(let index = 0; index < ranked.length;){
-        const group = [ranked[index]];
-        let next = index + 1;
-        while(
-          next < ranked.length &&
-          comparePctDesc(
-            ranked[index].matchesWon,
-            ranked[index].matchesLost,
-            ranked[next].matchesWon,
-            ranked[next].matchesLost,
-          ) === 0
-        ){
-          group.push(ranked[next]);
-          next += 1;
-        }
-
-        if(group.length === 2){
-          const h2h = getSuperLeagueHeadToHeadOutcome(headToHeadMap, group[0].playerKey, group[1].playerKey);
-          if(useHeadToHead && h2h === -1){
-            group.reverse();
-            group[0].tied = false;
-            group[1].tied = false;
-          }else if(useHeadToHead && h2h === 1){
-            group[0].tied = false;
-            group[1].tied = false;
-          }else{
-            const gamesCmp = compareRoundDiffDesc(group[0].gamesWon, group[0].gamesLost, group[1].gamesWon, group[1].gamesLost);
-            if(gamesCmp > 0) group.reverse();
-            if(gamesCmp !== 0){
-              group[0].tied = false;
-              group[1].tied = false;
-            }else if(group[0].diff !== group[1].diff){
-              if(group[0].diff > group[1].diff) group.reverse();
-              group[0].tied = false;
-              group[1].tied = false;
-            }else{
-              group[0].tied = true;
-              group[1].tied = true;
-            }
-          }
-        }else if(group.length > 2){
-          const withHeadToHead = group.map(row => ({
-            ...row,
-            headToHeadPct:useHeadToHead ? computeSuperLeagueHeadToHeadPct(row, group, headToHeadMap) : null,
-          }));
-          const uniqueHeadToHeadPcts = new Set(withHeadToHead.map(row => row.headToHeadPct));
-          const canUseHeadToHead = useHeadToHead && !(uniqueHeadToHeadPcts.size === 1 && uniqueHeadToHeadPcts.has(null));
-
-          withHeadToHead.sort((a, b) => {
-            if(canUseHeadToHead && a.headToHeadPct !== b.headToHeadPct){
-              if(a.headToHeadPct === null) return 1;
-              if(b.headToHeadPct === null) return -1;
-              return b.headToHeadPct - a.headToHeadPct;
-            }
-            const gamesCmp = compareRoundDiffDesc(a.gamesWon, a.gamesLost, b.gamesWon, b.gamesLost);
-            if(gamesCmp !== 0) return gamesCmp;
-            if(a.diff !== b.diff) return a.diff - b.diff;
-            return a.sourceOrder - b.sourceOrder;
-          });
-
-          for(let i = 0; i < withHeadToHead.length; i += 1){
-            const current = withHeadToHead[i];
-            const previous = withHeadToHead[i - 1];
-            if(!previous){
-              current.tied = false;
-              continue;
-            }
-            const sameHeadToHead = !useHeadToHead || current.headToHeadPct === previous.headToHeadPct;
-            const sameGames = compareRoundDiffDesc(current.gamesWon, current.gamesLost, previous.gamesWon, previous.gamesLost) === 0;
-            const sameDiff = current.diff === previous.diff;
-            current.tied = sameHeadToHead && sameGames && sameDiff;
-            if(current.tied) previous.tied = true;
-          }
-          group.splice(0, group.length, ...withHeadToHead);
-        }else{
-          group[0].tied = false;
-        }
-
-        ordered.push(...group);
-        index = next;
-      }
-
-      let displayRank = 1;
-      ordered.forEach((row, index) => {
-        if(index > 0){
-          const previous = ordered[index - 1];
-          const samePrimary = comparePctDesc(row.matchesWon, row.matchesLost, previous.matchesWon, previous.matchesLost) === 0;
-          const sameGames = compareRoundDiffDesc(row.gamesWon, row.gamesLost, previous.gamesWon, previous.gamesLost) === 0;
-          if(!(row.tied && previous.tied && samePrimary && sameGames && row.diff === previous.diff)){
-            displayRank = index + 1;
-          }
-        }
-        row.rank = row.tied ? `T${displayRank}` : String(displayRank);
-      });
-
-      return ordered;
-    }
-
-    function parseSuperLeaguePlayoffRows(values){
-      return (values || []).map((row = []) => ({
-        p1:{
-          name:normalizeText(row[3]),
-          gamesWon:row[7],
-          result:normalizeText(row[10]).toUpperCase(),
-        },
-        p2:{
-          name:normalizeText(row[12]),
-          gamesWon:row[16],
-          result:normalizeText(row[19]).toUpperCase(),
-        },
-      }));
-    }
-
-    function isSuperLeagueMatchComplete(matchup){
-      return Boolean(matchup && (matchup.p1.result === "W" || matchup.p2.result === "W"));
-    }
-
-    function getSuperLeagueMatchWinnerKey(matchup){
-      if(!isSuperLeagueMatchComplete(matchup)) return "";
-      if(matchup.p1.result === "W") return superLeaguePlayerKey(matchup.p1.name);
-      if(matchup.p2.result === "W") return superLeaguePlayerKey(matchup.p2.name);
-      if(matchup.p1.result === "L") return superLeaguePlayerKey(matchup.p2.name);
-      if(matchup.p2.result === "L") return superLeaguePlayerKey(matchup.p1.name);
-      return "";
-    }
-
-    function getSuperLeagueMatchLoserKey(matchup){
-      if(!isSuperLeagueMatchComplete(matchup)) return "";
-      if(matchup.p1.result === "L") return superLeaguePlayerKey(matchup.p1.name);
-      if(matchup.p2.result === "L") return superLeaguePlayerKey(matchup.p2.name);
-      if(matchup.p1.result === "W") return superLeaguePlayerKey(matchup.p2.name);
-      if(matchup.p2.result === "W") return superLeaguePlayerKey(matchup.p1.name);
-      return "";
-    }
-
-    function deriveSuperLeaguePlayoffMetadata(matchups){
-      if(!Array.isArray(matchups) || matchups.length < 6) return null;
-      const championship = matchups[2];
-      const thirdPlace = matchups[3];
-      const oneOffs = [
-        { matchup:matchups[4], label:"Division 1/2 Playoff" },
-        { matchup:matchups[5], label:"Division 2/3 Playoff" },
-      ];
-      const championshipComplete = isSuperLeagueMatchComplete(championship);
-      const thirdPlaceComplete = isSuperLeagueMatchComplete(thirdPlace);
-      const d1FinalRanks = new Map();
-      const d1PlayoffPlayerKeys = new Set();
-
-      [matchups[0], matchups[1], championship, thirdPlace].forEach((matchup) => {
-        [matchup?.p1?.name, matchup?.p2?.name].forEach((name) => {
-          const key = superLeaguePlayerKey(name);
-          if(key) d1PlayoffPlayerKeys.add(key);
-        });
-      });
-
-      if(championshipComplete){
-        const championKey = getSuperLeagueMatchWinnerKey(championship);
-        const runnerUpKey = getSuperLeagueMatchLoserKey(championship);
-        if(championKey && runnerUpKey && championKey !== runnerUpKey){
-          d1FinalRanks.set(championKey, 1);
-          d1FinalRanks.set(runnerUpKey, 2);
-        }
-      }
-
-      if(thirdPlaceComplete){
-        const thirdKey = getSuperLeagueMatchWinnerKey(thirdPlace);
-        const fourthKey = getSuperLeagueMatchLoserKey(thirdPlace);
-        if(thirdKey && fourthKey && thirdKey !== fourthKey && !d1FinalRanks.has(thirdKey) && !d1FinalRanks.has(fourthKey)){
-          d1FinalRanks.set(thirdKey, 3);
-          d1FinalRanks.set(fourthKey, 4);
-        }
-      }
-
-      return { championship, thirdPlace, oneOffs, championshipComplete, thirdPlaceComplete, d1FinalRanks, d1PlayoffPlayerKeys };
-    }
-
-    function applySuperLeaguePlayoffStatTotals(rows, metadata){
-      const nextRows = rows.map(row => ({ ...row }));
-      if(!metadata) return nextRows;
-
-      const statDeltas = new Map();
-      const addResult = (playerKey, matchWon, matchLost, gamesWon, gamesLost) => {
-        if(!playerKey) return;
-        if(!statDeltas.has(playerKey)){
-          statDeltas.set(playerKey, { matchesWon:0, matchesLost:0, gamesWon:0, gamesLost:0, diff:0 });
-        }
-        const totals = statDeltas.get(playerKey);
-        totals.matchesWon += matchWon;
-        totals.matchesLost += matchLost;
-        totals.gamesWon += gamesWon;
-        totals.gamesLost += gamesLost;
-        totals.diff += gamesWon - gamesLost;
-      };
-      const addMatch = (matchup) => {
-        if(!isSuperLeagueMatchComplete(matchup)) return;
-        const p1Key = superLeaguePlayerKey(matchup.p1.name);
-        const p2Key = superLeaguePlayerKey(matchup.p2.name);
-        const p1Games = numOrZero(matchup.p1.gamesWon);
-        const p2Games = numOrZero(matchup.p2.gamesWon);
-        const p1Win = matchup.p1.result === "W";
-        const p2Win = matchup.p2.result === "W";
-        addResult(p1Key, p1Win ? 1 : 0, p1Win ? 0 : 1, p1Games, p2Games);
-        addResult(p2Key, p2Win ? 1 : 0, p2Win ? 0 : 1, p2Games, p1Games);
-      };
-
-      addMatch(metadata.championship);
-      addMatch(metadata.thirdPlace);
-
-      nextRows.forEach((row) => {
-        const delta = statDeltas.get(row.playerKey);
-        if(!delta) return;
-        row.matchesWon += delta.matchesWon;
-        row.matchesLost += delta.matchesLost;
-        row.gamesWon += delta.gamesWon;
-        row.gamesLost += delta.gamesLost;
-        row.diff += delta.diff;
-      });
-      return nextRows;
-    }
-
-    function applySuperLeagueDivisionOnePlayoffOverrides(rows, metadata){
-      if(!metadata || !(metadata.championshipComplete && metadata.thirdPlaceComplete)) return rows;
-      if(metadata.d1FinalRanks.size !== 4) return rows;
-
-      const regularSeasonTopFour = rows.slice(0, 4);
-      const topFourKeys = new Set(regularSeasonTopFour.map(row => row.playerKey));
-      const hasAllPlayoffFinishersInTopFour = [...metadata.d1FinalRanks.keys()].every(key => topFourKeys.has(key));
-      if(!hasAllPlayoffFinishersInTopFour) return rows;
-
-      const playoffRows = regularSeasonTopFour
-        .map((row, index) => ({ row, playoffRank:metadata.d1FinalRanks.get(row.playerKey), index }))
-        .sort((a, b) => a.playoffRank - b.playoffRank || a.index - b.index)
-        .map(entry => ({ ...entry.row, rank:String(entry.playoffRank), tied:false }));
-      const regularSeasonRows = rows.slice(4).map((row, index) => ({ ...row, rank:String(index + 5), tied:false }));
-
-      rows.splice(0, rows.length, ...playoffRows, ...regularSeasonRows);
-      return rows;
-    }
-
     function memberDisplayName(member, fallback){
       return normalizeText(member?.display_name) || normalizeText(member?.username) || normalizeText(fallback) || "Player";
     }
@@ -2238,14 +1563,8 @@
             key:idKey,
             discordId:cleanDiscordId,
             names:new Set(),
-            events:{},
           };
           aliasPlayer.names.forEach((entryName) => idPlayer.names.add(entryName));
-          Object.entries(aliasPlayer.events || {}).forEach(([eventKey, result]) => {
-            if(!idPlayer.events[eventKey] || result.points > idPlayer.events[eventKey].points){
-              idPlayer.events[eventKey] = result;
-            }
-          });
           state.players.set(idKey, idPlayer);
           state.players.delete(aliasKey);
           if(state.hiddenPlayerKeys.has(aliasKey)){
@@ -2262,7 +1581,6 @@
           key:playerKey,
           discordId:cleanDiscordId,
           names:new Set(),
-          events:{},
         };
         state.players.set(playerKey, player);
       }
@@ -2274,466 +1592,9 @@
       return player;
     }
 
-    function setEventResult(player, eventKey, points, result, sourceName = ""){
-      if(!player) return;
-      const normalizedPoints = Number(points) || 0;
-      const existing = player.events[eventKey];
-      if(existing && existing.points > normalizedPoints) return;
-      player.events[eventKey] = {
-        points:normalizedPoints,
-        result:normalizeText(result),
-        sourceName:normalizeText(sourceName),
-      };
-    }
-
-    function setResultForName(name, eventKey, points, result, discordId = ""){
-      const player = ensureParticipant({ name, discordId });
-      setEventResult(player, eventKey, points, result, name);
-    }
-
-    function getMatchWinnerLoser(match, getOutcome){
-      const teams = [match?.team1, match?.team2].map(team => normalizeText(team)).filter(Boolean);
-      if(teams.length < 2) return { winner:"", loser:"" };
-      const first = getOutcome(match, teams[0]);
-      const second = getOutcome(match, teams[1]);
-      if(first?.outcome === "win") return { winner:teams[0], loser:teams[1] };
-      if(second?.outcome === "win") return { winner:teams[1], loser:teams[0] };
-      return { winner:"", loser:"" };
-    }
-
-    async function scoreLightningCup(){
-      const { actualMatches, seedDiscordMap } = await readLightningCup();
-      for(const [name, discordId] of seedDiscordMap) ensureParticipant({ name, discordId });
-
-      const roundLoserScores = {
-        R64:["roundOf64", "Round of 64"],
-        R32:["roundOf32", "Round of 32"],
-        R16:["roundOf16", "Round of 16"],
-        R8:["quarterfinalist", "Quarterfinalist"],
-        R4:["semifinalist", "Semi-finalist"],
-        Final:["runnerUp", "Runner-up"],
-      };
-
-      actualMatches.forEach(({ round, winner, top, bottom }) => {
-        const match = { round, winner, top:top.name, bottom:bottom.name };
-        if(match.top) ensureParticipant({ name:match.top });
-        if(match.bottom) ensureParticipant({ name:match.bottom });
-        if(!match.winner) return;
-
-        const loser = match.winner === match.top ? match.bottom : match.winner === match.bottom ? match.top : "";
-        const [scoreKey, label] = roundLoserScores[match.round] || [];
-        if(loser && scoreKey){
-          setResultForName(loser, "lightningCup2026", pointValue("lightningCup2026", scoreKey), label);
-        }
-        if(match.round === "Final"){
-          setResultForName(match.winner, "lightningCup2026", pointValue("lightningCup2026", "winner"), "Winner");
-        }
-      });
-
-      const scored = countPlayersWithEvent("lightningCup2026");
-      formatSourceStatus("lightningCup2026", "ok", scored ? `${scored} players scored.` : "No completed results found.");
-    }
-
-    function setTeamResult(teamResults, teamName, points, result){
-      const key = normalizeNameKey(teamName);
-      if(!key || /^bye$/i.test(teamName)) return;
-      const existing = teamResults.get(key);
-      if(existing && existing.points > points) return;
-      teamResults.set(key, { teamName:normalizeText(teamName), points, result });
-    }
-
-    async function scoreWorldCup2025(){
-      const data = await readPublishedWorldCup(2025);
-      const teamResults = new Map();
-
-      (data.rosterPlayers || []).forEach((player) => {
-        ensureParticipant({
-          name:player.playerName,
-          discordId:normalizeWorldCupDiscordId(player.discordId),
-        });
-      });
-
-      const bracketMatches = (data.bracket || []).slice().sort((left, right) => Number(left.id || 0) - Number(right.id || 0));
-      const finalMatch = bracketMatches.find(match => {
-        const round = normalizeText(match.round);
-        return round === "F" || /^final$/i.test(round);
-      });
-      const thirdPlaceMatch = bracketMatches.find(match => normalizeText(match.round) === "3rd");
-
-      if(finalMatch){
-        const { winner, loser } = getMatchWinnerLoser(finalMatch, getWorldCupMatchOutcome);
-        setTeamResult(teamResults, winner, pointValue("worldCup2025", "winner"), "Winner");
-        setTeamResult(teamResults, loser, pointValue("worldCup2025", "runnerUp"), "Runner-up");
-      }
-      if(thirdPlaceMatch){
-        const { winner, loser } = getMatchWinnerLoser(thirdPlaceMatch, getWorldCupMatchOutcome);
-        setTeamResult(teamResults, winner, pointValue("worldCup2025", "thirdPlace"), "3rd place");
-        setTeamResult(teamResults, loser, pointValue("worldCup2025", "fourthPlace"), "4th place");
-      }
-
-      const roundLoserScores = {
-        QF:["quarterfinalist", "Quarterfinalist"],
-        R16:["roundOf16", "Round of 16"],
-      };
-      bracketMatches.forEach((match) => {
-        const round = normalizeText(match.round);
-        const config = roundLoserScores[round];
-        if(!config) return;
-        const { loser } = getMatchWinnerLoser(match, getWorldCupMatchOutcome);
-        if(!loser) return;
-        setTeamResult(teamResults, loser, pointValue("worldCup2025", config[0]), config[1]);
-      });
-
-      (data.groups || []).forEach((group) => {
-        (group.standings || []).forEach((standing) => {
-          const rank = Number(standing.rank);
-          if(rank === 3){
-            setTeamResult(teamResults, standing.team, pointValue("worldCup2025", "groupThird"), "3rd in group");
-          }else if(rank === 4){
-            setTeamResult(teamResults, standing.team, pointValue("worldCup2025", "groupFourth"), "4th in group");
-          }
-        });
-      });
-
-      (data.rosterPlayers || []).forEach((player) => {
-        const result = teamResults.get(normalizeNameKey(player.team));
-        if(!result) return;
-        const participant = ensureParticipant({
-          name:player.playerName,
-          discordId:normalizeWorldCupDiscordId(player.discordId),
-        });
-        setEventResult(participant, "worldCup2025", result.points, `${result.result} (${result.teamName})`, player.playerName);
-      });
-
-      const scored = countPlayersWithEvent("worldCup2025");
-      formatSourceStatus("worldCup2025", "ok", scored ? `${scored} players scored.` : "No completed results found.");
-    }
-
-    function toNumber(value){
-      const number = Number(normalizeText(value));
-      return Number.isFinite(number) ? number : null;
-    }
-
-    function winnerLoserFromScores(matchup){
-      const score1 = toNumber(matchup?.s1);
-      const score2 = toNumber(matchup?.s2);
-      const p1 = normalizeText(matchup?.p1);
-      const p2 = normalizeText(matchup?.p2);
-      if(!p1 || !p2 || /^bye$/i.test(p1) || /^bye$/i.test(p2)) return { winner:"", loser:"" };
-      if(score1 == null || score2 == null || score1 === score2) return { winner:"", loser:"" };
-      return score1 > score2 ? { winner:p1, loser:p2 } : { winner:p2, loser:p1 };
-    }
-
-    function worldOpenDiscordIdFor(aliasDiscordIds, name){
-      return aliasDiscordIds.get(normalizeNameKey(name)) || "";
-    }
-
-    async function scoreWorldOpen(){
-      const { entrants, rounds:roundResults } = await readWorldOpen();
-      const aliasDiscordIds = new Map();
-      for(const { display_name:name, discord_user_id:discordId } of entrants){
-        if(!discordId) continue;
-        aliasDiscordIds.set(normalizeNameKey(name), discordId);
-        ensureParticipant({ name, discordId });
-      }
-
-      roundResults.forEach(({ round, field, byes }) => {
-        if(!round.pointsKey) return;
-        const points = pointValue("worldOpen", round.pointsKey);
-        const label = SETTINGS_LABELS.worldOpen[round.pointsKey] || round.pointsKey;
-        [...field, ...byes].forEach((name) => {
-          if(name && !/^bye$/i.test(name)) setResultForName(name, "worldOpen", points, label, worldOpenDiscordIdFor(aliasDiscordIds, name));
-        });
-      });
-
-      roundResults.forEach(({ round, matchups, allowMatchups }) => {
-        if(!allowMatchups || !round.pointsKey) return;
-        const points = pointValue("worldOpen", round.pointsKey);
-        const label = SETTINGS_LABELS.worldOpen[round.pointsKey] || round.pointsKey;
-        matchups.forEach((matchup) => {
-          const { loser } = winnerLoserFromScores(matchup);
-          if(loser) setResultForName(loser, "worldOpen", points, label, worldOpenDiscordIdFor(aliasDiscordIds, loser));
-        });
-      });
-
-      const finalRound = roundResults.find(entry => entry.round.key === "r7");
-      const finalMatch = finalRound?.matchups?.[0] || null;
-      const finalWinner = finalRound?.champion || winnerLoserFromScores(finalMatch).winner;
-      const finalLoser = finalWinner && finalMatch
-        ? [finalMatch.p1, finalMatch.p2].map(normalizeText).find(name => name && name !== finalWinner && !/^bye$/i.test(name))
-        : "";
-      if(finalLoser){
-        setResultForName(finalLoser, "worldOpen", pointValue("worldOpen", "runnerUp"), "Runner-up", worldOpenDiscordIdFor(aliasDiscordIds, finalLoser));
-      }
-      if(finalWinner){
-        setResultForName(finalWinner, "worldOpen", pointValue("worldOpen", "winner"), "Winner", worldOpenDiscordIdFor(aliasDiscordIds, finalWinner));
-      }
-
-      const scored = countPlayersWithEvent("worldOpen");
-      formatSourceStatus("worldOpen", "ok", scored ? `${scored} players scored.` : "No completed results found.");
-    }
-
-    function parseNoptationalScore(value){
-      const raw = normalizeText(value);
-      if(!raw) return null;
-      if(/^e$/i.test(raw)) return 0;
-      const cleaned = raw.replace(/[^\d.+-]/g, "");
-      if(!cleaned || cleaned === "+" || cleaned === "-") return null;
-      const number = Number(cleaned);
-      return Number.isFinite(number) ? number : null;
-    }
-
-    function noptationalDisplayParts(rawName){
-      const lines = String(rawName ?? "")
-        .split(/\r?\n/)
-        .map(part => part.trim())
-        .filter(Boolean);
-      return {
-        display:lines[0] || "",
-        username:lines[1] || "",
-      };
-    }
-
-    function normalizeUsernameKey(value){
-      return normalizeText(value).replace(/^@+/, "").toLowerCase();
-    }
-
-    async function loadNoptationalMembersByUsername(){
-      const members = [];
-      for(let from = 0;; from += NOPTATIONAL.memberPageSize){
-        const to = from + NOPTATIONAL.memberPageSize - 1;
-        const { data, error } = await supabase
-          .from("discord_guild_members")
-          .select("discord_user_id,username")
-          .eq("is_current_member", true)
-          .range(from, to);
-        if(error) throw error;
-        members.push(...(data || []));
-        if(!data || data.length < NOPTATIONAL.memberPageSize) break;
-      }
-
-      const byUsername = new Map();
-      members.forEach((member) => {
-        const username = normalizeUsernameKey(member?.username);
-        const discordId = normalizeDiscordId(member?.discord_user_id);
-        if(username && discordId && !byUsername.has(username)){
-          byUsername.set(username, discordId);
-        }
-      });
-      return byUsername;
-    }
-
-    function scoreNoptationalCourse(row, course){
-      const scores = course.columns
-        .map(column => parseNoptationalScore(row?.[column]))
-        .filter(score => score !== null);
-      if(!scores.length){
-        return {
-          roundTotal:0,
-          roundCount:0,
-          hasScore:false,
-          madeCut:null,
-        };
-      }
-      return {
-        roundTotal:scores.reduce((sum, score) => sum + score, 0),
-        roundCount:scores.length,
-        hasScore:true,
-        madeCut:Math.min(...scores) <= course.minimum,
-      };
-    }
-
-    function buildNoptationalPlayers(values, discordIdsByUsername){
-      return (values || []).slice(1).map((row = [], index) => {
-        const { display, username } = noptationalDisplayParts(row[0]);
-        if(!display) return null;
-
-        let cutCourse = null;
-        let total = 0;
-        let countedCount = 0;
-        NOPTATIONAL.courses.forEach((course) => {
-          const result = scoreNoptationalCourse(row, course);
-          total += result.roundTotal;
-          countedCount += result.roundCount;
-          if(!cutCourse && result.hasScore && !result.madeCut){
-            cutCourse = course;
-          }
-        });
-
-        return {
-          sourceOrder:index,
-          display,
-          username,
-          discordId:discordIdsByUsername.get(normalizeUsernameKey(username)) || "",
-          cutCourse,
-          total,
-          countedCount,
-        };
-      }).filter(Boolean);
-    }
-
-    function compareNoptationalPlayers(left, right){
-      if(left.total !== right.total) return left.total - right.total;
-      if(left.countedCount !== right.countedCount) return right.countedCount - left.countedCount;
-      return left.display.localeCompare(right.display, undefined, { sensitivity:"base" });
-    }
-
-    function buildNoptationalPlacementRows(players){
-      const withScores = players.filter(player => player.countedCount > 0);
-      const contenders = withScores
-        .filter(player => !player.cutCourse)
-        .sort(compareNoptationalPlayers);
-      const cutRows = NOPTATIONAL_CUT_COURSES.flatMap((course) => {
-        return withScores
-          .filter(player => player.cutCourse?.key === course.key)
-          .sort(compareNoptationalPlayers);
-      });
-      const ordered = [...contenders, ...cutRows];
-      ordered.forEach((player, index) => {
-        player.placement = index + 1;
-      });
-      return ordered;
-    }
-
-    function noptationalPointsForPlacement(placement){
-      const placementPoints = state.pointSettings.noptational2026?.placements || [];
-      return Number(placementPoints[Number(placement) - 1]) || 0;
-    }
-
-    async function scoreNoptational(){
-      const [values, discordIdsByUsername] = await Promise.all([
-        readNoptationalRows("2026"),
-        loadNoptationalMembersByUsername().catch((error) => {
-          console.warn("Unable to load Noptational Discord member aliases.", error);
-          return new Map();
-        }),
-      ]);
-      const rows = buildNoptationalPlacementRows(buildNoptationalPlayers(values, discordIdsByUsername));
-
-      rows.forEach((row) => {
-        const points = noptationalPointsForPlacement(row.placement);
-        if(points <= 0) return;
-        const player = ensureParticipant({ name:row.display, discordId:row.discordId });
-        setEventResult(player, "noptational2026", points, ordinal(row.placement), row.display);
-      });
-
-      const scored = countPlayersWithEvent("noptational2026");
-      formatSourceStatus("noptational2026", "ok", scored ? `${scored} players scored.` : "No completed results found.");
-    }
-
-    async function scoreSuperLeagueSeason(eventKey){
-      const config = SUPER_LEAGUE_SEASONS[eventKey];
-      if(!config) return;
-
-      const { identities:discordRows, divisions, schedule:scheduleRows, playoffs:playoffRows } = await readSuperLeagueSeason(config.season);
-      discordRows.forEach((row) => {
-        const discordId = normalizeDiscordId(row?.[0]);
-        const name = normalizeText(row?.[1]);
-        if(discordId && name) ensureParticipant({ name, discordId });
-      });
-
-      if(!config.resultsUploaded){
-        formatSourceStatus(eventKey, "ok", config.pendingMessage || "Point schedule ready; awaiting uploaded results.");
-        return;
-      }
-
-      const useHeadToHead = superLeagueUsesHeadToHead(config);
-      const divisionRows = config.divisions.map((division, index) => ({ division, rows:divisions[index] }));
-      const headToHeadByDivision = useHeadToHead ? buildSuperLeagueHeadToHeadByDivision(scheduleRows) : new Map();
-      const playoffMetadata = deriveSuperLeaguePlayoffMetadata(parseSuperLeaguePlayoffRows(playoffRows));
-
-      divisionRows.forEach(({ division, rows }) => {
-        const pointsList = state.pointSettings[eventKey]?.[division.key] || [];
-        const baseRows = mapSuperLeagueRows(rows);
-        const rankedRows = rankSuperLeagueRows(baseRows, division.title, headToHeadByDivision, useHeadToHead);
-        const useD1PlayoffRanks = division.key === "division1"
-          && playoffMetadata?.d1FinalRanks?.size > 0;
-        if(division.key === "division1"){
-          applySuperLeagueDivisionOnePlayoffOverrides(rankedRows, playoffMetadata);
-        }
-
-        rankedRows.forEach((row, index) => {
-          const name = normalizeText(row?.player);
-          if(!name) return;
-          const player = ensureParticipant({ name });
-          const playoffRank = useD1PlayoffRanks ? playoffMetadata.d1FinalRanks.get(row.playerKey) : 0;
-          if(useD1PlayoffRanks && playoffMetadata.d1PlayoffPlayerKeys?.has(row.playerKey) && !playoffRank) return;
-          const placementIndex = playoffRank ? playoffRank - 1 : index;
-          const points = Number(pointsList[placementIndex]) || 0;
-          if(points <= 0) return;
-          const placementLabel = playoffRank ? `${division.title} playoff ${playoffRank}` : `${division.title} ${index + 1}`;
-          setEventResult(player, eventKey, points, placementLabel, name);
-        });
-      });
-
-      const scored = countPlayersWithEvent(eventKey);
-      formatSourceStatus(eventKey, "ok", scored ? `${scored} players scored.` : (config.pendingMessage || "No completed results found."));
-    }
-
-    const scoreSuperLeagueS5 = () => scoreSuperLeagueSeason("superLeagueS5");
-    const scoreSuperLeagueS6 = () => scoreSuperLeagueSeason("superLeagueS6");
-
-    function countPlayersWithEvent(eventKey){
-      return [...state.players.values()].filter(player => (player.events[eventKey]?.points || 0) > 0).length;
-    }
-
     function playerPreferredName(player){
       const names = [...(player?.names || [])].filter(Boolean);
       return names[0] || player?.discordId || "Player";
-    }
-
-    function playerTotal(player){
-      return EVENT_DEFS.reduce((sum, event) => sum + (Number(player.events[event.key]?.points) || 0), 0);
-    }
-
-    function playerTournamentTiebreakScores(player){
-      return EVENT_DEFS
-        .map(event => Number(player.events[event.key]?.points) || 0)
-        .sort((left, right) => right - left);
-    }
-
-    function compareTournamentTiebreakScores(leftScores = [], rightScores = []){
-      const length = Math.max(leftScores.length, rightScores.length);
-      for(let index = 0; index < length; index += 1){
-        const left = Number(leftScores[index]) || 0;
-        const right = Number(rightScores[index]) || 0;
-        if(left !== right) return right - left;
-      }
-      return 0;
-    }
-
-    function buildRows({ includeHidden = false } = {}){
-      const rows = [...state.players.values()]
-        .filter(player => includeHidden || !state.hiddenPlayerKeys.has(player.key))
-        .map((player) => ({
-          player,
-          name:playerPreferredName(player),
-          total:playerTotal(player),
-          tiebreakScores:playerTournamentTiebreakScores(player),
-          hidden:state.hiddenPlayerKeys.has(player.key),
-        }))
-        .filter(row => row.total > 0 || (includeHidden && row.hidden))
-        .sort((left, right) => {
-          if(right.total !== left.total) return right.total - left.total;
-          const tiebreak = compareTournamentTiebreakScores(left.tiebreakScores, right.tiebreakScores);
-          if(tiebreak !== 0) return tiebreak;
-          return left.name.localeCompare(right.name, undefined, { sensitivity:"base" });
-        });
-
-      let previousTotal = null;
-      let previousTiebreakScores = [];
-      let previousRank = 0;
-      rows.forEach((row, index) => {
-        const sameTournamentRank =
-          row.total === previousTotal &&
-          compareTournamentTiebreakScores(row.tiebreakScores, previousTiebreakScores) === 0;
-        row.rank = sameTournamentRank ? previousRank : index + 1;
-        row.rankLabel = String(row.rank);
-        previousTotal = row.total;
-        previousTiebreakScores = row.tiebreakScores;
-        previousRank = row.rank;
-      });
-      return rows;
     }
 
     async function loadMembers(){
@@ -2758,17 +1619,8 @@
     }
 
     function tournamentQualifiedRows(){
-      const visibleRows = buildRows().map((row) => ({
-        ...row,
-        qualified:row.rank <= TOURNAMENT_QUALIFIER_TARGET,
-        source:"Tournaments",
-        detail:`${row.total} pts`,
-      }));
-      return appendHiddenTournamentRows(
-        visibleRows,
-        state.isAdmin ? buildRows({ includeHidden:true }) : [],
-        state.isAdmin,
-      );
+      const rows = state.archivedTournamentRows.map(row => ({ ...row, hidden:isEntryHidden(row) }));
+      return appendHiddenTournamentRows(rows.filter(row => !row.hidden), rows, state.isAdmin);
     }
 
     async function loadProLeagueAliases(){
@@ -3247,13 +2099,13 @@
         .replace(/\bQuarterfinalists?\b/gi, "Quarters");
     }
 
-    function renderEventCell(player, eventKey){
-      const result = player.events[eventKey];
+    function renderEventCell(row, eventKey){
+      const result = row.events[eventKey];
       if(!result){
         return `<td class="event-cell is-empty" data-event-column="${escapeHtml(eventKey)}"></td>`;
       }
       const resultLabel = formatTournamentResultLabel(eventKey, result.result);
-      return `<td class="event-cell" data-event-column="${escapeHtml(eventKey)}"><span class="event-score">+${Number(result.points) || 0}</span><span class="event-result">${escapeHtml(resultLabel)}</span></td>`;
+      return `<td class="event-cell" data-event-column="${escapeHtml(eventKey)}"><span class="event-score">+${Number(result.points) || 0}</span><span class="event-result" title="${escapeHtml(result.result)}">${escapeHtml(resultLabel)}</span></td>`;
     }
 
     function syncTournamentColumnWidth(table){
@@ -3316,8 +2168,8 @@
               <tr${rowClass ? ` class="${rowClass}"` : ""}>
                 <td class="rank-cell">${escapeHtml(row.rankLabel)}</td>
                 <td class="player-cell">${renderPlayerCell(row.player)}</td>
-                <td class="total-cell"><span class="total-score">${row.total}</span></td>
-                ${EVENT_DEFS.map(event => renderEventCell(row.player, event.key)).join("")}
+                <td class="total-cell"><span class="total-score">${row.total ?? "—"}</span></td>
+                ${EVENT_DEFS.map(event => renderEventCell(row, event.key)).join("")}
                 ${renderAdminHideCell(row)}
               </tr>
             `;
@@ -3770,17 +2622,25 @@
         return;
       }
       els.adminResultsGate.hidden = true;
-      const rows = buildRows({ includeHidden:true });
+      const rows = tournamentQualifiedRows();
+      // Previously excluded players have no position in the published archive.
+      const archivedKeys = new Set(rows.map(playerIdentityKey));
+      for(const key of state.hiddenPlayerKeys){
+        const player = state.players.get(key);
+        if(player && !archivedKeys.has(key)){
+          rows.push({ player, name:playerPreferredName(player), hidden:true, rank:null, total:null, events:{} });
+        }
+      }
       const multiplier = state.adminSort.direction === "asc" ? 1 : -1;
       rows.sort((left, right) => {
         const key = state.adminSort.key;
         if(key === "name") return left.name.localeCompare(right.name, undefined, { sensitivity:"base" }) * multiplier;
-        const leftValue = key === "total" ? left.total : Number(left.player.events[key]?.points) || 0;
-        const rightValue = key === "total" ? right.total : Number(right.player.events[key]?.points) || 0;
+        const leftValue = key === "total" ? left.total : Number(left.events[key]?.points) || 0;
+        const rightValue = key === "total" ? right.total : Number(right.events[key]?.points) || 0;
         if(leftValue !== rightValue) return (leftValue - rightValue) * multiplier;
         if(key === "total"){
-          const tiebreak = compareTournamentTiebreakScores(left.tiebreakScores, right.tiebreakScores);
-          if(tiebreak !== 0) return state.adminSort.direction === "desc" ? tiebreak : -tiebreak;
+          const rankOrder = (left.rank || Infinity) - (right.rank || Infinity);
+          if(rankOrder) return state.adminSort.direction === "desc" ? rankOrder : -rankOrder;
         }
         return left.name.localeCompare(right.name, undefined, { sensitivity:"base" });
       });
@@ -3797,8 +2657,8 @@
           ${rows.map(row => `
             <tr${row.hidden ? ' class="is-hidden-player"' : ""}>
               <td class="player-cell">${renderPlayerCell(row.player)}</td>
-              <td class="total-cell"><span class="total-score">${row.total}</span></td>
-              ${EVENT_DEFS.map(event => renderEventCell(row.player, event.key)).join("")}
+              <td class="total-cell"><span class="total-score">${row.total ?? "—"}</span></td>
+              ${EVENT_DEFS.map(event => renderEventCell(row, event.key)).join("")}
               <td class="hide-toggle-cell">
                 <label class="hide-toggle">
                   <input type="checkbox" data-hide-player-key="${escapeHtml(playerIdentityKey(row))}"${row.hidden ? " checked" : ""} />
@@ -3812,57 +2672,6 @@
       syncTournamentColumnWidth(els.adminResultsTable);
     }
 
-    function settingInputName(eventKey, settingKey, index = null){
-      return index == null ? `${eventKey}.${settingKey}` : `${eventKey}.${settingKey}.${index}`;
-    }
-
-    function renderSettings(){
-      els.settingsGate.hidden = state.isAdmin;
-      els.settingsForm.hidden = !state.isAdmin;
-      if(!state.isAdmin) return;
-
-      const groups = EVENT_DEFS.map((event) => {
-        const settings = state.pointSettings[event.key] || {};
-        const labels = SETTINGS_LABELS[event.key] || {};
-        const rows = Object.entries(settings).map(([key, value]) => {
-          if(Array.isArray(value)){
-            return value.map((points, index) => `
-              <div class="setting-row">
-                <label for="${escapeHtml(settingInputName(event.key, key, index))}">${escapeHtml(labels[key] || key)} - ${index + 1}</label>
-                <input id="${escapeHtml(settingInputName(event.key, key, index))}" name="${escapeHtml(settingInputName(event.key, key, index))}" type="number" min="0" step="1" value="${escapeHtml(points)}" />
-              </div>
-            `).join("");
-          }
-          return `
-            <div class="setting-row">
-              <label for="${escapeHtml(settingInputName(event.key, key))}">${escapeHtml(labels[key] || key)}</label>
-              <input id="${escapeHtml(settingInputName(event.key, key))}" name="${escapeHtml(settingInputName(event.key, key))}" type="number" min="0" step="1" value="${escapeHtml(value)}" />
-            </div>
-          `;
-        }).join("");
-        return `<section class="settings-group"><h3>${escapeHtml(event.label)}</h3>${rows}</section>`;
-      }).join("");
-      els.settingsGrid.innerHTML = groups;
-    }
-
-    function readSettingsForm(){
-      const next = clonePointSettings(state.pointSettings);
-      const formData = new FormData(els.settingsForm);
-      for(const [name, value] of formData.entries()){
-        const parts = String(name).split(".");
-        const eventKey = parts[0];
-        const settingKey = parts[1];
-        const index = parts[2] == null ? null : Number(parts[2]);
-        const points = Math.max(0, Math.trunc(Number(value) || 0));
-        if(index == null){
-          next[eventKey][settingKey] = points;
-        }else if(Array.isArray(next[eventKey][settingKey]) && Number.isInteger(index)){
-          next[eventKey][settingKey][index] = points;
-        }
-      }
-      return next;
-    }
-
     function normalizeHiddenPlayerKeys(value){
       return [...new Set((Array.isArray(value) ? value : [])
         .map(item => normalizeText(item))
@@ -3870,64 +2679,16 @@
     }
 
     async function loadChampionshipSettings(){
-      try{
-        const { data, error } = await supabase
-          .from(SETTINGS_TABLE)
-          .select("settings, hidden_player_keys")
-          .eq("id", SETTINGS_ID)
-          .maybeSingle();
-        if(error) throw error;
-        if(data){
-          state.pointSettings = mergePointSettings(data.settings);
-          state.hiddenPlayerKeys = new Set(normalizeHiddenPlayerKeys(data.hidden_player_keys));
-          state.settingsRemote = true;
-          state.settingsSaveMode = "remote";
-          return;
-        }
-      }catch{
+      const { data, error } = await supabase
+        .from(SETTINGS_TABLE)
+        .select("hidden_player_keys")
+        .eq("id", SETTINGS_ID)
+        .maybeSingle();
+      if(error){
+        console.warn("Unable to load Championship visibility settings.", error);
+        return;
       }
-
-      state.pointSettings = clonePointSettings(DEFAULT_POINT_SETTINGS);
-      state.hiddenPlayerKeys = new Set();
-      state.settingsSaveMode = "defaults";
-    }
-
-    function mergePointSettings(candidate){
-      const base = clonePointSettings(DEFAULT_POINT_SETTINGS);
-      Object.entries(candidate || {}).forEach(([eventKey, settings]) => {
-        if(!base[eventKey] || !settings || typeof settings !== "object") return;
-        Object.entries(settings).forEach(([key, value]) => {
-          if(Array.isArray(base[eventKey][key])){
-            const fallback = base[eventKey][key];
-            base[eventKey][key] = fallback.map((point, index) => {
-              const next = Number(Array.isArray(value) ? value[index] : null);
-              return Number.isFinite(next) ? Math.max(0, Math.trunc(next)) : point;
-            });
-          }else{
-            const next = Number(value);
-            if(Number.isFinite(next)) base[eventKey][key] = Math.max(0, Math.trunc(next));
-          }
-        });
-      });
-      return base;
-    }
-
-    async function saveChampionshipSettings(settings = state.pointSettings){
-      if(!state.isAdmin) throw new Error("Admin access required.");
-      const nextSettings = mergePointSettings(settings);
-      const { data, error } = await supabase.rpc("save_championship_point_values", {
-        p_settings:nextSettings,
-      });
-      if(error) throw error;
-      state.pointSettings = mergePointSettings(data || nextSettings);
-      state.settingsRemote = true;
-      state.settingsSaveMode = "remote";
-      return true;
-    }
-
-    function setSettingsStatus(message, tone = ""){
-      els.settingsStatus.textContent = message || "";
-      els.settingsStatus.className = `settings-status${tone ? ` is-${tone}` : ""}`;
+      state.hiddenPlayerKeys = new Set(normalizeHiddenPlayerKeys(data?.hidden_player_keys));
     }
 
     function setAdminResultsStatus(message, tone = ""){
@@ -3996,7 +2757,7 @@
       }
       renderQualifierTables();
       renderAdminResults();
-      renderSettings();
+
     }
 
     function syncTableWidths(){
@@ -4081,34 +2842,21 @@
       state.bracketMatches = [];
       state.bracketLoading = true;
       state.bracketError = "";
-      EVENT_DEFS.forEach(event => formatSourceStatus(event.key, "pending", "Loading..."));
+      state.archivedTournamentRows = tournamentStandings2026.map(standing => {
+        const player = ensureParticipant(standing);
+        for(const name of standing.aliases || []) ensureParticipant({ name, discordId:standing.discordId });
+        return { ...standing, player, rankLabel:String(standing.rank), source:"Tournaments", detail:`${standing.total} pts` };
+      });
       renderQualifierTables();
       renderBracket();
       const bracketLoadPromise = loadChampionshipBracket();
-
-      const initialLoaders = [
-        ["lightningCup2026", scoreLightningCup],
-        ["worldCup2025", scoreWorldCup2025],
-        ["worldOpen", scoreWorldOpen],
-        ["noptational2026", scoreNoptational],
-        ["superLeagueS5", scoreSuperLeagueS5],
-        ["superLeagueS6", scoreSuperLeagueS6],
-      ];
-      const settled = await Promise.allSettled(initialLoaders.map(([, loader]) => loader()));
-      settled.forEach((result, index) => {
-        if(result.status === "rejected"){
-          const eventKey = initialLoaders[index][0];
-          console.error(`Unable to load ${eventKey}`, result.reason);
-          formatSourceStatus(eventKey, "error", result.reason?.message || "Unable to load.");
-        }
-      });
 
       await buildQualifierRows();
       ensureHiddenPlayersForAdminRestore();
       state.qualifiersLoading = false;
       renderQualifierTables();
       renderAdminResults();
-      renderSettings();
+
       await bracketLoadPromise;
       void refreshMemberDisplays();
     }
@@ -4184,28 +2932,6 @@
           input.disabled = false;
         }
       });
-      els.settingsForm.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        if(!state.isAdmin) return;
-        els.saveSettingsBtn.disabled = true;
-        setSettingsStatus("Saving settings...");
-        try{
-          await saveChampionshipSettings(readSettingsForm());
-          renderSettings();
-          await loadChampionship();
-          setSettingsStatus("Settings saved.", "ok");
-        }catch(error){
-          setSettingsStatus(error?.message || "Unable to save settings.", "error");
-        }finally{
-          els.saveSettingsBtn.disabled = false;
-        }
-      });
-      els.resetSettingsBtn.addEventListener("click", () => {
-        if(!state.isAdmin) return;
-        state.pointSettings = clonePointSettings(DEFAULT_POINT_SETTINGS);
-        renderSettings();
-        setSettingsStatus("Defaults restored in the form. Save to apply.");
-      });
       window.addEventListener("resize", () => {
         syncTableWidths();
         requestAnimationFrame(() => {
@@ -4219,7 +2945,6 @@
     }
 
     async function boot(){
-      renderSourceStatuses();
       state.qualifierView = requestedQualifierViewFromUrl();
       bindEvents();
       if(isEmbeddedSettingsView){
@@ -4227,12 +2952,10 @@
           loadChampionshipSettings(),
           refreshAdminState(),
         ]);
-        renderSettings();
         applyViewUrlState({ updateUrl:false });
         if(state.isAdmin) return;
       }else{
         await loadChampionshipSettings();
-        renderSettings();
         applyViewUrlState({ updateUrl:false });
       }
       await Promise.all([
