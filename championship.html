@@ -1241,7 +1241,6 @@
       qualifierView:"tournaments",
       qualifierTabs:null,
       qualifierRows:{
-        tournaments:[],
         proLeague:[],
         rankedLeague:[],
         field:[],
@@ -2029,7 +2028,7 @@
         row.qualified = true;
       });
 
-      state.qualifierRows = { tournaments, proLeague, rankedLeague, field };
+      state.qualifierRows = { proLeague, rankedLeague, field };
     }
 
     function ensureHiddenPlayersForAdminRestore(){
@@ -2140,7 +2139,7 @@
     }
 
     function renderLeaderboard(){
-      const rows = state.qualifierRows.tournaments?.length ? state.qualifierRows.tournaments : tournamentQualifiedRows();
+      const rows = tournamentQualifiedRows();
       if(els.leaderboardMeta) els.leaderboardMeta.textContent = "";
       if(!rows.length){
         els.leaderboardTable.innerHTML = qualifierEmptyState(state.qualifiersLoading ? "Loading tournament qualifiers..." : "No championship results available yet.");
@@ -2833,7 +2832,6 @@
       state.players = new Map();
       state.aliasToPlayerKey = new Map();
       state.qualifierRows = {
-        tournaments:[],
         proLeague:[],
         rankedLeague:[],
         field:[],
@@ -2905,7 +2903,6 @@
             state.hiddenPlayerKeys.delete(playerKey);
           }
           state.qualifierRows = {
-            tournaments:[],
             proLeague:[],
             rankedLeague:[],
             field:[],
