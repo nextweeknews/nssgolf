@@ -131,21 +131,9 @@ function memberSummary(member, guild) {
 
 async function assertSafeBotPermissions(guild) {
   const botMember = await guild.members.fetchMe();
-  const permissions = botMember.permissions;
-  const unsafePermissions = [];
-
-  if (permissions.has(PermissionFlagsBits.Administrator)) {
-    unsafePermissions.push("Administrator");
-  }
-
-  if (permissions.has(PermissionFlagsBits.ManageRoles)) {
-    unsafePermissions.push("Manage Roles");
-  }
-
-  if (unsafePermissions.length > 0) {
+  if (botMember.permissions.has(PermissionFlagsBits.Administrator)) {
     throw new Error(
-      `Refusing to scan because the bot has unsafe server permissions: ${unsafePermissions.join(", ")}. ` +
-        "Remove these permissions before running the scheduled scanner."
+      "Remove the bot's Administrator permission before running the scheduled scanner."
     );
   }
 }

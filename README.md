@@ -84,7 +84,7 @@ Use a Supabase secret key (`sb_secret_...`) or legacy `service_role` JWT key for
 3. Enable **Server Members Intent** under **Privileged Gateway Intents**.
 4. Invite the bot to the server with the `bot` and `applications.commands` OAuth scopes.
 
-Do not grant the bot `Administrator` or `Manage Roles`. The scheduled scanner refuses to run with either permission because it only needs to read members and roles, not create or assign roles.
+The scheduled scanner reads Discord members and roles. It can run with or without `Manage Roles`. It refuses to run if the bot has `Administrator`.
 
 The bot does not need the Message Content intent for this scan.
 
