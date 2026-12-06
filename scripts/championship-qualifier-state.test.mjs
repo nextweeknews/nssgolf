@@ -1,8 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 
 import { appendHiddenTournamentRows, proLeagueRosterBlocks } from "../championship-qualifier-state.mjs";
+import { tournamentStandings2026 } from "../championship-2026-qualification.mjs";
+
+test("preserves the approved 2026 ranks, cutoff and all six event breakdowns", () => {
+  const events = ["lightningCup2026", "worldCup2025", "worldOpen", "noptational2026", "superLeagueS5", "superLeagueS6"];
+  const rows = tournamentStandings2026.map(player => [
+    player.discordId || player.name.toLowerCase(), player.rank, player.total, player.qualified,
+    ...events.map(key => {
+      const award = player.events[key];
+      return award ? [award.points, award.result] : null;
+    }),
+  ]);
+  // Captured independently from the original scoring page at 1ea683a, in published order.
+  assert.equal(createHash("sha256").update(JSON.stringify(rows)).digest("hex"),
+    "c63caa82cabd3b562b1990bf49b780f5ab59fcdec5e7810c5ea1d7d2c043e097");
+  assert.equal(rows.length, 116);
+  assert.equal(tournamentStandings2026.filter(row => row.qualified).length, 20);
+  assert.deepEqual(tournamentStandings2026.slice(19, 21).map(row => [row.name, row.rank, row.total, row.qualified]), [
+    ["Jay_DeChambeau", 20, 70, true], ["NSS Leo", 21, 70, false],
+  ]);
+});
 
 test("appends scored hidden tournament players after visible rows for admins", () => {
   const visible = [{ name:"Visible", total:10, hidden:false, rank:1, rankLabel:"1", qualified:true }];
