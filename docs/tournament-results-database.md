@@ -142,7 +142,9 @@ Created by `supabase/migrations/20261207053744_add_results_row_versions_and_admi
 - Every edited row carries a `row_version`. A save sends the version it read; if the row changed in between, the save
   is refused (`PT409`) and nothing is written, so two admins cannot overwrite each other without seeing it.
 - Each save writes one row to `private.results_admin_action_logs` with the whole rows before and after. Undo restores
-  them only while the rows still hold the logged values, runs once, and is itself logged.
+  them only while the rows still hold the logged values, runs once, and is itself logged. Bracket score and game
+  edits also record both resolved sides. Undo requires the same sides in the same positions. Older bracket edits
+  without a recorded pairing remain available as history.
 - A locked edition is read-only. Editing a past season, a finished event or an earlier stage is allowed and asks for
   confirmation first.
 

@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
-\echo 1..13
+\echo 1..15
 
 -- Results database admin editor: authorization, validation, concurrent-change
 -- refusal, audit rows and undo. Every results row here is invented. The
@@ -234,6 +234,7 @@ BEGIN
     'private.results_match_summary(public.results_matches)',
     'private.results_match_has_withdrawn_side(public.results_matches)',
     'private.results_validate_undo_match_state()',
+    'private.results_guard_bracket_undo()',
     'private.results_touch_bracket_dependents()',
     'private.results_admin_log(text,public.results_editions,text,uuid,text,text,jsonb,uuid)',
     'private.results_change(text,bigint,jsonb,jsonb)',
@@ -1323,5 +1324,70 @@ BEGIN
 END;
 $$;
 \echo ok 13 - a stroke stage takes a new or known player once, lists them last, and the add undoes while they have no scores
+
+-- Run the match-score and individual-game regressions separately. Reuse the
+-- qualifier fixture, with each test getting a new final and its own audit log.
+CREATE FUNCTION pg_temp.check_bracket_undo(p_edit text) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+  qualifier bigint := pg_temp.tid('match-q1');
+  final_match bigint;
+  saved uuid;
+  feeder_change uuid;
+  snapshot jsonb;
+  edited_games jsonb;
+BEGIN
+  PERFORM pg_temp.login('10000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-00000000ad01');
+  PERFORM pg_temp.call(format($q$SELECT public.results_admin_set_match_result(%s, %s, 'normal', 4, 1)$q$,
+    qualifier, pg_temp.version('results_matches', qualifier)));
+  INSERT INTO public.results_matches (edition_id, stage_id, match_key, sort_order, a_from_match_id, a_from_outcome,
+    b_entrant_id, b_from_match_id, b_from_outcome, score_a, score_b)
+  VALUES (pg_temp.tid('edition-1'), pg_temp.tid('stage-qualifier'), 'undo-final', 2, qualifier, 'winner',
+    CASE WHEN p_edit = 'match_result' THEN pg_temp.tid('casey') END,
+    CASE WHEN p_edit = 'match_games' THEN qualifier END, CASE WHEN p_edit = 'match_games' THEN 'loser' END, 2, 1)
+  RETURNING id INTO final_match;
+  INSERT INTO public.results_match_games (match_id, kind, game_number, score_a, score_b)
+  VALUES (final_match, 'round', 1, 4, 1);
+
+  IF p_edit = 'match_result' THEN
+    saved := (pg_temp.call(format($q$SELECT public.results_admin_set_match_result(%s, %s, 'normal', 3, 0)$q$,
+      final_match, pg_temp.version('results_matches', final_match)))->>'action_id')::uuid;
+  ELSE
+    -- A clearance stores the match ID only in the deleted game's before image.
+    saved := (pg_temp.call(format($q$SELECT public.results_admin_set_match_games(%s, %s, '[]')$q$,
+      final_match, pg_temp.version('results_matches', final_match)))->>'action_id')::uuid;
+  END IF;
+  edited_games := pg_temp.games(final_match);
+  feeder_change := (pg_temp.call(format($q$SELECT public.results_admin_set_match_result(%s, %s, 'normal', 1, 4)$q$,
+    qualifier, pg_temp.version('results_matches', qualifier)))->>'action_id')::uuid;
+
+  IF (SELECT a_entrant_id FROM public.results_bracket_state(pg_temp.tid('edition-1')) WHERE match_id = final_match)
+    IS DISTINCT FROM pg_temp.tid('blake') THEN RAISE EXCEPTION 'fixture did not change the finalist'; END IF;
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_undo(%L)', saved), '55000', p_edit || ' undo with changed pairing');
+  IF pg_temp.games(final_match) <> edited_games
+    OR (SELECT ARRAY[score_a, score_b] FROM public.results_matches WHERE id = final_match) IS DISTINCT FROM
+      (CASE WHEN p_edit = 'match_result' THEN ARRAY[3,0] ELSE ARRAY[2,1] END)
+    OR EXISTS (SELECT 1 FROM private.results_admin_action_logs WHERE target_action_id = saved OR (id = saved AND undone_at IS NOT NULL))
+  THEN RAISE EXCEPTION 'refused % undo changed the result or its audit history', p_edit; END IF;
+
+  -- The original action remains usable once the original pairing returns.
+  PERFORM pg_temp.call(format('SELECT public.results_admin_undo(%L)', feeder_change));
+  -- A pre-migration action has no trustworthy record of either side.
+  SELECT bracket_pairing INTO STRICT snapshot FROM private.results_admin_action_logs WHERE id = saved;
+  UPDATE private.results_admin_action_logs SET bracket_pairing = NULL WHERE id = saved;
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_undo(%L)', saved), '55000', 'unrecorded historical bracket pairing');
+  UPDATE private.results_admin_action_logs SET bracket_pairing = snapshot WHERE id = saved;
+  PERFORM pg_temp.call(format('SELECT public.results_admin_undo(%L)', saved));
+  IF (SELECT ARRAY[score_a, score_b] FROM public.results_matches WHERE id = final_match) IS DISTINCT FROM ARRAY[2,1]
+    OR pg_temp.games(final_match) <> '[[1,4,1]]'::jsonb
+  THEN RAISE EXCEPTION 'undo failed to restore % for the original pairing', p_edit; END IF;
+END;
+$$;
+
+SAVEPOINT bracket_undo_fixture;
+SELECT pg_temp.check_bracket_undo('match_result');
+\echo ok 14 - undo cannot restore a match score for a different finalist
+ROLLBACK TO SAVEPOINT bracket_undo_fixture;
+SELECT pg_temp.check_bracket_undo('match_games');
+\echo ok 15 - undo cannot restore an individual game after the winner and loser swap sides
 
 ROLLBACK;
