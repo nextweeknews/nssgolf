@@ -1,8 +1,7 @@
-export const WORLD_CUP_SHEET_ID = "1hmxKPrk4LH7U0kK60N6yghYB898GyTG0Erg3NtsGWXk";
+// World Cup display helpers: years, flags, round names and match outcomes.
+// The results themselves come from the published Supabase results, through
+// readPublishedWorldCup in published-worldcup.mjs; nothing here reads a sheet.
 export const WORLD_CUP_YEARS = [2025, 2024];
-export const WORLD_CUP_WORKER_URL = "https://small-mud-2771.nextweekmedia.workers.dev/";
-
-const FETCH_NO_STORE = { cache:"no-store" };
 
 const TEAM_FLAG_CODES = {
   Australia: "au",
@@ -42,111 +41,11 @@ function clean(value){
   return String(value ?? "").trim();
 }
 
-function rowValue(row, index){
-  return clean(Array.isArray(row) ? row[index] : "");
-}
-
-export function normalizeWorldCupValues(resp){
-  if(!resp) return [];
-  if(resp.error) throw new Error(resp.error.message || "Google Sheets request failed.");
-  if(Array.isArray(resp)) return resp;
-  if(Array.isArray(resp.values)) return resp.values;
-  if(Array.isArray(resp.data?.values)) return resp.data.values;
-  if(Array.isArray(resp.result?.values)) return resp.result.values;
-  return [];
-}
-
 export function normalizeWorldCupDiscordId(value){
   const text = clean(value);
   const mentionMatch = text.match(/^<@!?(\d+)>$/);
   const raw = mentionMatch ? mentionMatch[1] : text;
   return /^\d{5,}$/.test(raw) ? raw : "";
-}
-
-export function worldCupSheetName(year){
-  return `World Cup ${year}`;
-}
-
-export function worldCupRange(year){
-  return `'${worldCupSheetName(year)}'!A1:X120`;
-}
-
-async function readWorkerResponse(response){
-  const text = await response.text();
-  let payload = null;
-  try{
-    payload = text ? JSON.parse(text) : null;
-  }catch{
-    if(!response.ok) throw new Error(`Worker request failed (${response.status}).`);
-    throw new Error("Worker returned an unreadable response.");
-  }
-  if(!response.ok){
-    const message = payload?.error?.message || payload?.message || text;
-    throw new Error(`Worker request failed (${response.status}). ${message}`.trim());
-  }
-  return normalizeWorldCupValues(payload);
-}
-
-function parseGvizResponse(text){
-  const match = String(text || "").match(/google\.visualization\.Query\.setResponse\((.*)\);?\s*$/s);
-  if(!match) throw new Error("Unable to parse Google Sheets response.");
-  const payload = JSON.parse(match[1]);
-  const rows = payload?.table?.rows ?? [];
-  return rows.map(row => (row.c ?? []).map(cell => cell?.v ?? ""));
-}
-
-async function fetchWorldCupValuesGviz(year, sheetId){
-  const url = new URL(`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq`);
-  url.searchParams.set("tqx", "out:json");
-  url.searchParams.set("sheet", worldCupSheetName(year));
-  url.searchParams.set("range", "A1:X120");
-  const response = await fetch(url.toString(), FETCH_NO_STORE);
-  if(!response.ok){
-    const text = await response.text().catch(() => "");
-    throw new Error(`Google Sheets request failed (${response.status}). ${text}`.trim());
-  }
-  return parseGvizResponse(await response.text());
-}
-
-export async function fetchWorldCupValues(year, options = {}){
-  const workerUrl = options.workerUrl || WORLD_CUP_WORKER_URL;
-  const sheetId = options.sheetId || WORLD_CUP_SHEET_ID;
-  const range = worldCupRange(year);
-  const payload = { sheetId, range };
-  let lastError = null;
-
-  try{
-    const response = await fetch(workerUrl, {
-      ...FETCH_NO_STORE,
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    return await readWorkerResponse(response);
-  }catch(error){
-    lastError = error;
-    if(error?.message && !/Failed to fetch|NetworkError|Load failed/i.test(error.message)){
-      throw error;
-    }
-  }
-
-  try{
-    const url = new URL(workerUrl);
-    url.searchParams.set("sheetId", sheetId);
-    url.searchParams.set("range", range);
-    return await readWorkerResponse(await fetch(url.toString(), FETCH_NO_STORE));
-  }catch(error){
-    lastError = error;
-    if(error?.message && !/Failed to fetch|NetworkError|Load failed/i.test(error.message)){
-      throw error;
-    }
-  }
-
-  try{
-    return await fetchWorldCupValuesGviz(year, sheetId);
-  }catch(error){
-    throw lastError || error;
-  }
 }
 
 export function baseWorldCupTeamName(teamName){
@@ -233,122 +132,6 @@ export function getWorldCupMatchOutcome(match, teamName){
     teamScore: teamScore?.label || "",
     opponentScore: opponentScore?.label || "",
     score: opponentIsBye ? "BYE" : `${teamScore?.label || "-"}-${opponentScore?.label || "-"}`,
-  };
-}
-
-function parseRosters(rows){
-  const teams = new Map();
-  const players = [];
-
-  rows.slice(1).forEach((row, index) => {
-    const team = rowValue(row, 0);
-    const playerName = rowValue(row, 1);
-    if(!team || !playerName) return;
-    const discordId = normalizeWorldCupDiscordId(rowValue(row, 2));
-    const player = { team, playerName, discordId, rowIndex: index + 1 };
-    players.push(player);
-    if(!teams.has(team)) teams.set(team, { name: team, flag: worldCupFlagForTeam(team), players: [] });
-    teams.get(team).players.push(player);
-  });
-
-  return {
-    players,
-    teams: [...teams.values()],
-    teamMap: teams,
-  };
-}
-
-function parseGroupBlock(rows, startIndex, year){
-  const groupName = rowValue(rows[startIndex], 4);
-  const recordHeader = year === 2024 ? "W-L-SDL" : "W-L-T";
-  const standings = [];
-  for(let offset = 1; offset <= 4; offset += 1){
-    const row = rows[startIndex + offset] || [];
-    const team = rowValue(row, 4);
-    if(!team) continue;
-    standings.push({
-      rank: standings.length + 1,
-      team,
-      points: rowValue(row, 5),
-      differential: rowValue(row, 6),
-      record: rowValue(row, 7),
-    });
-  }
-
-  const games = [];
-  [9, 12, 15].forEach((columnStart, blockIndex) => {
-    [[0, 1], [3, 4]].forEach(([topOffset, bottomOffset], pairIndex) => {
-      const topRow = rows[startIndex + topOffset] || [];
-      const bottomRow = rows[startIndex + bottomOffset] || [];
-      const team1 = rowValue(topRow, columnStart);
-      const team2 = rowValue(bottomRow, columnStart);
-      if(!team1 && !team2) return;
-      games.push({
-        id: `${groupName}-${blockIndex + 1}-${pairIndex + 1}`,
-        group: groupName,
-        block: blockIndex + 1,
-        team1,
-        score1: rowValue(topRow, columnStart + 1),
-        team2,
-        score2: rowValue(bottomRow, columnStart + 1),
-      });
-    });
-  });
-
-  return { name: groupName, recordHeader, standings, games };
-}
-
-function parseGroups(rows, year){
-  const groups = [];
-  rows.forEach((row, index) => {
-    const label = rowValue(row, 4);
-    if(/^Group\s+[A-Z]$/i.test(label)){
-      groups.push(parseGroupBlock(rows, index, year));
-    }
-  });
-  return groups;
-}
-
-function parseBracket(rows){
-  return rows.slice(1).map((row) => {
-    const idText = rowValue(row, 18);
-    const round = rowValue(row, 19);
-    const team1 = rowValue(row, 20);
-    const team2 = rowValue(row, 22);
-    if(!idText && !round && !team1 && !team2) return null;
-    return {
-      id: Number(idText) || null,
-      round,
-      team1,
-      score1: rowValue(row, 21),
-      team2,
-      score2: rowValue(row, 23),
-    };
-  }).filter(Boolean);
-}
-
-export function parseWorldCupSheet(values, options = {}){
-  const year = Number(options.year) || null;
-  const rows = Array.isArray(values) ? values : [];
-  const roster = parseRosters(rows);
-  const groups = parseGroups(rows, year);
-  const bracket = parseBracket(rows);
-  const groupByTeam = new Map();
-  groups.forEach((group) => {
-    group.standings.forEach((standing) => {
-      groupByTeam.set(standing.team, { group, standing });
-    });
-  });
-
-  return {
-    year,
-    rows,
-    rosters: roster.teams,
-    rosterPlayers: roster.players,
-    rosterTeamMap: roster.teamMap,
-    groups,
-    bracket,
-    groupByTeam,
   };
 }
 

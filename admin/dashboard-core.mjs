@@ -4,56 +4,48 @@ export const RESULT_EVENTS = Object.freeze([
     label:"Shotgun Pro League",
     color:"#7dd3fc",
     publicPath:"/proleague/index.html",
-    sheetId:"1qIM0HKhx9Y-3eCJCFzBqrbATwiPrK3C1ynATwZzRC1o",
   },
   {
     key:"superleague",
     label:"Super League",
     color:"#d176ff",
     publicPath:"/superleague/index.html",
-    sheetId:"1BbT8t6erCVdx-Bdshv_hax9r9JSRzU1WygjWxW3vPkY",
   },
   {
     key:"worldopen",
     label:"World Open",
     color:"#5dff9c",
     publicPath:"/worldopen/index.html",
-    sheetId:"1WcRVGmEpQkRDTwe8aDfQgxuDoapvLxAdSjnqg4PHgXM",
   },
   {
     key:"lightningcup",
     label:"Lightning Cup",
     color:"#f6ff6a",
     publicPath:"/lightningcup/index.html",
-    sheetId:"1nqZpVdf8bRlNAS-a16HeW5Lp9za5bKT18GofnXI7FXQ",
   },
   {
     key:"noptational",
     label:"The Noptational",
     color:"#818cf8",
     publicPath:"/noptational.html",
-    sheetId:"1T7kmgUtimrOW3LaTw2hYLMFvO600SjmUDLTecL6gY00",
   },
   {
     key:"championship",
     label:"World Championship",
     color:"#bef264",
     publicPath:"/championship.html",
-    sheetId:"10nVyu3uM_PbK6fDgmomtjlHakNJ1oIM66MRXXHX3k_Q",
   },
   {
     key:"masters",
     label:"World Golf Masters",
     color:"#facc15",
     publicPath:"/masters.html",
-    sheetId:"16r1G1StlWQflPjAqFbHip_Y3hRo85F6iS3jYyK25CwE",
   },
   {
     key:"worldcup",
     label:"World Cup",
     color:"#60a5fa",
     publicPath:"/worldcup.html",
-    sheetId:"1hmxKPrk4LH7U0kK60N6yghYB898GyTG0Erg3NtsGWXk",
   },
 ]);
 
@@ -84,37 +76,51 @@ export function adminUrl(section, params = {}){
   return `/admin/?${search}`;
 }
 
+// The editor is addressed by edition and stage keys of the results database.
+// Links made before it replaced the sheet editor (the public pages' edit links
+// and old bookmarks) carry season, stage, view and year instead.
+export function resultsEditorSelection(eventKey, params = new URLSearchParams()){
+  const read = (key) => params.get(key)?.trim() || "";
+  let edition = read("edition");
+  let stage = read("stage");
+  const view = read("view");
+  if(!edition) edition = read(eventKey === "worldcup" ? "year" : "season");
+  if(eventKey === "proleague") edition = edition.replace(/^(\d{4})-all-stars$/, "all-stars-$1");
+  if(eventKey === "proleague" && /^\d+$/.test(stage)) stage = `stage-${stage}`;
+  if(!stage && eventKey === "superleague"){
+    stage = { season:"regular", qualifiers:"qualifier-winners", promotions:"promotions" }[view] || "";
+  }
+  if(!stage && eventKey === "masters" && ["bracket", "qualifiers"].includes(view)) stage = view;
+  if(!stage && eventKey === "worldcup") stage = { "group-stage":"groups", "bracket-stage":"finals" }[view] || "";
+  const clean = (value) => (/^[a-z0-9]+(-[a-z0-9]+)*$/.test(value) ? value : "");
+  return { edition:clean(edition.toLowerCase()), stage:clean(stage.toLowerCase()) };
+}
+
 export function tournamentPublicUrl(eventKey, params = new URLSearchParams()){
   const event = RESULT_EVENTS.find((candidate) => candidate.key === eventKey);
   if(!event) return "";
 
+  const { edition, stage } = resultsEditorSelection(eventKey, params);
   const publicParams = new URLSearchParams();
   if(eventKey === "masters"){
-    const view = params.get("view")?.trim();
-    if(["bracket", "qualifiers"].includes(view)) publicParams.set("view", view);
+    if(["bracket", "qualifiers"].includes(stage)) publicParams.set("view", stage);
   }else if(eventKey === "proleague"){
-    copyIfPresent(params, publicParams, ["season", "stage"]);
-  }else if(eventKey === "superleague"){
-    copyIfPresent(params, publicParams, ["season"]);
-    const view = params.get("view")?.trim() || "";
-    const page = view === "promotions"
-      ? "promotions"
-      : (view === "qualifiers" || view.startsWith("qualifier-")) ? "qualifiers" : "season";
-    if(view || publicParams.has("season")) publicParams.set("page", page);
-  }else if(eventKey === "worldopen"){
-    const round = params.get("view")?.match(/^round-([1-7])$/)?.[1];
-    if(round) publicParams.set("round", round);
-  }else if(eventKey === "lightningcup"){
-    const region = params.get("view")?.trim();
-    publicParams.set("view", "results");
-    if(["wii-plaza", "wuhu-island", "wedge-island", "spocco-square", "finals"].includes(region)){
-      publicParams.set("region", region);
+    if(/^all-stars-\d{4}$/.test(edition)) publicParams.set("season", edition.replace(/^all-stars-(\d{4})$/, "$1-all-stars"));
+    else if(/^\d+$/.test(edition)){
+      publicParams.set("season", edition);
+      const stageNumber = /^stage-(\d+)$/.exec(stage)?.[1];
+      if(stageNumber || stage === "championship") publicParams.set("stage", stageNumber || stage);
     }
+  }else if(eventKey === "superleague"){
+    if(edition) publicParams.set("season", edition);
+    const page = stage === "promotions" ? "promotions" : stage.startsWith("qualifier-") ? "qualifiers" : "season";
+    if(stage || edition) publicParams.set("page", page);
+  }else if(eventKey === "lightningcup"){
+    publicParams.set("view", "results");
   }else if(eventKey === "worldcup"){
-    copyIfPresent(params, publicParams, ["year"]);
-    const view = params.get("view")?.trim();
-    if(view === "group-stage") publicParams.set("tab", "group");
-    if(view === "bracket-stage") publicParams.set("tab", "bracket");
+    if(edition) publicParams.set("year", edition);
+    if(stage === "groups") publicParams.set("tab", "group");
+    if(stage === "finals") publicParams.set("tab", "bracket");
   }
   return `${event.publicPath}${publicParams.size ? `?${publicParams}` : ""}`;
 }
@@ -141,19 +147,20 @@ export function parseAdminRoute(search = ""){
     const requestedEvent = params.get("eventKey")?.trim() || "";
     const eventKey = RESULT_EVENT_KEYS.has(requestedEvent) ? requestedEvent : RESULT_EVENTS[0].key;
     const event = RESULT_EVENTS.find((candidate) => candidate.key === eventKey);
-    const frameParams = new URLSearchParams({ eventKey });
-    copyIfPresent(params, frameParams, ["view", "season", "stage", "year"]);
+    const selection = resultsEditorSelection(eventKey, params);
+    const frameParams = new URLSearchParams({ competition:eventKey });
+    if(selection.edition) frameParams.set("edition", selection.edition);
+    if(selection.stage) frameParams.set("stage", selection.stage);
     frameParams.set("embed", "1");
-    frameParams.set("v", "20260818-season-configuration");
+    frameParams.set("v", "20261207-all-competitions");
     return {
       section,
       eventKey,
       groupLabel:"Results Editor",
       label:event.label,
-      frameUrl:`/admin/tournament-results.html?${frameParams}`,
-      canonicalUrl:adminUrl(section, Object.fromEntries([...frameParams].filter(([key]) => !["embed", "v"].includes(key)))),
+      frameUrl:`/admin/results-database.html?${frameParams}`,
+      canonicalUrl:adminUrl(section, { eventKey, ...selection }),
       publicUrl:tournamentPublicUrl(eventKey, params),
-      sheetUrl:`https://docs.google.com/spreadsheets/d/${event.sheetId}/edit`,
     };
   }
 
@@ -176,13 +183,16 @@ export function parseAdminRoute(search = ""){
 export function routeFromEmbeddedPage(pathname, search = ""){
   const params = new URLSearchParams(search);
   if(pathname === "/admin/landing.html") return "/admin/";
+  if(pathname === "/admin/results-database.html"){
+    const eventKey = params.get("competition")?.trim() || "";
+    if(!RESULT_EVENT_KEYS.has(eventKey)) return adminUrl("results-editor");
+    return adminUrl("results-editor", { eventKey, ...resultsEditorSelection(eventKey, params) });
+  }
+  // The sheet editor's address: old bookmarks open the same event in the results editor.
   if(pathname === "/admin/tournament-results.html"){
-    const next = {};
-    ["eventKey", "view", "season", "stage", "year"].forEach((key) => {
-      const value = params.get(key)?.trim();
-      if(value) next[key] = value;
-    });
-    return adminUrl("results-editor", next);
+    const eventKey = params.get("eventKey")?.trim() || "";
+    if(!RESULT_EVENT_KEYS.has(eventKey)) return adminUrl("results-editor");
+    return adminUrl("results-editor", { eventKey, ...resultsEditorSelection(eventKey, params) });
   }
   if(pathname === "/event-signups.html"){
     return adminUrl("event-signups", params.get("event") ? { event:params.get("event") } : {});

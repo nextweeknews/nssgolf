@@ -57,7 +57,7 @@ Migrate the existing Google and YouTube plaintext bindings before the first repo
 
 The source, editable-score, and formula ranges for the first rollout events are recorded in [the tournament admin edit range inventory](docs/tournament-admin-edit-ranges.md). The Worker accepts writes only within the configured editable-score ranges.
 
-Authenticated Discord admins can open a configured event's results editor from its public-page top-bar **Edit** control or from the `/admin/` dashboard sidebar. The editor displays player and formula-backed context as read-only and batches only changed score cells through the Worker. Public and non-admin users do not see the top-bar control. The dashboard authorizes once on entry; public editor reads do not repeat that check, while every save remains independently authenticated and authorized.
+Authenticated Discord admins can open an event's results editor from its public-page top-bar **Edit** control or from the `/admin/` dashboard sidebar. The editor reads and writes the Supabase results database through the admin-only `results_admin_*` functions ([Admin editing](docs/tournament-results-database.md#4-admin-editing)), so a save shows on the public page at once; it no longer writes to the Google Sheets, and `/admin/tournament-results.html` forwards to it. Older clients can still reach the Worker's spreadsheet routes during the rollout. Public and non-admin users do not see the top-bar control, and every save is independently authenticated and authorized in the database.
 
 ## Discord Member Scan Bot
 
@@ -185,7 +185,7 @@ If the values are stored only as GitHub Secrets, run the existing **Discord memb
 
 ### Shotgun Pro League player aliases
 
-The Shotgun Pro League Google Sheet uses stable player aliases that do not always match current Discord display names. Use a Supabase alias table to map those sheet names to Discord user IDs without rewriting historical sheet data.
+Shotgun Pro League results use stable player aliases that do not always match current Discord display names. Use a Supabase alias table to map those names to Discord user IDs without rewriting historical results. The names are read from the published Pro League editions in the Supabase results database, so step 3 needs `NSSGOLF_SUPABASE_URL` and `NSSGOLF_SUPABASE_SERVICE_ROLE_KEY`.
 
 1. Apply the versioned Supabase migrations, which include the alias table and its hardened grants.
 2. Refresh Discord member data. Locally, run `npm run discord:scan-members` with a local `.env`; if your credentials only live in GitHub Secrets, run the **Discord member scan** workflow in GitHub Actions.

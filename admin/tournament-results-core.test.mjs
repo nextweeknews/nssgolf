@@ -135,15 +135,9 @@ test("orders filtered player rows by the selection input order", () => {
   );
 });
 
-test("reuses the dirty-state label for transient editor feedback", async () => {
-  const [html, script] = await Promise.all([
-    readFile(new URL("./tournament-results.html", import.meta.url), "utf8"),
-    readFile(new URL("./tournament-results.js", import.meta.url), "utf8"),
-  ]);
-
-  assert.doesNotMatch(html, /id="editorStatus"/);
-  assert.match(html, /id="editorDirtyCount" aria-live="polite"/);
-  assert.match(script, /if\(editorMessage && tone === "success"\)[\s\S]+}, 2500\);/);
+test("announces unsaved changes in the active results editor", async () => {
+  const html = await readFile(new URL("./results-database.html", import.meta.url), "utf8");
+  assert.match(html, /id="resultsDirtyCount" aria-live="polite"/);
 });
 
 test("refreshes formula-backed values after a successful save", async () => {

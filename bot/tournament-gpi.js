@@ -12,16 +12,21 @@ const {
   DEFAULT_PL_TOLERANCE,
   replayPlackettLuceGpi,
 } = require("./internal-ranked-core");
+const {
+  PUBLIC_EDITION_STATUSES,
+  loadBracketState,
+  loadEdition,
+  loadEntrants,
+  loadMatchGameResults,
+  loadMatches,
+  loadStageEntries,
+  loadStages,
+  selectAll,
+  stageNameLookup,
+} = require("./results-database");
 
 const CALCULATION_VERSION = "tournament-flat-pl-gpi-v3";
 const defaultSupabaseUrl = "https://kwaprkwemtxizorpnrzq.supabase.co";
-const workerUrl = "https://small-mud-2771.nextweekmedia.workers.dev/";
-const superLeagueSheetId = "1BbT8t6erCVdx-Bdshv_hax9r9JSRzU1WygjWxW3vPkY";
-const worldOpenSheetId = "1WcRVGmEpQkRDTwe8aDfQgxuDoapvLxAdSjnqg4PHgXM";
-const lightningCupSheetId = "1nqZpVdf8bRlNAS-a16HeW5Lp9za5bKT18GofnXI7FXQ";
-const worldChampionshipSheetId = "10nVyu3uM_PbK6fDgmomtjlHakNJ1oIM66MRXXHX3k_Q";
-const superLeagueDiscordIdsRange = "A:B";
-const worldOpenDiscordIdsRange = "A:B";
 const syntheticStartMs = Date.UTC(2026, 0, 1, 0, 0, 0);
 const tournamentMatchWeightMultiplier = 2;
 const defaultTournamentPlShrinkageMatches = 20;
@@ -50,14 +55,66 @@ function replayableEvents() {
   return eventOrder.filter(isReplayableTournamentEvent);
 }
 
+// Where each event's matches live in the results database. A Super League
+// event key `super_league_s<N>` reads edition N, so a new season only needs
+// its eventOrder entry. Qualifier stages are never read.
+const resultsEventSources = {
+  world_open_2026: { competitionKey: "worldopen", editionKey: "2026", format: "world_open", stageKeys: ["bracket"] },
+  // The sheet feed took the Lightning Cup winner from its Winner column, which
+  // names a winner for a forfeit (`F` / `W`) too, so a forfeit counts here. The
+  // other feeds decided a match from two numeric scores and never counted one.
+  lightning_cup_2026: {
+    competitionKey: "lightningcup",
+    editionKey: "2026",
+    format: "lightning_cup",
+    stageKeys: ["bracket"],
+    countForfeits: true,
+  },
+  world_championship_2026: {
+    competitionKey: "championship",
+    editionKey: "2026",
+    format: "championship",
+    stageKeys: ["bracket"],
+  },
+};
+
+function resultsSourceForEvent(event) {
+  if (resultsEventSources[event?.key]) return resultsEventSources[event.key];
+  const superLeague = /^super_league_s(\d+)$/.exec(String(event?.key || ""));
+  if (superLeague) {
+    return {
+      competitionKey: "superleague",
+      editionKey: superLeague[1],
+      format: "super_league",
+      stageKeys: ["regular", "playoffs"],
+      optionalStageKeys: ["playoffs"],
+    };
+  }
+  return null;
+}
+
+// World Open round codes in the database, with the ids and labels the sheet
+// feed used. The first two rounds count only once their draw is released.
 const worldOpenRounds = [
-  { key: "r1", label: "First Round", matchups: "C2:F33", matchSize: 32, showFlag: "F1:F1" },
-  { key: "r2", label: "Second Round", matchups: "J2:M17", matchSize: 16, showFlag: "M1:M1" },
-  { key: "r3", label: "Round of 32", matchups: "Q2:T17", matchSize: 16 },
-  { key: "r4", label: "Round of 16", matchups: "X2:AA9", matchSize: 8 },
-  { key: "r5", label: "Quarterfinals", matchups: "AE2:AH5", matchSize: 4 },
-  { key: "r6", label: "Semi-Finals", matchups: "AL2:AO3", matchSize: 2 },
-  { key: "r7", label: "Finals", matchups: "AS2:AV2", matchSize: 1 },
+  { code: "R1", key: "r1", label: "First Round", drawFlag: true },
+  { code: "R2", key: "r2", label: "Second Round", drawFlag: true },
+  { code: "R32", key: "r3", label: "Round of 32" },
+  { code: "R16", key: "r4", label: "Round of 16" },
+  { code: "QF", key: "r5", label: "Quarterfinals" },
+  { code: "SF", key: "r6", label: "Semi-Finals" },
+  { code: "F", key: "r7", label: "Finals" },
+];
+
+// Super League playoff rows have no round name in the database. Their place
+// under the season's matches (the sheet row kept as sort_order) names them,
+// as on the public Super League page.
+const superLeaguePlayoffLabels = [
+  "Division 1 Semi-Final",
+  "Division 1 Semi-Final",
+  "Division 1 Championship",
+  "Division 1 3rd Place",
+  "Division 1/2 Playoff",
+  "Division 2/3 Playoff",
 ];
 
 const lightningRoundOrder = ["R64", "R32", "R16", "R8", "R4", "Final"];
@@ -71,11 +128,14 @@ Usage:
   node bot/tournament-gpi.js sync [options]
 
 Commands:
-  fetch   Pull tournament 1v1 results and upsert cleaned matches.
+  fetch   Read decided 1v1 matches from the Supabase results tables and
+          upsert them into internal_tournament_matches.
   replay  Recalculate tournament GPI using flat-weighted Plackett-Luce.
   sync    Run fetch, then replay.
 
 Options:
+  --dry-run                Read and calculate only: write nothing. With sync,
+                           the replay uses the matches just read.
   --fail-on-unresolved     Fail if any matchup cannot be mapped to Discord IDs.
   --base-rating <number>   PL base rating. Default: ${DEFAULT_BASE_RATING}
   --rating-scale <number>  PL log-skill to rating scale. Default: ${DEFAULT_PL_RATING_SCALE.toFixed(6)}
@@ -154,58 +214,6 @@ function createSupabaseServiceClient() {
   });
 }
 
-function normalizeValues(resp) {
-  if (!resp) return [];
-  if (Array.isArray(resp)) return resp;
-  if (Array.isArray(resp.values)) return resp.values;
-  if (Array.isArray(resp.data?.values)) return resp.data.values;
-  if (Array.isArray(resp.result?.values)) return resp.result.values;
-  return [];
-}
-
-async function fetchWorkerRange(sheetId, range) {
-  const url = new URL(workerUrl);
-  url.searchParams.set("sheetId", sheetId);
-  url.searchParams.set("range", range);
-  const response = await fetch(url.toString());
-  if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new Error(`Worker request failed (${response.status}) for ${range}. ${text}`.trim());
-  }
-  return normalizeValues(await response.json());
-}
-
-function parseGvizResponse(text) {
-  const match = String(text || "").match(/google\.visualization\.Query\.setResponse\((.*)\);?\s*$/s);
-  if (!match) throw new Error("Unable to parse Google Sheets response.");
-  const payload = JSON.parse(match[1]);
-  const rows = payload?.table?.rows ?? [];
-  return rows.map((row) => (row.c ?? []).map((cell) => cell?.v ?? ""));
-}
-
-async function fetchGvizRange(sheetId, sheetName, a1) {
-  const url = new URL(`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq`);
-  url.searchParams.set("tqx", "out:json");
-  url.searchParams.set("sheet", sheetName);
-  url.searchParams.set("range", a1);
-  const response = await fetch(url.toString());
-  if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new Error(`Google Sheets request failed (${response.status}) for ${sheetName}!${a1}. ${text}`.trim());
-  }
-  return parseGvizResponse(await response.text());
-}
-
-async function fetchSheetRange(sheetId, sheetName, a1) {
-  const range = sheetName ? `'${sheetName}'!${a1}` : a1;
-  try {
-    return await fetchWorkerRange(sheetId, range);
-  } catch {
-    if (!sheetName) throw new Error(`Worker-only range failed and no sheet name was provided: ${range}`);
-    return fetchGvizRange(sheetId, sheetName, a1);
-  }
-}
-
 function normalizeName(value) {
   return String(value || "").trim();
 }
@@ -219,13 +227,6 @@ function normalizeDiscordId(value) {
   const mentionMatch = raw.match(/^<@!?(\d+)>$/);
   const clean = mentionMatch ? mentionMatch[1] : raw;
   return /^[0-9]{15,25}$/.test(clean) ? clean : "";
-}
-
-function toNumber(value) {
-  const text = normalizeName(value);
-  if (!text) return null;
-  const number = Number(text);
-  return Number.isFinite(number) ? number : null;
 }
 
 function hashText(value) {
@@ -294,18 +295,6 @@ function cloneIdentityMap(identityMap) {
   };
 }
 
-function addTwoColumnIdentity(identityMap, row, source) {
-  const first = row?.[0];
-  const second = row?.[1];
-  const firstId = normalizeDiscordId(first);
-  const secondId = normalizeDiscordId(second);
-  if (firstId && !secondId) {
-    addIdentity(identityMap, second, first, source);
-  } else if (secondId && !firstId) {
-    addIdentity(identityMap, first, second, source);
-  }
-}
-
 function resolveIdentity(identityMap, name) {
   const cleanName = normalizeName(name);
   if (!cleanName) return null;
@@ -332,48 +321,11 @@ async function loadInternalAliasIdentities(supabase, identityMap) {
   }
 }
 
-async function loadSuperLeagueIdentitySheet(identityMap) {
-  const rows = await fetchSheetRange(superLeagueSheetId, "Discord IDs", superLeagueDiscordIdsRange);
-  for (const row of rows || []) {
-    addTwoColumnIdentity(identityMap, row, "super_league_discord_ids");
-  }
-}
-
-async function loadLightningIdentitySheet(identityMap) {
-  const rows = await fetchSheetRange(lightningCupSheetId, "Seeds", "C:E");
-  for (const row of rows || []) {
-    const name = normalizeName(row?.[0]);
-    if (name.toLowerCase() === "name") continue;
-    addIdentity(identityMap, name, row?.[2], "lightning_cup_seeds");
-  }
-}
-
-async function loadWorldOpenIdentitySheet(identityMap) {
-  const rows = await fetchSheetRange(worldOpenSheetId, "Discord IDs", worldOpenDiscordIdsRange);
-  for (const row of rows || []) {
-    addTwoColumnIdentity(identityMap, row, "world_open_discord_ids");
-  }
-}
-
-async function loadWorldChampionshipIdentitySheet(identityMap) {
-  const rows = await fetchSheetRange(worldChampionshipSheetId, "Field", "B:C");
-  for (const row of rows || []) {
-    addTwoColumnIdentity(identityMap, row, "world_championship_field");
-  }
-}
-
-function winnerFromLowerScore(scoreA, scoreB) {
-  const left = toNumber(scoreA);
-  const right = toNumber(scoreB);
-  if (left == null || right == null || left === right) return "";
-  return left < right ? "a" : "b";
-}
-
-function winnerFromHigherScore(scoreA, scoreB) {
-  const left = toNumber(scoreA);
-  const right = toNumber(scoreB);
-  if (left == null || right == null || left === right) return "";
-  return left > right ? "a" : "b";
+// An entrant row that carries its own Discord ID needs no name lookup.
+function identityFromDiscordId(discordUserId, name) {
+  const cleanDiscordId = normalizeDiscordId(discordUserId);
+  if (!cleanDiscordId) return null;
+  return { discordUserId: cleanDiscordId, displayName: normalizeName(name), source: "results_entrants" };
 }
 
 function rawMatchFromSides({ timestampMs, playerA, playerB, winnerSide }) {
@@ -418,9 +370,13 @@ function buildTournamentMatch({
   winnerSide,
   identityMap,
   rawSource,
+  playerADiscordUserId = "",
+  playerBDiscordUserId = "",
 }) {
-  const playerAIdentity = resolveIdentity(identityMap, playerAName);
-  const playerBIdentity = resolveIdentity(identityMap, playerBName);
+  const playerAIdentity = identityFromDiscordId(playerADiscordUserId, playerAName) ||
+    resolveIdentity(identityMap, playerAName);
+  const playerBIdentity = identityFromDiscordId(playerBDiscordUserId, playerBName) ||
+    resolveIdentity(identityMap, playerBName);
   const missing = [];
   if (!playerAIdentity) missing.push(playerAName);
   if (!playerBIdentity) missing.push(playerBName);
@@ -481,218 +437,6 @@ function buildTournamentMatch({
   };
 }
 
-function parseSuperLeagueScheduleRows(rows, event, eventIndex, identityMap, startOrder) {
-  const matches = [];
-  const warnings = [];
-  let localOrder = startOrder;
-
-  for (const row of rows || []) {
-    const week = normalizeName(row?.[0]);
-    const division = normalizeName(row?.[1]);
-    const playerAName = normalizeName(row?.[3]);
-    const playerBName = normalizeName(row?.[12]);
-    const resultA = normalizeName(row?.[10]).toUpperCase();
-    const resultB = normalizeName(row?.[19]).toUpperCase();
-    if (!week || !division || !playerAName || !playerBName) continue;
-    if (!((resultA === "W" && resultB === "L") || (resultA === "L" && resultB === "W"))) continue;
-    localOrder += 1;
-    const { row: matchRow, warning } = buildTournamentMatch({
-      event,
-      eventIndex,
-      localOrder,
-      sourceMatchId: `week-${week}-${division}-${localOrder}`,
-      roundLabel: `Week ${week} ${division}`,
-      playerAName,
-      playerBName,
-      scoreA: row?.[7],
-      scoreB: row?.[16],
-      winnerSide: resultA === "W" ? "a" : "b",
-      identityMap,
-      rawSource: { type: "super_league_schedule", row },
-    });
-    if (matchRow) matches.push(matchRow);
-    if (warning) warnings.push(warning);
-  }
-
-  return { matches, warnings, nextOrder: localOrder };
-}
-
-function parseSuperLeaguePlayoffRows(rows, event, eventIndex, identityMap, startOrder) {
-  const labels = [
-    "Division 1 Semi-Final",
-    "Division 1 Semi-Final",
-    "Division 1 Championship",
-    "Division 1 3rd Place",
-    "Division 1/2 Playoff",
-    "Division 2/3 Playoff",
-  ];
-  const matches = [];
-  const warnings = [];
-  let localOrder = startOrder;
-
-  (rows || []).forEach((row = [], index) => {
-    const playerAName = normalizeName(row?.[3]);
-    const playerBName = normalizeName(row?.[12]);
-    const resultA = normalizeName(row?.[10]).toUpperCase();
-    const resultB = normalizeName(row?.[19]).toUpperCase();
-    if (!playerAName || !playerBName) return;
-    if (!((resultA === "W" && resultB === "L") || (resultA === "L" && resultB === "W"))) return;
-    localOrder += 1;
-    const { row: matchRow, warning } = buildTournamentMatch({
-      event,
-      eventIndex,
-      localOrder,
-      sourceMatchId: `playoff-${index + 1}`,
-      roundLabel: labels[index] || `Playoff ${index + 1}`,
-      playerAName,
-      playerBName,
-      scoreA: row?.[7],
-      scoreB: row?.[16],
-      winnerSide: resultA === "W" ? "a" : "b",
-      identityMap,
-      rawSource: { type: "super_league_playoff", row },
-    });
-    if (matchRow) matches.push(matchRow);
-    if (warning) warnings.push(warning);
-  });
-
-  return { matches, warnings, nextOrder: localOrder };
-}
-
-async function fetchSuperLeagueEvent(seasonNumber, event, eventIndex, identityMap) {
-  const sheetName = `Season ${seasonNumber}`;
-  const [scheduleRows, playoffRows] = await Promise.all([
-    fetchSheetRange(superLeagueSheetId, sheetName, "I2:AB85"),
-    fetchSheetRange(superLeagueSheetId, sheetName, "I87:AB92"),
-  ]);
-  const schedule = parseSuperLeagueScheduleRows(scheduleRows, event, eventIndex, identityMap, 0);
-  const playoffs = parseSuperLeaguePlayoffRows(
-    playoffRows,
-    event,
-    eventIndex,
-    identityMap,
-    schedule.nextOrder
-  );
-  return {
-    matches: [...schedule.matches, ...playoffs.matches],
-    warnings: [...schedule.warnings, ...playoffs.warnings],
-  };
-}
-
-async function fetchWorldOpenEvent(event, eventIndex, identityMap) {
-  const matches = [];
-  const warnings = [];
-  let localOrder = 0;
-
-  for (const round of worldOpenRounds) {
-    const [matchupRows, flagRows] = await Promise.all([
-      fetchSheetRange(worldOpenSheetId, "2026 Results", round.matchups),
-      round.showFlag
-        ? fetchSheetRange(worldOpenSheetId, "2026 Results", round.showFlag)
-        : Promise.resolve([["yes"]]),
-    ]);
-    const allowMatchups = normalizeName(flagRows?.[0]?.[0]).toLowerCase() === "yes";
-    if (!allowMatchups) continue;
-
-    for (let index = 0; index < round.matchSize; index += 1) {
-      const row = matchupRows?.[index] || [];
-      const playerAName = normalizeName(row?.[0]);
-      const scoreA = row?.[1];
-      const playerBName = normalizeName(row?.[2]);
-      const scoreB = row?.[3];
-      if (!playerAName || !playerBName) continue;
-      if (playerAName.toLowerCase() === "bye" || playerBName.toLowerCase() === "bye") continue;
-      localOrder += 1;
-      const { row: matchRow, warning } = buildTournamentMatch({
-        event,
-        eventIndex,
-        localOrder,
-        sourceMatchId: `${round.key}-${index + 1}`,
-        roundLabel: round.label,
-        playerAName,
-        playerBName,
-        scoreA,
-        scoreB,
-        winnerSide: winnerFromHigherScore(scoreA, scoreB),
-        identityMap,
-        rawSource: { type: "world_open_matchup", row },
-      });
-      if (matchRow) matches.push(matchRow);
-      if (warning) warnings.push(warning);
-    }
-  }
-
-  return { matches, warnings };
-}
-
-function buildLightningMatchesFromRows(rows) {
-  return (rows || [])
-    .slice(1)
-    .map((row) => ({
-      id: Number(row?.[0]),
-      round: normalizeName(row?.[1]),
-      region: Number(row?.[2]) || 0,
-      top: {
-        seed: Number(row?.[3]) || null,
-        name: normalizeName(row?.[4]),
-        score: normalizeName(row?.[5]),
-      },
-      bottom: {
-        seed: Number(row?.[6]) || null,
-        name: normalizeName(row?.[7]),
-        score: normalizeName(row?.[8]),
-      },
-      winner: normalizeName(row?.[9]),
-      source: row,
-    }))
-    .filter((match) => Number.isFinite(match.id) && lightningRoundOrder.includes(match.round));
-}
-
-async function fetchLightningCupEvent(event, eventIndex, identityMap) {
-  const rows = await fetchSheetRange(lightningCupSheetId, "Bracket", "A:T");
-  const sourceMatches = buildLightningMatchesFromRows(rows).sort((left, right) => {
-    const leftRound = lightningRoundOrder.indexOf(left.round);
-    const rightRound = lightningRoundOrder.indexOf(right.round);
-    if (leftRound !== rightRound) return leftRound - rightRound;
-    return left.id - right.id;
-  });
-  const matches = [];
-  const warnings = [];
-  let localOrder = 0;
-
-  for (const sourceMatch of sourceMatches) {
-    const playerAName = sourceMatch.top.name;
-    const playerBName = sourceMatch.bottom.name;
-    const winnerName = sourceMatch.winner;
-    if (!playerAName || !playerBName || !winnerName) continue;
-    localOrder += 1;
-    const winnerSide =
-      winnerName.toLowerCase() === playerAName.toLowerCase()
-        ? "a"
-        : winnerName.toLowerCase() === playerBName.toLowerCase()
-          ? "b"
-          : winnerFromLowerScore(sourceMatch.top.score, sourceMatch.bottom.score);
-    const { row: matchRow, warning } = buildTournamentMatch({
-      event,
-      eventIndex,
-      localOrder,
-      sourceMatchId: String(sourceMatch.id),
-      roundLabel: sourceMatch.round,
-      playerAName,
-      playerBName,
-      scoreA: sourceMatch.top.score,
-      scoreB: sourceMatch.bottom.score,
-      winnerSide,
-      identityMap,
-      rawSource: { type: "lightning_cup_bracket", match: sourceMatch },
-    });
-    if (matchRow) matches.push(matchRow);
-    if (warning) warnings.push(warning);
-  }
-
-  return { matches, warnings };
-}
-
 function normalizeWorldChampionshipRound(value) {
   const text = normalizeName(value);
   const normalized = text.toLowerCase().replace(/[\s_-]+/g, "");
@@ -706,102 +450,249 @@ function normalizeWorldChampionshipRound(value) {
   return text;
 }
 
-function buildWorldChampionshipMatchesFromRows(rows) {
-  return (rows || [])
-    .map((row) => ({
-      id: Number(row?.[0]),
-      round: normalizeWorldChampionshipRound(row?.[1]),
-      top: {
-        seed: Number(row?.[2]) || null,
-        name: normalizeName(row?.[3]),
-        score: normalizeName(row?.[4]),
-        gameScores: Array.from({ length: 9 }, (_, offset) => normalizeName(row?.[5 + offset])),
-      },
-      bottom: {
-        seed: Number(row?.[14]) || null,
-        name: normalizeName(row?.[15]),
-        score: normalizeName(row?.[16]),
-        gameScores: Array.from({ length: 9 }, (_, offset) => normalizeName(row?.[17 + offset])),
-      },
-      source: row,
-    }))
-    .filter((match) => (
-      Number.isFinite(match.id) &&
-      worldChampionshipRoundOrder.includes(match.round)
-    ));
+function compareMatchKeys(left, right) {
+  const leftNumber = Number(left.match_key);
+  const rightNumber = Number(right.match_key);
+  if (Number.isFinite(leftNumber) && Number.isFinite(rightNumber) && leftNumber !== rightNumber) {
+    return leftNumber - rightNumber;
+  }
+  return (left.sort_order - right.sort_order) || String(left.match_key).localeCompare(String(right.match_key));
 }
 
-async function fetchWorldChampionshipEvent(event, eventIndex, identityMap) {
-  const rows = await fetchSheetRange(worldChampionshipSheetId, "Bracket", "A:Z");
-  const sourceMatches = buildWorldChampionshipMatchesFromRows(rows).sort((left, right) => {
-    const leftRound = worldChampionshipRoundOrder.indexOf(left.round);
-    const rightRound = worldChampionshipRoundOrder.indexOf(right.round);
-    if (leftRound !== rightRound) return leftRound - rightRound;
-    return left.id - right.id;
-  });
-  const matches = [];
-  const warnings = [];
-  let localOrder = 0;
+function matchScoreText(match, side) {
+  const text = match?.[`score_${side}_text`];
+  if (text != null && text !== "") return String(text);
+  const score = match?.[`score_${side}`];
+  return score == null ? "" : String(score);
+}
 
-  for (const sourceMatch of sourceMatches) {
-    const playerAName = sourceMatch.top.name;
-    const playerBName = sourceMatch.bottom.name;
-    if (!playerAName || !playerBName) continue;
-    if (/^(bye|seed\b)/i.test(playerAName) || /^(bye|seed\b)/i.test(playerBName)) continue;
-    const winnerSide = winnerFromHigherScore(sourceMatch.top.score, sourceMatch.bottom.score);
-    if (!winnerSide) continue;
-    localOrder += 1;
-    const { row: matchRow, warning } = buildTournamentMatch({
-      event,
-      eventIndex,
-      localOrder,
-      sourceMatchId: String(sourceMatch.id),
-      roundLabel: sourceMatch.round,
-      playerAName,
-      playerBName,
-      scoreA: sourceMatch.top.score,
-      scoreB: sourceMatch.bottom.score,
-      winnerSide,
-      identityMap,
-      rawSource: { type: "world_championship_bracket", match: sourceMatch },
-    });
-    if (matchRow) matches.push(matchRow);
-    if (warning) warnings.push(warning);
+function superLeaguePlayoffIndex(match, seasonNumber) {
+  const firstPlayoffRow = seasonNumber >= 7 ? 138 : 87;
+  const slot = Number(match.sort_order) - firstPlayoffRow;
+  if (Number.isInteger(slot) && slot >= 0 && slot < superLeaguePlayoffLabels.length) return slot;
+  return Number.isInteger(match.match_number) && match.match_number > 0 ? match.match_number - 1 : null;
+}
+
+// Turns one edition's rows into the event's decided 1v1 matches, in feed
+// order. A match counts when results_bracket_state calls it played with a
+// winner; a forfeit counts only where the source says so. Pending, void
+// (decision 7) and bye matches are left out.
+function buildEventMatchCandidates(source, data) {
+  const stagesByKey = new Map(data.stages.map((stage) => [stage.stage_key, stage]));
+  const stages = source.stageKeys
+    .map((stageKey) => stagesByKey.get(stageKey))
+    .filter((stage) => stage && !/qualifiers?/i.test(`${stage.stage_key} ${stage.label || ""}`));
+  for (const key of source.stageKeys) {
+    if (!stages.some((stage) => stage.stage_key === key) && !source.optionalStageKeys?.includes(key)) {
+      throw new Error(`Missing required stage ${key} in ${source.competitionKey} ${source.editionKey}.`);
+    }
+  }
+  const stateByMatchId = new Map((data.bracketState || []).map((state) => [Number(state.match_id), state]));
+  const gamesByMatchId = new Map((data.gameResults || []).map((row) => [Number(row.match_id), row]));
+  const entrantsById = new Map(data.entrants.map((entrant) => [Number(entrant.id), entrant]));
+  const nameFor = stageNameLookup(data.entrants, data.stageEntries || []);
+  const seasonNumber = Number(data.edition?.edition_key);
+  const candidates = [];
+
+  // Both players of a match, once each side is a named player.
+  function namedSides(match) {
+    const state = stateByMatchId.get(Number(match.id));
+    if (!state) return null;
+    if (state.a_is_bye || state.b_is_bye || state.a_entrant_id == null || state.b_entrant_id == null) return null;
+    const sides = [Number(state.a_entrant_id), Number(state.b_entrant_id)].map((entrantId) => ({
+      entrantId,
+      name: normalizeName(nameFor(match.stage_id, entrantId)),
+      discordUserId: entrantsById.get(entrantId)?.discord_user_id || "",
+    }));
+    if (sides.some((side) => !side.name || /^(bye|seed\b)/i.test(side.name))) return null;
+    return { state, playerA: sides[0], playerB: sides[1] };
   }
 
+  function hasWinner(state) {
+    const counted = state.status === "played" || (source.countForfeits === true && state.status === "forfeit");
+    return counted && (state.winner_side === "a" || state.winner_side === "b");
+  }
+
+  function decidedSides(match) {
+    const sides = namedSides(match);
+    return sides && hasWinner(sides.state) ? sides : null;
+  }
+
+  function push(match, stage, decided, sourceMatchId, roundLabel, scoreA, scoreB) {
+    candidates.push({
+      sourceMatchId,
+      roundLabel,
+      playerA: decided.playerA,
+      playerB: decided.playerB,
+      scoreA,
+      scoreB,
+      // Empty for a World Open pairing without a result yet.
+      winnerSide: hasWinner(decided.state) ? decided.state.winner_side : "",
+      rawSource: {
+        type: "results_database",
+        competition_key: source.competitionKey,
+        edition_key: String(data.edition?.edition_key ?? source.editionKey),
+        stage_key: stage.stage_key,
+        match_key: match.match_key,
+        match_id: match.id,
+        status: decided.state.status,
+        winner_side: decided.state.winner_side,
+      },
+    });
+  }
+
+  for (const stage of stages) {
+    const matches = data.matches
+      .filter((match) => Number(match.stage_id) === Number(stage.id))
+      .sort((left, right) => (left.sort_order - right.sort_order) || (left.id - right.id));
+
+    if (source.format === "super_league") {
+      for (const match of matches) {
+        if (stage.stage_key === "regular" && (match.week == null || !normalizeName(match.group_key))) continue;
+        const decided = decidedSides(match);
+        if (!decided) continue;
+        const games = gamesByMatchId.get(Number(match.id));
+        const scoreA = games?.games_won_a == null ? "" : String(games.games_won_a);
+        const scoreB = games?.games_won_b == null ? "" : String(games.games_won_b);
+        const order = candidates.length + 1;
+        if (stage.stage_key === "regular") {
+          push(match, stage, decided, `week-${match.week}-${match.group_key}-${order}`,
+            `Week ${match.week} ${match.group_key}`, scoreA, scoreB);
+        } else {
+          const index = superLeaguePlayoffIndex(match, seasonNumber);
+          const sourceMatchId = index == null ? `playoff-${match.match_key}` : `playoff-${index + 1}`;
+          const roundLabel = index == null ? `Playoff ${match.match_key}` :
+            superLeaguePlayoffLabels[index] || `Playoff ${index + 1}`;
+          push(match, stage, decided, sourceMatchId, roundLabel, scoreA, scoreB);
+        }
+      }
+    } else if (source.format === "world_open") {
+      const positions = new Map();
+      for (const match of matches) {
+        const round = worldOpenRounds.find((candidate) => candidate.code === match.round_code);
+        if (!round) continue;
+        const position = (positions.get(round.code) || 0) + 1;
+        positions.set(round.code, position);
+        if (round.drawFlag && stage.rules?.draw_released?.[round.code] !== true) continue;
+        // As in the sheet feed, a pairing of two named players takes its place
+        // in the order before it has a result, and is reported until it does.
+        const decided = namedSides(match);
+        if (!decided) continue;
+        const keyedPosition = Number(/-(\d+)$/.exec(String(match.match_key))?.[1]);
+        const index = Number.isInteger(keyedPosition) && keyedPosition > 0 ? keyedPosition : position;
+        push(match, stage, decided, `${round.key}-${index}`, round.label,
+          matchScoreText(match, "a"), matchScoreText(match, "b"));
+      }
+    } else if (source.format === "lightning_cup" || source.format === "championship") {
+      const roundOrder = source.format === "lightning_cup" ? lightningRoundOrder : worldChampionshipRoundOrder;
+      const roundOf = (match) => source.format === "lightning_cup"
+        ? normalizeName(match.round_code)
+        : normalizeWorldChampionshipRound(match.round_code);
+      const ordered = matches
+        .filter((match) => roundOrder.includes(roundOf(match)))
+        .sort((left, right) => (roundOrder.indexOf(roundOf(left)) - roundOrder.indexOf(roundOf(right))) ||
+          compareMatchKeys(left, right));
+      for (const match of ordered) {
+        const decided = decidedSides(match);
+        if (!decided) continue;
+        push(match, stage, decided, String(match.match_key), roundOf(match),
+          matchScoreText(match, "a"), matchScoreText(match, "b"));
+      }
+    } else {
+      throw new Error(`Unknown results format ${source.format}.`);
+    }
+  }
+
+  return candidates;
+}
+
+function buildEventMatches(event, eventIndex, candidates, identityMap) {
+  const matches = [];
+  const warnings = [];
+  candidates.forEach((candidate, index) => {
+    const { row, warning } = buildTournamentMatch({
+      event,
+      eventIndex,
+      localOrder: index + 1,
+      sourceMatchId: candidate.sourceMatchId,
+      roundLabel: candidate.roundLabel,
+      playerAName: candidate.playerA.name,
+      playerBName: candidate.playerB.name,
+      playerADiscordUserId: candidate.playerA.discordUserId,
+      playerBDiscordUserId: candidate.playerB.discordUserId,
+      scoreA: candidate.scoreA,
+      scoreB: candidate.scoreB,
+      winnerSide: candidate.winnerSide,
+      identityMap,
+      rawSource: candidate.rawSource,
+    });
+    if (row) matches.push(row);
+    if (warning) warnings.push(warning);
+  });
   return { matches, warnings };
 }
 
-async function collectTournamentMatches(supabase) {
+// Names linked to a Discord ID in a published edition resolve an entrant
+// that has no ID of its own in this edition, as the workbook-wide `Discord
+// IDs` tabs did. player_league_aliases stay underneath.
+async function loadCompetitionIdentityMap(supabase, competitionKey, baseIdentityMap) {
+  const editions = await selectAll(supabase, "results_editions", "id,edition_key", {
+    competition_key: competitionKey,
+    status: PUBLIC_EDITION_STATUSES,
+  });
+  const identityMap = cloneIdentityMap(baseIdentityMap);
+  if (!editions.length) return identityMap;
+  const entrants = await loadEntrants(supabase, editions.map((edition) => edition.id));
+  for (const entrant of entrants) {
+    addIdentity(identityMap, entrant.display_name, entrant.discord_user_id, "results_entrants");
+  }
+  return identityMap;
+}
+
+async function loadEventResults(supabase, source) {
+  const edition = await loadEdition(supabase, source.competitionKey, source.editionKey);
+  const stages = await loadStages(supabase, edition.id);
+  const readStageIds = stages
+    .filter((stage) => source.stageKeys.includes(stage.stage_key))
+    .map((stage) => stage.id);
+  const [entrants, stageEntries, matches, bracketState, gameResults] = await Promise.all([
+    loadEntrants(supabase, [edition.id]),
+    loadStageEntries(supabase, readStageIds),
+    loadMatches(supabase, edition.id),
+    loadBracketState(supabase, edition.id),
+    source.format === "super_league"
+      ? loadMatchGameResults(supabase, { edition_id: edition.id })
+      : Promise.resolve([]),
+  ]);
+  return { edition, stages, entrants, stageEntries, matches, bracketState, gameResults };
+}
+
+async function collectTournamentMatches(supabase, events = replayableEvents()) {
   const internalIdentityMap = createEmptyIdentityMap();
   await loadInternalAliasIdentities(supabase, internalIdentityMap);
 
-  const superLeagueIdentityMap = cloneIdentityMap(internalIdentityMap);
-  const worldOpenIdentityMap = cloneIdentityMap(internalIdentityMap);
-  const lightningIdentityMap = cloneIdentityMap(internalIdentityMap);
-  const worldChampionshipIdentityMap = cloneIdentityMap(internalIdentityMap);
-  await Promise.all([
-    loadSuperLeagueIdentitySheet(superLeagueIdentityMap),
-    loadWorldOpenIdentitySheet(worldOpenIdentityMap),
-    loadLightningIdentitySheet(lightningIdentityMap),
-    loadWorldChampionshipIdentitySheet(worldChampionshipIdentityMap),
-  ]);
+  const missingSources = events.filter((event) => !resultsSourceForEvent(event));
+  if (missingSources.length) {
+    throw new Error(
+      `No results database source for ${missingSources.map((event) => event.key).join(", ")}. Add it to resultsEventSources.`
+    );
+  }
 
+  const identityMaps = new Map();
   const results = [];
-  for (const event of replayableEvents()) {
+  for (const event of events) {
     const eventIndex = eventOrder.indexOf(event);
-    console.log(`Fetching ${event.name}`);
-    if (event.key === "super_league_s5") {
-      results.push(await fetchSuperLeagueEvent(5, event, eventIndex, superLeagueIdentityMap));
-    } else if (event.key === "world_open_2026") {
-      results.push(await fetchWorldOpenEvent(event, eventIndex, worldOpenIdentityMap));
-    } else if (event.key === "lightning_cup_2026") {
-      results.push(await fetchLightningCupEvent(event, eventIndex, lightningIdentityMap));
-    } else if (event.key === "super_league_s6") {
-      results.push(await fetchSuperLeagueEvent(6, event, eventIndex, superLeagueIdentityMap));
-    } else if (event.key === "world_championship_2026") {
-      results.push(await fetchWorldChampionshipEvent(event, eventIndex, worldChampionshipIdentityMap));
+    const source = resultsSourceForEvent(event);
+    console.log(`Reading ${event.name} from results ${source.competitionKey} ${source.editionKey}`);
+    if (!identityMaps.has(source.competitionKey)) {
+      identityMaps.set(
+        source.competitionKey,
+        await loadCompetitionIdentityMap(supabase, source.competitionKey, internalIdentityMap)
+      );
     }
+    const data = await loadEventResults(supabase, source);
+    const candidates = buildEventMatchCandidates(source, data);
+    results.push(buildEventMatches(event, eventIndex, candidates, identityMaps.get(source.competitionKey)));
   }
 
   return {
@@ -810,8 +701,8 @@ async function collectTournamentMatches(supabase) {
   };
 }
 
-async function upsertTournamentMatches(supabase, rows) {
-  for (const event of replayableEvents()) {
+async function upsertTournamentMatches(supabase, rows, events = replayableEvents()) {
+  for (const event of events) {
     const { error } = await supabase
       .from("internal_tournament_matches")
       .delete()
@@ -827,9 +718,9 @@ async function upsertTournamentMatches(supabase, rows) {
   }
 }
 
-async function fetchAndUpsert(options) {
-  const supabase = createSupabaseServiceClient();
-  const { matches, warnings } = await collectTournamentMatches(supabase);
+async function fetchAndUpsert(options, supabase = createSupabaseServiceClient()) {
+  const events = options.events || replayableEvents();
+  const { matches, warnings } = await collectTournamentMatches(supabase, events);
 
   for (const warning of warnings) {
     console.warn(`${warning.event_key} ${warning.source_match_id}: ${warning.reason}`);
@@ -840,7 +731,17 @@ async function fetchAndUpsert(options) {
     );
   }
 
-  await upsertTournamentMatches(supabase, matches);
+  if (options.dryRun) {
+    const counts = new Map();
+    for (const row of matches) counts.set(row.event_key, (counts.get(row.event_key) || 0) + 1);
+    for (const event of events) {
+      console.log(`${event.key}: ${counts.get(event.key) || 0} matches`);
+    }
+    console.log(`Tournament fetch dry run: ${matches.length} valid 1v1 matches; warnings ${warnings.length}. Nothing was written.`);
+    return matches;
+  }
+
+  await upsertTournamentMatches(supabase, matches, events);
   console.log(`Tournament fetch complete: upserted ${matches.length} valid 1v1 matches; warnings ${warnings.length}.`);
   return matches;
 }
@@ -861,6 +762,10 @@ async function loadStoredTournamentMatches(supabase) {
     if (!data || data.length < pageSize) break;
     from += pageSize;
   }
+  return toReplayMatches(rows);
+}
+
+function toReplayMatches(rows) {
   return rows.filter((row) => !isQualifierTournamentMatch(row)).map((row) => ({
     match_hash: row.match_hash,
     season: row.event_order,
@@ -879,9 +784,12 @@ async function insertRows(supabase, tableName, rows, context) {
   }
 }
 
-async function replayStoredTournamentMatches(options) {
-  const supabase = createSupabaseServiceClient();
-  const storedMatches = await loadStoredTournamentMatches(supabase);
+async function replayStoredTournamentMatches(
+  options,
+  supabase = createSupabaseServiceClient(),
+  { matches } = {}
+) {
+  const storedMatches = matches ? toReplayMatches(matches) : await loadStoredTournamentMatches(supabase);
   if (!storedMatches.length) {
     throw new Error("No stored tournament matches found. Run tournament-gpi fetch first.");
   }
@@ -901,6 +809,15 @@ async function replayStoredTournamentMatches(options) {
   });
 
   const eligibleEvents = replayableEvents();
+  if (options.dryRun) {
+    console.log(
+      `Tournament GPI dry run: ${replay.matchCount} matches, ${replay.finalRatings.length} players, ${replay.iterations} PL iterations, converged=${replay.converged}. Nothing was written.`
+    );
+    for (const row of replay.finalRatings.slice(0, 10)) {
+      console.log(`${row.rank}. ${row.display_name || row.discord_user_id} ${roundRating(row.rating)}`);
+    }
+    return null;
+  }
   const { data: runRow, error: runError } = await supabase
     .from("internal_tournament_gpi_runs")
     .insert({
@@ -990,6 +907,7 @@ async function replayStoredTournamentMatches(options) {
 
 function parseOptions() {
   return {
+    dryRun: hasFlag("--dry-run"),
     failOnUnresolved: hasFlag("--fail-on-unresolved"),
     baseRating: getNumberArg("--base-rating", DEFAULT_BASE_RATING),
     ratingScale: getNumberArg("--rating-scale", DEFAULT_PL_RATING_SCALE),
@@ -1013,8 +931,9 @@ async function main() {
   } else if (command === "replay") {
     await replayStoredTournamentMatches(options);
   } else if (command === "sync") {
-    await fetchAndUpsert(options);
-    await replayStoredTournamentMatches(options);
+    const supabase = createSupabaseServiceClient();
+    const matches = await fetchAndUpsert(options, supabase);
+    await replayStoredTournamentMatches(options, supabase, options.dryRun ? { matches } : {});
   } else {
     usage();
     throw new Error(`Unknown command: ${command}`);
@@ -1029,18 +948,17 @@ if (require.main === module) {
 }
 
 module.exports = {
-  addTwoColumnIdentity,
-  buildLightningMatchesFromRows,
-  buildWorldChampionshipMatchesFromRows,
+  buildEventMatchCandidates,
+  collectTournamentMatches,
   defaultTournamentPlShrinkageMatches,
+  eventOrder,
+  fetchAndUpsert,
   isQualifierTournamentMatch,
   isReplayableTournamentEvent,
   normalizeAliasKey,
   normalizeDiscordId,
-  parseSuperLeagueScheduleRows,
+  normalizeWorldChampionshipRound,
+  replayStoredTournamentMatches,
   resolveIdentity,
-  superLeagueDiscordIdsRange,
-  winnerFromHigherScore,
-  winnerFromLowerScore,
-  worldOpenDiscordIdsRange,
+  resultsSourceForEvent,
 };

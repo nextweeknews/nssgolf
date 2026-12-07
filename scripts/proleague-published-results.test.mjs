@@ -111,3 +111,14 @@ test("All-Stars uses the published two-counting-round score for a single played 
   const [player] = normalizeAllStars(projectProLeagueRange(data, "'2026 All-Stars'!B3:G35"));
   assert.deepEqual([player.name, player.score, player.best, player.played], ["Solo", 0, [-12, null], 1]);
 });
+
+test("the public All-Stars range includes players added after the imported roster", () => {
+  const data = fixture([{ id: 1, stage_key: "all-stars" }]);
+  data.entrants.push({ id: 7, display_name: "New player" });
+  data.stage_entries.push({ id: 8, stage_id: 1, entrant_id: 7, slot: 36 });
+  data.stroke_rounds.push({ stage_id: 1, entrant_id: 7, round_key: "1-1", score: -7 });
+  data.stroke_player_totals.push({ stage_id: 1, stage_entry_id: 8, slot: 36, total: 0 });
+  const players = normalizeAllStars(projectProLeagueRange(data, "'2026 All-Stars'!B3:G"));
+  assert.deepEqual(players.map(p => [p.name, p.best]), [["New player", [-7, null]]]);
+  assert.deepEqual(normalizeAllStars(projectProLeagueRange(data, "'2026 All-Stars'!B3:G35")), []);
+});

@@ -1,0 +1,122 @@
+/* Results editor: extends tournament-results.css. */
+.results-db-controls{ align-items:center; }
+.results-db-filter{
+  min-width:220px;
+  height:38px;
+  border:1px solid rgba(255,255,255,.16);
+  border-radius:9px;
+  background:rgba(255,255,255,.055);
+  padding:0 11px;
+}
+.results-db-status-bar{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+  margin:0 0 14px;
+  padding:10px 12px;
+  border:1px solid rgba(255,255,255,.10);
+  border-radius:12px;
+  background:rgba(2,6,23,.55);
+}
+.results-db-status-copy{ flex:1 1 260px; color:var(--muted); font-size:12px; line-height:1.45; }
+.results-db-settled{ color:#fde68a; font-weight:800; }
+.results-db-badge,
+.results-db-chip{
+  display:inline-flex;
+  align-items:center;
+  min-height:24px;
+  border:1px solid rgba(255,255,255,.16);
+  border-radius:999px;
+  padding:0 9px;
+  color:var(--muted);
+  font-size:10px;
+  font-weight:900;
+  letter-spacing:.07em;
+  text-transform:uppercase;
+  white-space:nowrap;
+}
+.results-db-badge.is-published{ color:#86efac; border-color:rgba(134,239,172,.38); }
+.results-db-badge.is-draft{ color:#fde68a; border-color:rgba(253,230,138,.38); }
+.results-db-badge.is-locked{ color:#fca5a5; border-color:rgba(252,165,165,.38); }
+.results-db-chip.is-played{ color:#86efac; border-color:rgba(134,239,172,.3); }
+.results-db-chip.is-void,
+.results-db-chip.is-withdrawn{ color:#c4b5fd; border-color:rgba(196,181,253,.34); }
+.results-db-chip.is-forfeit{ color:#fdba74; border-color:rgba(253,186,116,.34); }
+.results-db-group{ display:grid; gap:12px; }
+.results-db-group + .results-db-group{ padding-top:10px; border-top:1px solid rgba(255,255,255,.08); }
+.results-db-group-title{
+  margin:0;
+  color:var(--title);
+  font-size:16px;
+  font-weight:950;
+  letter-spacing:.05em;
+  text-transform:uppercase;
+}
+.results-db-week{
+  color:rgba(233,238,248,.62);
+  font-size:10px !important;
+  font-weight:900;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+  background:rgba(125,211,252,.06);
+}
+.editor-table tr.is-void td,
+.editor-table tr.is-withdrawn td{ background:rgba(196,181,253,.05); }
+.editor-table tr.is-withdrawn .editor-player-cell,
+.editor-table tr.is-void .editor-player-cell{ color:rgba(233,238,248,.55); }
+.editor-table tr.is-withdrawn-player td{ opacity:.6; }
+.editor-table tr.is-dirty td:first-child{ box-shadow:inset 3px 0 0 rgba(250,204,21,.75); }
+.editor-table tr.has-error td:first-child{ box-shadow:inset 3px 0 0 rgba(248,113,113,.9); }
+.results-db-side-b{ text-align:right !important; }
+.results-db-vs{ color:rgba(233,238,248,.4); text-align:center !important; font-weight:900; }
+.results-db-result{ min-width:150px; color:rgba(233,238,248,.8); }
+.results-db-row-error{ display:block; color:#fca5a5; font-size:11px; white-space:normal; }
+.results-db-number{ text-align:center !important; font-variant-numeric:tabular-nums; }
+.results-db-history{ margin-top:6px; padding:0 28px 28px; }
+.results-db-history .action-log-row{ grid-template-columns:minmax(140px,.7fr) minmax(220px,1.6fr) minmax(140px,.8fr) auto; }
+.results-db-history-summary{ min-width:0; color:#fff; font-size:12px; font-weight:800; overflow-wrap:anywhere; }
+.results-db-history-type{ display:block; margin-bottom:3px; color:#7dd3fc; font-size:10px; font-weight:900; letter-spacing:.06em; text-transform:uppercase; }
+.results-db-empty{ margin:18px 0; color:var(--muted); text-align:center; font-size:13px; }
+@media (max-width:760px){
+  .results-db-history .action-log-row{ grid-template-columns:1fr; }
+  .results-db-filter{ min-width:0; width:100%; }
+}
+.results-db-inline-chip{ margin-left:8px; }
+.results-db-score-cell .editor-score-input{ font-weight:800; }
+.results-db-record-input{ width:84px; }
+.results-db-matches th,
+.results-db-standings th{ white-space:nowrap; }
+.editor-table-heading .editor-button{ margin-left:auto; }
+.results-db-add-player{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-top:12px;
+}
+.results-db-add-input{
+  width:240px;
+  height:38px;
+  border:1px solid rgba(255,255,255,.16);
+  border-radius:9px;
+  background:rgba(255,255,255,.055);
+  padding:0 11px;
+}
+.results-db-add-hint{ color:var(--text-3, var(--muted)); font-size:12px; }
+@media (max-width:760px){
+  .results-db-add-input{ width:100%; }
+}
+/* The headline names the event and its season; inside the dashboard at a narrow
+   window it would run into the page title, so it takes its own row earlier. */
+@media (min-width:761px) and (max-width:980px){
+  .admin-banner{ grid-template-columns:minmax(0,1fr) auto; row-gap:8px; }
+  .admin-banner .site-banner-brand{ grid-area:1/1; }
+  .admin-banner .site-banner-actions{ grid-area:1/2; }
+  .admin-banner .site-banner-headline{ grid-area:2/1/auto/-1; justify-self:start; font-size:17px; white-space:normal; text-align:left; }
+}
+#resultsMessage{ margin:12px 28px 0; }
+@media (max-width:760px){
+  #resultsMessage{ margin-inline:12px; }
+  .results-db-history{ padding-inline:12px; }
+}
