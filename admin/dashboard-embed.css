@@ -1,10 +1,17 @@
+/* Pages opened inside the admin dashboard iframe (?embed=1 adds html.admin-embedded).
+   Also linked by pages that may not load /site-theme.css, so every theme token below carries
+   its literal value as a fallback. */
 html.admin-embedded,
 html.admin-embedded body{
   min-height:0;
-  background:transparent;
+  background:var(--bg,#0d1320);
   background-image:none;
 }
+/* The dashboard supplies the site chrome and admin navigation. */
 html.admin-embedded .topbar,
+html.admin-embedded .site-events-sidebar,
+html.admin-embedded .admin-page-tabs,
+html.admin-embedded .admin-embed-hidden,
 html.admin-embedded .admin-action-links,
 html.admin-embedded .card-head,
 html.admin-embedded .champ-tabs,
@@ -14,6 +21,9 @@ html.admin-embedded .editor-head-actions > a[href^="/admin/action-logs"],
 html.admin-embedded #logsPanel .editor-head-actions{
   display:none !important;
 }
+/* With the site sidebar hidden there is no gutter to leave for it. */
+html.admin-embedded body:has(.topbar){ padding-left:0; }
+html.admin-embedded body:has(.topbar) > main{ max-width:none; }
 html.admin-embedded .settings-main,
 html.admin-embedded .editor-main,
 html.admin-embedded .container{
@@ -45,7 +55,7 @@ html.admin-embedded .settings-page-head{
   min-height:clamp(180px,45vh,420px);
   display:grid;
   place-items:center;
-  color:rgba(233,238,248,.5);
+  color:var(--text-3,#6f7d93);
 }
 @keyframes admin-spinner-rotate{ to{ transform:rotate(360deg); } }
 @media (prefers-reduced-motion:reduce){

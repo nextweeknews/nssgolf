@@ -1,6 +1,7 @@
 import { buildAuthRedirectTo, createBrowserSupabaseClient } from "/auth/supabase-auth.js?v=20260817-singleton";
 import { getTournamentAdminFlag, tournamentEditorUrlForUser } from "/admin/tournament-results-core.mjs?v=20260817-all-years";
-import { RANKED_LEAGUE_TEAMUP_URL } from "/config.js";
+import { CURRENT_RANKED_LEAGUE_SEASON, SUPER_LEAGUE_SEASON, SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON, SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE } from "/config.js";
+import { mountEventsSidebar } from "/site-events.js?v=c4cb26315500";
 import { playerUrlPathForSlug } from "/settings-data.js";
 
 const supabase = createBrowserSupabaseClient();
@@ -10,7 +11,8 @@ const PAGE_NAV_GROUPS = [
     ["Home", "/index.html"],
   ],
   [
-    ["Ranked League", RANKED_LEAGUE_TEAMUP_URL],
+    ["NSSR Golf Ranked", "/ranked/resort/"],
+    ["NSS Golf Ranked", "/ranked/"],
     ["Shotgun Pro League", "/proleague/index.html"],
     ["Super League", "/superleague/index.html"],
   ],
@@ -560,6 +562,7 @@ function bindTopbarMenu(){
   });
 }
 
+mountEventsSidebar({ proSeason: SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON, proStage: SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE, rankedSeason: CURRENT_RANKED_LEAGUE_SEASON, superSeason: SUPER_LEAGUE_SEASON });
 ensurePageNavigation();
 bindTopbarMenu();
 void renderTopbarAuth();

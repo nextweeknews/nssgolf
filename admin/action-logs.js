@@ -24,12 +24,23 @@ let pageCursors = [""];
 let nextCursor = null;
 let currentLogCount = 0;
 let actorProfiles = new Map();
+// Event colours follow the site sidebar (site-theme.css tokens), with the dashboard colour as a fallback.
+const EVENT_THEME_TOKENS = {
+  proleague:"--c-pro",
+  superleague:"--c-super",
+  worldopen:"--c-worldopen",
+  lightningcup:"--c-lightning",
+  noptational:"--c-noptational",
+  championship:"--c-championship",
+  masters:"--c-masters",
+  worldcup:"--c-worldcup",
+};
 const eventColors = new Map([
-  ...RESULT_EVENTS.map((event) => [event.key, event.color]),
-  ["championship-qualifiers", "#bef264"],
-  ["gpi", "#7dd3fc"],
-  ["global-ranks", "#c4b5fd"],
-  ["season-configuration", "#7dd3fc"],
+  ...RESULT_EVENTS.map((event) => [event.key, EVENT_THEME_TOKENS[event.key] ? `var(${EVENT_THEME_TOKENS[event.key]},${event.color})` : event.color]),
+  ["championship-qualifiers", "var(--c-championship,#bef264)"],
+  ["gpi", "var(--c-gpi,#7dd3fc)"],
+  ["global-ranks", "var(--c-ranked,#c4b5fd)"],
+  ["season-configuration", "var(--text-2,#7dd3fc)"],
 ]);
 
 function setStatus(element, message, tone = ""){
@@ -154,7 +165,7 @@ function actionCard(log){
 
   const eventName = document.createElement("span");
   eventName.className = "action-log-event";
-  eventName.style.setProperty("--action-event-color", eventColors.get(log.event_key) || "#e9eef8");
+  eventName.style.setProperty("--action-event-color", eventColors.get(log.event_key) || "var(--text,#e8edf5)");
   eventName.textContent = log.event_display_name || log.event_key || "Unknown event";
 
   const cellCount = document.createElement("span");

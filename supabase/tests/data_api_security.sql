@@ -291,6 +291,12 @@ BEGIN
     'pending'
   );
 
+  BEGIN
+    UPDATE public.player_custom_urls SET slug = 'ranked' WHERE slug = 'first-slug';
+    RAISE EXCEPTION 'The Ranked page route was accepted as a player URL';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
   INSERT INTO public.event_signups (
     event_id,
     event_name,

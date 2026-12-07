@@ -1,0 +1,193 @@
+.ranked-current-card, .ranked-standings {
+  --rank-ink: #e7f1ee;
+  --rank-muted: #a0b3ba;
+  /* Resort World Trophy qualifiers take the Resort red-orange, matching the homepage cutoff. */
+  --qualifier-fill: linear-gradient(105deg, #ff394038, #ff6c5326);
+  --qualifier-line: #ff6c53;
+  color: var(--rank-ink);
+}
+.league-panel {
+  background: linear-gradient(135deg, #10233aeb, #0b192ee8);
+}
+.ranking-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid #b1d9d626;
+}
+.ranking-card-heading h3 { margin: 3px 0 0; font-size: clamp(15px, 1.3vw, 20px); line-height: 1.22; letter-spacing: -.025em; }
+.ranking-season, .ranking-table th { color: #abc7c9; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; font-weight: 750; }
+.view-rankings { color: #9fe8d6; text-decoration: none; font-size: 12px; font-weight: 650; white-space: nowrap; padding: 8px 0 8px 6px; }
+.view-rankings:hover { text-decoration: underline; }
+.qualifier-note { display: flex; align-items: center; gap: 7px; margin: 0; padding: 9px 14px; color: #ffc4b8; font-size: 11px; }
+.ranking-card-heading .qualifier-note { display: inline-flex; padding: 0 0 0 10px; font-size: 10px; }
+.qualifier-note::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 2px; background: var(--qualifier-line); }
+.ranked-podium { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: end; gap: 6px; height: 170px; padding: 5px 12px 0; }
+.podium-player { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; text-decoration: none; color: inherit; }
+.podium-player[data-rank="1"] { grid-area: 1 / 2; }
+.podium-player[data-rank="2"] { grid-area: 1 / 1; }
+.podium-player[data-rank="3"] { grid-area: 1 / 3; }
+.podium-avatar { width: 39px; height: 39px; border: 2px solid var(--medal); border-radius: 50%; padding: 2px; object-fit: cover; background: #152631; }
+.podium-player[data-rank="1"] .podium-avatar { width: 48px; height: 48px; }
+.podium-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 750; padding: 5px 0; }
+.podium-step { display: grid; align-content: start; gap: 1px; width: 100%; padding: 4px 2px; min-height: 52px; border: 1px solid color-mix(in srgb, var(--medal) 28%, transparent); border-radius: 8px 8px 0 0; }
+.podium-player[data-rank="1"] .podium-step { min-height: 66px; }
+.podium-player[data-rank="2"] .podium-step { min-height: 59px; }
+.podium-player[data-rank="1"] { --medal: #ebca78; }
+.podium-player[data-rank="2"] { --medal: #c3d8de; }
+.podium-player[data-rank="3"] { --medal: #dba47b; }
+.podium-place { color: var(--medal); font-size: 10px; font-weight: 750; }
+.podium-elo { color: var(--rank-ink); font-size: 19px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.podium-rate { font-size: 10px; }
+.ranking-preview-body { padding: 0 10px 7px; }
+.rank-loading { height: 953px; background: repeating-linear-gradient(180deg, #d8eee70c 0 30px, transparent 30px 34px); background-position: 0 170px; background-repeat: no-repeat; }
+.ranking-table {
+  --player-avatar-size: 24px;
+  --player-gap: 7px;
+  width: 100%;
+  border-spacing: 0 4px;
+  table-layout: fixed;
+  color: var(--rank-ink);
+  font-variant-numeric: tabular-nums;
+}
+.ranking-table th, .ranking-table td { text-align: center; padding: 0; }
+.ranking-table th { background: #243b45; height: 27px; white-space: nowrap; }
+.ranking-table th:first-child, .ranking-table td:first-child { border-radius: 7px 0 0 7px; width: 48px; }
+.ranking-table th:nth-child(2), .ranking-table td:nth-child(2) { text-align: left; padding-inline: 7px; }
+.ranking-table th:nth-child(2) { text-indent: calc(var(--player-avatar-size) + var(--player-gap)); }
+.ranking-table th:nth-child(n+3) { width: 66px; }
+.ranking-table th:last-child, .ranking-table td:last-child { border-radius: 0 7px 7px 0; }
+.ranking-table td { height: 30px; font-size: 13px; font-weight: 650; background: #d8eee70e; }
+.ranking-table td:first-child { color: #8cd8cf; font-size: 12px; }
+.ranking-table tr.is-qualified {
+  border-radius: 7px;
+  background: var(--qualifier-fill);
+}
+.podium-step {
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--medal) 13%, transparent), #ffffff03);
+}
+.ranking-table .is-qualified td { background: transparent; }
+.ranking-player { display: flex; align-items: center; gap: var(--player-gap); color: inherit; text-decoration: none; min-width: 0; }
+.ranking-player:any-link:hover span, .podium-player:any-link:hover .podium-name { text-decoration: underline; }
+.ranking-player img, .ticker-match img { border-radius: 50%; object-fit: cover; flex: none; }
+.ranking-player img { width: var(--player-avatar-size); height: var(--player-avatar-size); }
+.ranking-player span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ranked-ticker { margin-top: 16px; }
+.ranked-ticker .league-panel-heading { padding: 8px 14px; min-height: 39px; }
+#ticker-pause, .ranking-page .league-retry { color: #a9d6cd; background: transparent; border: 1px solid #91ada744; border-radius: 5px; padding: 4px 9px; font: inherit; font-size: 11px; cursor: pointer; }
+#ticker-status:not(:empty) { padding: 6px 12px; font-size: 12px; color: #c6d4df; }
+#match-ticker { display: flex; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: #476575 #12232e; }
+#match-ticker:focus-visible { outline: 2px solid #71e6c0; outline-offset: -2px; }
+.ticker-strip { display: flex; flex: none; align-items: stretch; gap: 8px; padding: 9px 0 9px 8px; }
+.ticker-match { flex: none; padding: 6px 10px; border-radius: 7px; background: #b6d4cf0a; }
+.ticker-match header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; color: #9dded2; font-size: 11px; }
+.ticker-match time { color: #b5c5ce; font: 10px system-ui; }
+.ticker-match ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-rows: repeat(3, 23px); grid-auto-columns: 185px; grid-auto-flow: column; column-gap: 16px; }
+.ticker-match li { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11px; }
+.ticker-place { width: 12px; color: #abc7c9; }
+.ticker-match li a { display: flex; align-items: center; gap: 5px; min-width: 0; color: #eff5f4; text-decoration: none; }
+.ticker-match li a span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ticker-match li a:any-link:hover span { text-decoration: underline; }
+.ticker-delta { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ticker-delta.gain { color: #6ed6ae; }
+.ticker-delta.loss { color: #f48d90; }
+.ticker-loading { height: 113px; width: 100%; background: repeating-linear-gradient(90deg, #d8eee70b 0 185px, transparent 185px 193px); }
+
+/* ---------- Full standings pages (/ranked/ and /ranked/resort/) ----------
+   Built on site-theme.css. The banner takes the game's own colours (Resort red to coral, NSS blue
+   to teal, as on the homepage cards) and names the league and season, then the table edge to edge. */
+.ranking-page { --accent: var(--c-nss); --accent-from: var(--nss-from); --accent-to: var(--nss-to); --qualifier: var(--resort-to); }
+.ranking-page[data-game="resort"] { --accent: var(--c-resort); --accent-from: var(--resort-from); --accent-to: var(--resort-to); }
+.site-page.ranking-page { --theme: var(--accent); }
+/* The headline is centred between the logo and the controls, and the note beside the season picker
+   wraps before it pushes them apart. Wide pages centre the headline on the page instead. */
+.ranked-standings { container-type: inline-size; }
+.ranking-page .site-banner {
+  grid-template-columns: auto minmax(max-content, 1fr) minmax(0, auto);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent-from) 38%, var(--surface)), color-mix(in srgb, var(--accent-to) 24%, var(--surface)));
+}
+.ranking-banner-title { grid-column: 2; justify-self: center; display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; }
+.ranking-banner-title .site-banner-headline { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px .45em; }
+/* The game's logo stands between league and season like a middle dot, large enough to recognise. */
+.ranking-game-mark { display: block; flex: none; width: .85em; height: .85em; }
+.ranking-page .site-banner-actions { flex-wrap: nowrap; gap: 8px 16px; }
+.ranking-page .site-banner-actions .site-field { flex: none; }
+.site-banner .qualifier-note { min-width: 0; padding: 0; color: #fff; font-size: 12px; font-weight: 600; line-height: 1.3; }
+.site-banner .qualifier-note::before { width: 14px; height: 3px; border-radius: 0; background: var(--qualifier); box-shadow: 0 0 0 1px #00000040; }
+.site-banner .qualifier-note[hidden] { display: none; }
+@container (min-width: 1320px) {
+  .ranking-page .site-banner { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+}
+#round-score-status { margin: 0; color: #ffffffc7; font-size: 11px; text-align: center; }
+#round-score-status:empty { display: none; }
+.ranking-page .league-retry { margin-left: 6px; padding: 3px 9px; border: 1px solid #ffffff59; border-radius: 6px; background: #0000002e; color: #fff; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.ranking-page .league-retry:hover { background: #00000052; }
+/* Give the headline its own row when the sidebar leaves too little room for the controls. */
+@container (max-width: 1000px) {
+  .ranking-page .site-banner { grid-template-columns: auto minmax(0, 1fr); }
+  .ranking-page .site-banner-actions { grid-area: 1 / 2; }
+  .ranking-banner-title { grid-area: 2 / 1 / auto / -1; }
+  .ranking-banner-title .site-banner-headline { white-space: normal; }
+}
+@media (max-width: 760px) {
+  .ranking-page .site-banner-actions { flex-wrap: wrap; }
+}
+
+/* Loading and empty states are bare text or a paragraph inside the table region. */
+.season-table { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; color: var(--text-2); font-size: 13px; line-height: 1.7; }
+.season-table[aria-busy="true"], .season-table > p { margin: 0; padding: 20px var(--band-pad-x); }
+.season-table[aria-busy="true"]:has(table) { padding: 0; }
+
+.season-table .ranking-table { --player-avatar-size: 24px; --player-gap: 8px; border-collapse: collapse; border-spacing: 0; color: var(--text); }
+.season-table .ranking-table th { height: 36px; padding: 0 6px; background: none; border-bottom: 1px solid var(--line-strong); border-radius: 0; color: var(--text-3); font-size: 11px; font-weight: 600; letter-spacing: .04em; line-height: 1.2; }
+.season-table .ranking-table td { height: 36px; padding: 0 6px; background: none; border-bottom: 1px solid var(--line); border-radius: 0; font-size: 13px; font-weight: 500; }
+.season-table .ranking-table :is(th, td):first-child { width: calc(44px + var(--band-pad-x)); padding-left: var(--band-pad-x); border-radius: 0; }
+.season-table .ranking-table :is(th, td):last-child { padding-right: var(--band-pad-x); border-radius: 0; }
+.season-table .ranking-table :is(th, td):nth-child(2) { padding-inline: 8px; }
+.season-table .ranking-table td:first-child { color: var(--text-2); font-size: 13px; font-weight: 600; }
+.season-table .ranking-table td:nth-child(3) { font-weight: 700; }
+.season-table .ranking-table th:nth-child(n+3) { width: 12%; }
+.season-table .ranking-table tbody tr:hover td { background: var(--hover); }
+.season-table .ranking-table tr.is-qualified { background: none; }
+.season-table .ranking-table tr.is-qualified td { background: color-mix(in srgb, var(--qualifier) 5%, var(--surface)); }
+.season-table .ranking-table tr.is-qualified:hover td { background: var(--hover); }
+/* Qualification cutoff: a rule under the last qualifying place, as on a playoff line. */
+.season-table .ranking-table tr.is-qualified + tr:not(.is-qualified) td { border-top: 2px solid var(--qualifier); }
+
+.ranking-sort {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.ranking-sort:hover { color: var(--text); }
+.season-table .ranking-table th[aria-sort] { color: #fff; box-shadow: inset 0 -2px 0 var(--accent); }
+.ranking-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (max-width: 540px) {
+  .season-table .ranking-table { --player-avatar-size: 17px; --player-gap: 4px; min-width: 327px; }
+  .season-table .ranking-table :is(th, td) { padding-inline: 2px; }
+  .season-table .ranking-table :is(th, td):nth-child(2) { padding-inline: 4px; }
+  .season-table .ranking-table th { font-size: 8px; }
+  .season-table .ranking-table :is(th, td):first-child { width: calc(26px + var(--band-pad-x)); }
+  .season-table .ranking-table th:nth-child(n+3) { width: 41px; }
+  .season-table .ranking-table td, .season-table .ranking-table td:first-child { font-size: 10px; }
+  .season-table .ranking-table th:last-child { width: calc(41px + var(--band-pad-x)); }
+}
+
+.season-table .resort-stats-table { min-width: 752px; }
+.season-table .resort-stats-table th:nth-child(n+3) { width: 7.75%; }
+.season-table .resort-stats-table th { height: 40px; }
+/* The final four columns are the 18-hole and 9-hole score statistics. */
+.resort-stats-table :is(th, td):nth-last-child(4) { border-inline-start: 1px solid var(--line-strong); }

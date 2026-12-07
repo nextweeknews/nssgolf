@@ -67,15 +67,16 @@ let editorMessage = "";
 let editorMessageTone = "";
 let editorMessageTimer = 0;
 
+// Event accents match the site sidebar colours (site-theme.css --c-* tokens).
 const EVENT_ACCENT_RGB = {
-  masters:"250,204,21",
-  championship:"190,242,100",
-  proleague:"125,211,252",
-  superleague:"209,118,255",
-  worldopen:"93,255,156",
-  lightningcup:"246,255,106",
-  noptational:"129,140,248",
-  worldcup:"96,165,250",
+  masters:"229,189,108",
+  championship:"156,219,132",
+  proleague:"34,154,76",
+  superleague:"169,139,240",
+  worldopen:"98,202,159",
+  lightningcup:"226,215,109",
+  noptational:"155,159,232",
+  worldcup:"121,167,242",
 };
 const LIGHTNING_CUP_ACCENT_RGB = {
   "wii-plaza":"250,204,21",
@@ -88,7 +89,7 @@ const LIGHTNING_CUP_ACCENT_RGB = {
 function applyEditorTheme(groupKey = ""){
   const accent = state.event?.eventKey === "lightningcup"
     ? LIGHTNING_CUP_ACCENT_RGB[groupKey] || EVENT_ACCENT_RGB.lightningcup
-    : EVENT_ACCENT_RGB[state.event?.eventKey] || "125,211,252";
+    : EVENT_ACCENT_RGB[state.event?.eventKey] || "127,147,179";
   document.documentElement.style.setProperty("--region-accent-rgb", accent);
 }
 

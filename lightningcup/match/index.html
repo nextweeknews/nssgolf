@@ -7,574 +7,247 @@
   <link rel="icon" href="/logos/golf.png" />
   <title>Lightning Cup Match</title>
 
+  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
   <style>
+    /* Lightning Cup match page: built on site-theme.css (data-theme="lightning").
+       Banner with the match as headline, then the scoreboard, match flow, courses and event log as flat panels. */
     :root{
-      --bg1:#061C3B;
-      --bg2:#04142E;
-      --bg3:#020B18;
-      --text:#e9eef8;
-      --muted:#9ca3c7;
-      --title:#c7d7ff;
-      --card-bg: rgba(15,23,42,1);
-      --card-shadow: 0 32px 32px rgba(0,0,0,0.65);
+      /* Competitor colours: player one (top seed slot) and player two, used across scoreboard, actions and log. */
       --player-one-rgb: 96,165,250;
-      --player-two-rgb: 34,197,94;
-      --panel-border: rgba(148,163,184,.22);
-      --panel-fill: rgba(255,255,255,.05);
+      --player-two-rgb: 110,214,174;
     }
-    *{ box-sizing:border-box; }
-    html{ background-color: var(--bg3); }
-    body{
-      margin:0;
-      min-height:100vh;
-      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-      color: var(--text);
-      background-color: var(--bg3);
-      background-image: linear-gradient(to bottom, var(--bg1), var(--bg2), var(--bg3));
+
+    /* ---------- Topbar extras ---------- */
+    .brand-copy{ display:grid; gap:2px; min-width:0; }
+    .brand-kicker{ color: var(--text-3); font-size:10px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
+    .brand-title{ color: var(--text); font-size:13px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
+    .back-link{ color: var(--text-2); font-size:12px; font-weight:600; text-decoration:none; }
+    .back-link:hover{ color:#fff; text-decoration:underline; text-underline-offset:3px; }
+
+    /* ---------- Banner ---------- */
+    .lc-banner-mark{
+      width:36px;
+      height:36px;
+      flex:0 0 auto;
+      background-color: var(--theme);
+      -webkit-mask: url("/lightningcup/lightning.svg") center / contain no-repeat;
+      mask: url("/lightningcup/lightning.svg") center / contain no-repeat;
     }
-    .topbar{
-      position:sticky;
-      top:0;
-      z-index:10;
-      border-bottom:1px solid rgba(255,255,255,.10);
-      background: rgba(3,18,42,.72);
-      backdrop-filter: blur(10px);
-    }
-    .topbar-inner{
-      max-width:1100px;
-      margin:0 auto;
-      padding:14px 18px;
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:12px;
-      flex-wrap:wrap;
-    }
-    .brand{
-      display:flex;
-      align-items:center;
-      gap:12px;
-    }
-    .home-badge,
-    .home-btn{
-      width:40px;
-      height:40px;
-      border-radius:16px;
-      border:1px solid rgba(255,255,255,.15);
-      background: rgba(255,255,255,.05);
-      display:grid;
-      place-items:center;
-      overflow:hidden;
-      flex-shrink:0;
-    }
-    .home-badge img,
-    .home-btn img{
-      width:70%;
-      height:70%;
-      object-fit:contain;
-      display:block;
-    }
-    .brand-copy{ display:grid; gap:2px; }
-    .brand-kicker{
-      font-size:11px;
-      font-weight:900;
-      letter-spacing:.22em;
-      text-transform:uppercase;
-      color: rgba(255,255,255,.64);
-    }
-    .brand-title{
-      font-size:16px;
-      font-weight:900;
-      letter-spacing:.05em;
-      text-transform:uppercase;
-      color: var(--title);
-    }
-    .back-link{
-      color: rgba(191,219,254,.92);
-      text-decoration:none;
-      font-size:11px;
-      font-weight:800;
-      letter-spacing:.08em;
-      text-transform:uppercase;
-    }
-    .back-link:hover{ color:#fff; }
-    .match-shell{
-      max-width:1100px;
-      margin:0 auto;
-      padding:24px 18px 52px;
-      display:grid;
-      gap:14px;
-    }
-    .card{
-      background: var(--card-bg);
-      border-radius:20px;
-      padding:18px;
-      box-shadow: var(--card-shadow);
-      border: 1px solid rgba(255,255,255,0.10);
-      display:grid;
-      gap:18px;
-    }
+
+    /* ---------- Layout ---------- */
+    .match-shell{ display:grid; gap:var(--grid-gap); }
+    .lc-match-grid{ display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:var(--grid-gap); align-items:start; }
+    .lc-match-grid > .site-panel:first-child{ grid-column:1 / -1; }
     .match-page-status{
       margin:0;
-      padding:12px 14px;
-      border-radius:14px;
-      border:1px solid rgba(248,113,113,.28);
-      background: rgba(127,29,29,.25);
-      color:#fecaca;
+      padding:12px 16px;
+      border:1px solid color-mix(in srgb, var(--bad) 40%, var(--line));
+      border-left-width:3px;
+      border-radius:6px;
+      background: color-mix(in srgb, var(--bad) 7%, var(--surface));
+      color: var(--bad);
       font-size:13px;
-      font-weight:700;
+      font-weight:600;
     }
     .match-page-status.is-hidden{ display:none; }
-    .scoreboard-shell{
-      display:grid;
-      gap:6px;
-    }
+
+    /* ---------- Scoreboard (table-like rows) ---------- */
+    .scoreboard-shell{ display:grid; }
     .scoreboard-header,
     .scoreboard-row{
       display:grid;
-      grid-template-columns:minmax(0,1fr) repeat(3, 58px) 76px;
-      gap:8px;
-      align-items:center;
+      grid-template-columns:minmax(0,1fr) repeat(3, 64px) 76px;
+      align-items:stretch;
     }
     .scoreboard-header{
-      min-height:16px;
-      padding:0 8px;
-      border-left:3px solid transparent;
-      border-right:1px solid transparent;
-      align-items:end;
-      color: rgba(148,163,184,.86);
-      font-size:10px;
-      font-weight:900;
-      letter-spacing:.12em;
+      min-height:32px;
+      padding:0 0 0 16px;
+      border-bottom:1px solid var(--line-strong);
+      color: var(--text-3);
+      font-size:11px;
+      font-weight:600;
+      letter-spacing:.04em;
       text-transform:uppercase;
     }
-    .scoreboard-header span{
-      display:grid;
-      align-items:end;
-      justify-items:center;
-      min-height:0;
-      text-align:center;
-      line-height:1.1;
-      white-space:nowrap;
-    }
-    .scoreboard-row{
-      min-height:64px;
-      border-radius:14px;
-      border:1px solid var(--panel-border);
-      border-left:3px solid rgba(148,163,184,.72);
-      background: var(--panel-fill);
-      padding:8px;
-    }
-    .scoreboard-row.is-player-one{ border-left-color: rgba(var(--player-one-rgb), .94); }
-    .scoreboard-row.is-player-two{ border-left-color: rgba(var(--player-two-rgb), .9); }
+    .scoreboard-header span{ display:grid; place-items:center; white-space:nowrap; }
     .scoreboard-header span:first-child,
-    .scoreboard-color-bar{
-      display:none;
+    .scoreboard-color-bar{ display:none; }
+    .scoreboard-row{
+      min-height:56px;
+      padding-left:13px;
+      border-left:3px solid var(--text-3);
+      background: var(--surface);
     }
-    .scoreboard-player{
-      min-width:0;
-      display:flex;
-      align-items:center;
-      gap:8px;
-      align-self:center;
-    }
-    .scoreboard-seed{
-      flex:0 0 auto;
-      align-self:center;
-      color: rgba(148,163,184,.92);
-      font-size:12px;
-      font-weight:500;
-      line-height:1;
-    }
-    .scoreboard-name{
-      min-width:0;
-      color:#fff;
-      font-size:18px;
-      font-weight:950;
-      letter-spacing:.03em;
-      text-transform:uppercase;
-      overflow:hidden;
-      text-overflow:ellipsis;
-      white-space:nowrap;
-    }
+    .scoreboard-row + .scoreboard-row{ border-top:1px solid var(--line); }
+    .scoreboard-row.is-player-one{ border-left-color: rgb(var(--player-one-rgb)); }
+    .scoreboard-row.is-player-two{ border-left-color: rgb(var(--player-two-rgb)); }
+    .scoreboard-player{ min-width:0; display:flex; align-items:center; gap:10px; }
+    .scoreboard-seed{ flex:0 0 auto; color: var(--text-3); font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; }
+    .scoreboard-name{ min-width:0; overflow:hidden; color:#fff; font-size:17px; font-weight:700; text-overflow:ellipsis; white-space:nowrap; }
     .online-dot,
-    .live-dot{
-      width:9px;
-      height:9px;
-      flex:0 0 auto;
-      border-radius:999px;
-      background: rgba(148,163,184,.36);
-      box-shadow:none;
-    }
+    .live-dot{ width:8px; height:8px; flex:0 0 auto; border-radius:50%; background: var(--line-strong); }
     .online-dot.is-online,
-    .live-dot.is-live{
-      background:#22c55e;
-      box-shadow: 0 0 0 0 rgba(34,197,94,.55);
-      animation: pulse-live 1.45s ease-out infinite;
-    }
+    .live-dot.is-live{ background: var(--good); animation: lc-live-blink 1.6s ease-in-out infinite; }
     .scoreboard-score,
     .scoreboard-match-score{
-      min-height:46px;
       display:grid;
       place-items:center;
-      border-radius:8px;
-      border:1px solid rgba(148,163,184,.24);
-      background: rgba(2,6,23,.34);
-      color: rgba(226,232,240,.92);
-      font-size:19px;
-      font-weight:900;
-      font-variant-numeric: tabular-nums;
+      border-left:1px solid var(--line);
+      color: var(--text-2);
+      font-size:17px;
+      font-weight:600;
+      font-variant-numeric:tabular-nums;
     }
-    .scoreboard-score.is-won{
-      color:#020617;
-    }
-    .scoreboard-score.is-won.is-player-one{
-      background: rgba(var(--player-one-rgb), .94);
-      border-color: rgba(var(--player-one-rgb), .96);
-    }
-    .scoreboard-score.is-won.is-player-two{
-      background: rgba(var(--player-two-rgb), .9);
-      border-color: rgba(var(--player-two-rgb), .96);
-    }
-    .scoreboard-match-score{
-      background: rgba(255,255,255,.08);
-      color:#fff;
-      font-size:25px;
-    }
-    .scoreboard-match-score.is-won{
-      background: rgba(255,255,255,.08);
-    }
-    .scoreboard-match-score.is-won.is-player-one{
-      color: rgb(var(--player-one-rgb));
-      border-color: rgba(var(--player-one-rgb), .96);
-    }
-    .scoreboard-match-score.is-won.is-player-two{
-      color: rgb(var(--player-two-rgb));
-      border-color: rgba(var(--player-two-rgb), .96);
-    }
-    .flow-panel{
-      width:min(680px, 100%);
-      justify-self:center;
-      display:grid;
-      gap:12px;
-      justify-items:center;
-      text-align:center;
-      padding:18px;
-      border-radius:14px;
-      border:1px solid rgba(148,163,184,.24);
-      background: rgba(255,255,255,.055);
-    }
-    .flow-prompt{
-      margin:0;
-      color:#fff;
-      font-size:18px;
-      line-height:1.2;
-      font-weight:950;
-    }
-    .flow-detail{
-      display:none;
-    }
+    .scoreboard-score.is-won{ color:#fff; font-weight:700; }
+    .scoreboard-score.is-won.is-player-one{ background: rgba(var(--player-one-rgb), .12); box-shadow: inset 0 -2px 0 rgb(var(--player-one-rgb)); }
+    .scoreboard-score.is-won.is-player-two{ background: rgba(var(--player-two-rgb), .12); box-shadow: inset 0 -2px 0 rgb(var(--player-two-rgb)); }
+    .scoreboard-match-score{ border-left-color: var(--line-strong); color:#fff; font-size:22px; font-weight:800; }
+    .scoreboard-match-score.is-won.is-player-one{ color: rgb(var(--player-one-rgb)); }
+    .scoreboard-match-score.is-won.is-player-two{ color: rgb(var(--player-two-rgb)); }
+
+    /* ---------- Match flow ---------- */
+    .flow-panel{ display:grid; gap:14px; justify-items:start; }
+    .flow-prompt{ margin:0; color:#fff; font-size:16px; font-weight:700; line-height:1.35; }
+    .flow-detail{ display:none; }
     .flow-prompt-player.is-player-one{ color: rgb(var(--player-one-rgb)); }
     .flow-prompt-player.is-player-two{ color: rgb(var(--player-two-rgb)); }
-    .flow-prompt-danger{ color:#f87171; }
-    .flow-control-row{
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      gap:10px;
-      flex-wrap:wrap;
-    }
-    .flow-actions{
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      gap:10px;
-      flex-wrap:wrap;
-    }
+    .flow-prompt-danger{ color: var(--bad); }
+    .flow-control-row,
+    .flow-actions{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
     .flow-action,
     .undo-button{
-      min-height:42px;
-      padding:0 18px;
-      border:1px solid rgba(148,163,184,.34);
-      border-radius:8px;
-      background: rgba(71,85,105,.92);
-      color:#fff;
-      font-size:12px;
-      font-weight:900;
-      letter-spacing:.08em;
-      text-transform:uppercase;
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      min-height:36px;
+      padding:0 14px;
+      border:1px solid var(--line-strong);
+      border-radius:6px;
+      background: var(--surface-2);
+      color: var(--text);
+      font:inherit;
+      font-size:13px;
+      font-weight:600;
+      white-space:nowrap;
       cursor:pointer;
-      box-shadow:none;
     }
     .flow-action:hover,
-    .undo-button:hover{ background: rgba(100,116,139,.96); }
-    .flow-action.is-player-one{ background: rgba(var(--player-one-rgb), .94); color:#020617; }
-    .flow-action.is-player-two{ background: rgba(var(--player-two-rgb), .88); color:#020617; }
-    .undo-button{
-      background: rgba(30,41,59,.92);
-      color: rgba(226,232,240,.94);
-    }
+    .undo-button:hover{ background: var(--hover); }
+    .flow-action.is-player-one{ border-color: rgb(var(--player-one-rgb)); background: rgba(var(--player-one-rgb), .12); color:#fff; }
+    .flow-action.is-player-two{ border-color: rgb(var(--player-two-rgb)); background: rgba(var(--player-two-rgb), .12); color:#fff; }
+    .flow-action.is-player-one:hover{ background: rgba(var(--player-one-rgb), .2); }
+    .flow-action.is-player-two:hover{ background: rgba(var(--player-two-rgb), .2); }
+    .undo-button{ color: var(--text-2); }
     .flow-action[disabled],
-    .undo-button[disabled]{
-      cursor:not-allowed;
-      opacity:.48;
-      background: rgba(71,85,105,.64);
-    }
-    .course-section{
-      display:grid;
-      gap:10px;
-    }
-    .course-board{
-      display:grid;
-      grid-template-columns:minmax(0, 3fr) minmax(126px, .9fr);
-      gap:12px;
-      align-items:center;
-    }
-    .course-grid{
-      display:grid;
-      grid-template-columns:repeat(3, minmax(0,1fr));
-      gap:8px;
-    }
-    .special-course-slot{
-      display:grid;
-      align-items:center;
-      min-height:100%;
-    }
+    .undo-button[disabled]{ opacity:.5; cursor:not-allowed; }
+    .flow-action[disabled]:hover,
+    .undo-button[disabled]:hover{ background: var(--surface-2); }
+
+    /* ---------- Courses ---------- */
+    .course-section{ display:grid; gap:10px; }
+    .flow-panel + .course-section{ padding-top:0; }
+    .course-board{ display:grid; grid-template-columns:minmax(0,3fr) minmax(120px,1fr); gap:8px; align-items:stretch; }
+    .course-grid{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; }
+    .special-course-slot{ display:grid; align-items:stretch; }
     .course-button{
       width:100%;
-      min-height:58px;
-      padding:10px;
-      border-radius:8px;
-      border:1px solid rgba(148,163,184,.30);
-      background: rgba(255,255,255,.045);
-      color: rgba(241,245,249,.94);
+      min-height:56px;
       display:grid;
       gap:4px;
       align-content:center;
       justify-items:center;
+      padding:8px;
+      border:1px solid var(--line);
+      border-radius:6px;
+      background: var(--surface-2);
+      color: var(--text);
+      font:inherit;
       text-align:center;
       cursor:pointer;
-      transition: background-color 140ms ease, border-color 140ms ease;
     }
-    .course-button:not([disabled]):hover{
-      background: rgba(255,255,255,.09);
-      border-color: rgba(148,163,184,.46);
-    }
-    .course-button[disabled]{
-      cursor:not-allowed;
-      opacity:.56;
-    }
-    .course-button.is-picked{
-      opacity:1;
-      color:#020617;
-      border-color: rgba(148,163,184,.36);
-    }
-    .course-button.is-picked.is-player-one{ background: rgba(var(--player-one-rgb), .94); }
-    .course-button.is-picked.is-player-two{ background: rgba(var(--player-two-rgb), .90); }
-    .course-button.is-picked.is-sudden-death{
-      background:#dc2626;
-      border-color: rgba(248,113,113,.96);
-      color:#fff;
-    }
-    .course-button-name{
-      font-size:13px;
-      font-weight:900;
-      letter-spacing:.08em;
-      text-transform:uppercase;
-    }
-    .course-button-meta{
-      min-height:1em;
-      color: inherit;
-      font-size:10px;
-      font-weight:800;
-      letter-spacing:.08em;
-      text-transform:uppercase;
-      opacity:.78;
-    }
-    .course-hint{
-      margin:0;
-      color: rgba(148,163,184,.92);
-      font-size:12px;
-      line-height:1.4;
-      font-weight:700;
-      text-align:center;
-    }
-    .event-log-section{
-      display:grid;
-      gap:8px;
-    }
-    .event-log-title{
-      color: rgba(148,163,184,.88);
-      font-size:11px;
-      font-weight:900;
-      letter-spacing:.12em;
-      text-transform:uppercase;
-    }
-    .event-log{
-      max-height:180px;
-      overflow:auto;
-      list-style:none;
-      margin:0;
-      padding:0;
-      display:grid;
-      gap:5px;
-      border-radius:12px;
-      border:1px solid rgba(148,163,184,.22);
-      background: rgba(2,6,23,.24);
-      padding:8px;
-    }
+    .course-button:not([disabled]):hover{ background: var(--hover); border-color: var(--line-strong); }
+    .course-button[disabled]{ cursor:not-allowed; opacity:.55; }
+    .course-button.is-picked{ opacity:1; color:#fff; }
+    .course-button.is-picked.is-player-one{ border-color: rgb(var(--player-one-rgb)); background: rgba(var(--player-one-rgb), .14); }
+    .course-button.is-picked.is-player-two{ border-color: rgb(var(--player-two-rgb)); background: rgba(var(--player-two-rgb), .14); }
+    .course-button.is-picked.is-sudden-death{ border-color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, var(--surface)); color:#fff; }
+    .course-button-name{ font-size:13px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+    .course-button-meta{ min-height:1em; color: var(--text-3); font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
+    .course-button.is-picked .course-button-meta{ color: var(--text-2); }
+    .course-hint{ margin:0; color: var(--text-3); font-size:12px; line-height:1.5; }
+
+    /* ---------- Event log ---------- */
+    .event-log-section{ display:grid; }
+    .event-log{ max-height:320px; margin:0; padding:0; overflow:auto; list-style:none; scrollbar-width:thin; scrollbar-color: var(--line-strong) transparent; }
     .event-log-item,
-    .event-log-empty{
-      border-radius:8px;
-      border:1px solid rgba(148,163,184,.14);
-      background: rgba(255,255,255,.035);
-      padding:7px 9px;
-    }
+    .event-log-empty{ padding:9px 16px; border-bottom:1px solid var(--line); }
+    .event-log-item:last-child,
+    .event-log-empty:last-child{ border-bottom:0; }
     .event-log-item{
       display:grid;
-      grid-template-columns:58px 86px minmax(0,1fr);
+      grid-template-columns:52px 82px minmax(0,1fr);
       gap:8px;
       align-items:center;
-      border-left:3px solid rgba(148,163,184,.72);
+      padding-left:14px;
+      border-left:2px solid var(--line-strong);
     }
-    .event-log-item.is-player-one{ border-left-color: rgba(var(--player-one-rgb), .94); }
-    .event-log-item.is-player-two{ border-left-color: rgba(var(--player-two-rgb), .9); }
-    .event-log-set{
-      color: rgba(226,232,240,.92);
-      font-size:10px;
-      font-weight:900;
-      letter-spacing:.08em;
-      text-transform:uppercase;
-    }
-    .event-log-time{
-      color: rgba(148,163,184,.92);
-      font-size:10px;
-      font-weight:800;
-      letter-spacing:.03em;
-      font-variant-numeric: tabular-nums;
-    }
-    .event-log-message{
-      color: rgba(241,245,249,.96);
-      font-size:12px;
-      line-height:1.25;
-      font-weight:750;
-    }
-    .event-log-player{
-      font-weight:950;
-    }
+    .event-log-item.is-player-one{ border-left-color: rgb(var(--player-one-rgb)); }
+    .event-log-item.is-player-two{ border-left-color: rgb(var(--player-two-rgb)); }
+    .event-log-set{ color: var(--text-3); font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
+    .event-log-time{ color: var(--text-3); font-size:12px; font-variant-numeric:tabular-nums; }
+    .event-log-message{ color: var(--text); font-size:13px; font-weight:500; line-height:1.35; }
+    .event-log-player{ font-weight:700; }
     .event-log-player.is-player-one{ color: rgb(var(--player-one-rgb)); }
     .event-log-player.is-player-two{ color: rgb(var(--player-two-rgb)); }
-    .event-log-empty{
-      color: rgba(148,163,184,.92);
-      font-size:12px;
-      font-weight:750;
-    }
+    .event-log-empty{ color: var(--text-2); font-size:13px; }
+
+    /* ---------- Realtime footer ---------- */
     .realtime-row{
       display:flex;
-      justify-content:center;
       align-items:center;
       gap:8px;
       flex-wrap:wrap;
-      color: rgba(148,163,184,.92);
-      font-size:12px;
-      font-weight:800;
-      letter-spacing:.04em;
-      text-transform:uppercase;
-    }
-    .realtime-state{
-      color:#22c55e;
-      font-weight:950;
-    }
-    .realtime-state.is-error{
-      color:#f87171;
-    }
-    .realtime-updated{
-      color: rgba(226,232,240,.84);
-      text-transform:none;
-      letter-spacing:.02em;
-    }
-    .obs-link-row{
-      display:flex;
-      justify-content:center;
-      align-items:center;
-      padding-top:2px;
-    }
-    .obs-link-button{
-      min-height:38px;
-      padding:0 16px;
-      border-radius:999px;
-      border:1px solid rgba(148,163,184,.22);
-      background: rgba(255,255,255,.045);
-      color: rgba(191,219,254,.84);
-      text-decoration:none;
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
+      color: var(--text-3);
       font-size:11px;
-      font-weight:850;
-      letter-spacing:.08em;
-      text-transform:uppercase;
-      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+      font-weight:600;
+      letter-spacing:.04em;
     }
-    .obs-link-button:hover{
-      background: rgba(255,255,255,.08);
-      border-color: rgba(148,163,184,.34);
-      color:#fff;
+    .realtime-state{ color: var(--good); font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+    .realtime-state.is-error{ color: var(--bad); text-transform:none; letter-spacing:0; }
+    .realtime-updated{ color: var(--text-2); font-variant-numeric:tabular-nums; }
+    .obs-link-button[hidden]{ display:none !important; }
+
+    @keyframes lc-live-blink{ 0%,100%{ opacity:1; } 50%{ opacity:.35; } }
+    @media (prefers-reduced-motion: reduce){
+      .online-dot.is-online,
+      .live-dot.is-live{ animation:none; }
     }
-    .obs-link-button[hidden]{
-      display:none !important;
-    }
-    @keyframes pulse-live{
-      0%{ box-shadow: 0 0 0 0 rgba(34,197,94,.55); }
-      70%{ box-shadow: 0 0 0 7px rgba(34,197,94,0); }
-      100%{ box-shadow: 0 0 0 0 rgba(34,197,94,0); }
+
+    @media (max-width:1100px){
+      .lc-match-grid{ grid-template-columns:minmax(0,1fr); }
     }
     @media (max-width:760px){
       .scoreboard-header,
-      .scoreboard-row{
-        grid-template-columns:minmax(0,1fr) repeat(3, 26px) 34px;
-        gap:4px;
-      }
-      .scoreboard-header{
-        min-height:14px;
-        padding:0 5px;
-        font-size:6.5px;
-        letter-spacing:.08em;
-      }
-      .scoreboard-row{ min-height:48px; padding:5px; }
-      .scoreboard-player{ gap:4px; }
-      .scoreboard-name{
-        font-size:11px;
-        line-height:1.08;
-        overflow:visible;
-        overflow-wrap:anywhere;
-        text-overflow:clip;
-        white-space:normal;
-      }
-      .scoreboard-seed{ font-size:9px; }
-      .online-dot{ width:6px; height:6px; }
-      .scoreboard-score{ min-height:30px; font-size:12px; border-radius:6px; }
-      .scoreboard-match-score{ min-height:30px; font-size:16px; border-radius:6px; }
-      .flow-panel{ padding:16px 12px; }
-      .flow-prompt{ font-size:16px; }
+      .scoreboard-row{ grid-template-columns:minmax(0,1fr) repeat(3, 34px) 44px; }
+      .scoreboard-header{ padding-left:10px; font-size:10px; letter-spacing:0; }
+      .scoreboard-row{ min-height:48px; padding-left:7px; }
+      .scoreboard-player{ gap:6px; }
+      .scoreboard-name{ font-size:14px; line-height:1.15; overflow-wrap:anywhere; white-space:normal; }
+      .scoreboard-seed{ font-size:11px; }
+      .scoreboard-score{ font-size:15px; }
+      .scoreboard-match-score{ font-size:18px; }
+      .flow-prompt{ font-size:15px; }
       .course-board{ grid-template-columns:1fr; }
-      .course-grid{
-        grid-template-columns:repeat(2, minmax(0,1fr));
-        grid-template-rows:repeat(3, auto);
-        grid-auto-flow:column;
-      }
-      .special-course-slot{
-        min-height:auto;
-        grid-template-columns:minmax(0, calc((100% - 8px) / 2));
-        justify-content:center;
-      }
-      .event-log-item{ grid-template-columns:50px minmax(0,1fr); gap:4px 8px; }
+      .course-grid{ grid-template-columns:repeat(2, minmax(0,1fr)); grid-template-rows:repeat(3, auto); grid-auto-flow:column; }
+      .special-course-slot{ grid-template-columns:minmax(0, calc((100% - 8px) / 2)); justify-content:center; }
+      .event-log-item{ grid-template-columns:48px minmax(0,1fr); gap:2px 8px; padding-left:10px; }
       .event-log-message{ grid-column:1 / -1; }
+      .event-log-item, .event-log-empty{ padding-right:10px; }
     }
   </style>
-  <link rel="stylesheet" href="/site-topbar.css?v=1a744e6af25a" />
+  <link rel="stylesheet" href="/site-topbar.css?v=98b661283faa" />
 </head>
-<body>
+<body class="site-page lc-match-page" data-theme="lightning">
   <div class="topbar">
     <div class="topbar-inner">
       <div class="brand">
@@ -588,80 +261,92 @@
     </div>
   </div>
 
-  <main class="match-shell">
-    <p class="match-page-status is-hidden" id="pageStatus"></p>
-
-    <section class="card">
-      <div class="scoreboard-shell" aria-label="Lightning Cup match scoreboard">
-        <div class="scoreboard-header" aria-hidden="true">
-          <span></span>
-          <span></span>
-          <span>Set 1</span>
-          <span>Set 2</span>
-          <span>Set 3</span>
-          <span>Match</span>
-        </div>
-        <div class="scoreboard-row is-player-one">
-          <span class="scoreboard-color-bar" aria-hidden="true"></span>
-          <div class="scoreboard-player">
-            <span class="scoreboard-seed" id="scoreboardTopSeed">TBD</span>
-            <span class="scoreboard-name" id="scoreboardTopName">TBD</span>
-            <span class="online-dot" id="scoreboardTopOnline" aria-hidden="true"></span>
-          </div>
-          <span class="scoreboard-score" id="scoreboardTopSet1">-</span>
-          <span class="scoreboard-score" id="scoreboardTopSet2">-</span>
-          <span class="scoreboard-score" id="scoreboardTopSet3">-</span>
-          <span class="scoreboard-match-score" id="scoreboardTopMatch">0</span>
-        </div>
-        <div class="scoreboard-row is-player-two">
-          <span class="scoreboard-color-bar" aria-hidden="true"></span>
-          <div class="scoreboard-player">
-            <span class="scoreboard-seed" id="scoreboardBottomSeed">TBD</span>
-            <span class="scoreboard-name" id="scoreboardBottomName">TBD</span>
-            <span class="online-dot" id="scoreboardBottomOnline" aria-hidden="true"></span>
-          </div>
-          <span class="scoreboard-score" id="scoreboardBottomSet1">-</span>
-          <span class="scoreboard-score" id="scoreboardBottomSet2">-</span>
-          <span class="scoreboard-score" id="scoreboardBottomSet3">-</span>
-          <span class="scoreboard-match-score" id="scoreboardBottomMatch">0</span>
-        </div>
+  <main class="lc-match-main">
+    <header class="site-banner">
+      <div class="site-banner-brand">
+        <span class="lc-banner-mark" aria-hidden="true"></span>
+        <h1 class="site-banner-title">Lightning Cup</h1>
       </div>
+      <p class="site-banner-headline" id="matchHeadline">Match</p>
+      <div class="site-banner-actions">
+        <a class="site-button obs-link-button" id="obsGraphicLink" href="/lightningcup/obs/" hidden>View OBS graphic</a>
+      </div>
+    </header>
 
-      <section class="flow-panel" aria-label="Match flow">
-        <p class="flow-prompt" id="flowPrompt" hidden></p>
-        <p class="flow-detail" id="flowDetail"></p>
-        <div class="flow-control-row">
-          <div class="flow-actions" id="actionButtons"></div>
-          <button class="undo-button" id="undoBtn" type="button">Undo last</button>
-        </div>
-      </section>
+    <section class="site-band match-shell">
+      <p class="match-page-status is-hidden" id="pageStatus"></p>
 
-      <section class="course-section" aria-label="Course selection">
-        <div class="course-board">
-          <div class="course-grid" id="courseGrid" aria-label="Course choices"></div>
-          <div class="special-course-slot" id="specialCourseSlot" aria-label="Special course choice"></div>
-        </div>
-        <p class="course-hint" id="courseHint">Courses reset each set.</p>
-      </section>
+      <div class="lc-match-grid">
+        <section class="site-panel">
+          <div class="scoreboard-shell" aria-label="Lightning Cup match scoreboard">
+            <div class="scoreboard-header" aria-hidden="true">
+              <span></span>
+              <span></span>
+              <span>Set 1</span>
+              <span>Set 2</span>
+              <span>Set 3</span>
+              <span>Match</span>
+            </div>
+            <div class="scoreboard-row is-player-one">
+              <span class="scoreboard-color-bar" aria-hidden="true"></span>
+              <div class="scoreboard-player">
+                <span class="scoreboard-seed" id="scoreboardTopSeed">TBD</span>
+                <span class="scoreboard-name" id="scoreboardTopName">TBD</span>
+                <span class="online-dot" id="scoreboardTopOnline" aria-hidden="true"></span>
+              </div>
+              <span class="scoreboard-score" id="scoreboardTopSet1">-</span>
+              <span class="scoreboard-score" id="scoreboardTopSet2">-</span>
+              <span class="scoreboard-score" id="scoreboardTopSet3">-</span>
+              <span class="scoreboard-match-score" id="scoreboardTopMatch">0</span>
+            </div>
+            <div class="scoreboard-row is-player-two">
+              <span class="scoreboard-color-bar" aria-hidden="true"></span>
+              <div class="scoreboard-player">
+                <span class="scoreboard-seed" id="scoreboardBottomSeed">TBD</span>
+                <span class="scoreboard-name" id="scoreboardBottomName">TBD</span>
+                <span class="online-dot" id="scoreboardBottomOnline" aria-hidden="true"></span>
+              </div>
+              <span class="scoreboard-score" id="scoreboardBottomSet1">-</span>
+              <span class="scoreboard-score" id="scoreboardBottomSet2">-</span>
+              <span class="scoreboard-score" id="scoreboardBottomSet3">-</span>
+              <span class="scoreboard-match-score" id="scoreboardBottomMatch">0</span>
+            </div>
+          </div>
+          <section class="site-panel-footer realtime-row" aria-label="Realtime sync">
+            <span class="realtime-state" id="realtimeStatusText">LIVE</span>
+            <span class="live-dot" id="realtimePulse" aria-hidden="true"></span>
+            <span class="realtime-updated" id="lastUpdatedText">Last updated: -</span>
+          </section>
+        </section>
 
-      <section class="event-log-section" aria-label="Live event log">
-        <span class="event-log-title">Event Log</span>
-        <ol class="event-log" id="eventLog"></ol>
-      </section>
+        <section class="site-panel">
+          <h2 class="site-panel-heading is-split">Match flow</h2>
+          <div class="site-panel-body flow-panel" aria-label="Match flow">
+            <p class="flow-prompt" id="flowPrompt" hidden></p>
+            <p class="flow-detail" id="flowDetail"></p>
+            <div class="flow-control-row">
+              <div class="flow-actions" id="actionButtons"></div>
+              <button class="undo-button" id="undoBtn" type="button">Undo last</button>
+            </div>
+          </div>
+          <section class="site-panel-body course-section" aria-label="Course selection">
+            <div class="course-board">
+              <div class="course-grid" id="courseGrid" aria-label="Course choices"></div>
+              <div class="special-course-slot" id="specialCourseSlot" aria-label="Special course choice"></div>
+            </div>
+            <p class="course-hint" id="courseHint">Courses reset each set.</p>
+          </section>
+        </section>
 
-      <section class="realtime-row" aria-label="Realtime sync">
-        <span class="realtime-state" id="realtimeStatusText">LIVE</span>
-        <span class="live-dot" id="realtimePulse" aria-hidden="true"></span>
-        <span class="realtime-updated" id="lastUpdatedText">Last updated: -</span>
-      </section>
+        <section class="site-panel event-log-section" aria-label="Live event log">
+          <h2 class="site-panel-heading is-split event-log-title">Event log</h2>
+          <ol class="event-log" id="eventLog"></ol>
+        </section>
+      </div>
     </section>
-
-    <div class="obs-link-row">
-      <a class="obs-link-button" id="obsGraphicLink" href="/lightningcup/obs/" hidden>View OBS Graphic</a>
-    </div>
   </main>
 
-  <script type="module" src="/lightningcup/match-page.js?v=20260818-secure-writes"></script>
-  <script type="module" src="/site-topbar.js?v=d2e1e33e4105"></script>
+  <script type="module" src="/lightningcup/match-page.js?v=9c434e261418"></script>
+  <script type="module" src="/site-topbar.js?v=d30eb310e178"></script>
 </body>
 </html>

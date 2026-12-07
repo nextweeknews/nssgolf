@@ -7,12 +7,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;650;750;850;950&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/site-topbar.css?v=1a744e6af25a" />
-  <link rel="stylesheet" href="/settings-page.css?v=ff447963bcec" />
-  <link rel="stylesheet" href="/admin/dashboard-embed.css?v=20260817-admin-scroll" />
+  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
+  <link rel="stylesheet" href="/site-topbar.css?v=98b661283faa" />
+  <link rel="stylesheet" href="/settings-page.css?v=5185233c2cd9" />
+  <link rel="stylesheet" href="/admin/dashboard-embed.css?v=e3aa6af21f67" />
   <script src="/admin/dashboard-embed.js?v=20260817-admin-scroll"></script>
 </head>
-<body>
+<body class="site-page settings-page">
   <header class="topbar">
     <div class="topbar-inner">
       <div class="settings-brand">
@@ -35,17 +36,24 @@
   </header>
 
   <main class="settings-main">
-    <section class="settings-card" aria-labelledby="builderTitle">
-      <h1 class="settings-title" id="builderTitle">Build Player List</h1>
+    <header class="site-banner settings-banner">
+      <div class="site-banner-brand">
+        <h1 class="site-banner-title" id="builderTitle">Build Player List</h1>
+      </div>
+      <div class="site-banner-actions">
+        <a class="settings-button site-button secondary settings-admin-link" href="/admin/" target="_top">Admin dashboard</a>
+      </div>
+    </header>
+
+    <section class="site-band settings-band" aria-labelledby="builderTitle">
       <div class="settings-actions" id="builderLoginActions" hidden>
-        <button class="settings-button" id="builderLoginBtn" type="button">Log In With Discord</button>
+        <button class="settings-button site-button is-discord" id="builderLoginBtn" type="button">Log In With Discord</button>
       </div>
 
       <div class="builder-panel" id="builderPanel" hidden>
         <div class="builder-toolbar">
-          <a class="settings-button secondary" href="/admin/" target="_top">Admin dashboard</a>
           <div class="builder-actions">
-            <button class="settings-button mobile-icon-button" id="copyCsvBtn" type="button" aria-label="Copy CSV" title="Copy CSV">
+            <button class="settings-button site-button is-primary mobile-icon-button" id="copyCsvBtn" type="button" aria-label="Copy CSV" title="Copy CSV">
               <svg class="settings-button-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
               <span class="settings-button-label">Copy CSV</span>
             </button>
@@ -91,7 +99,7 @@
     </section>
   </main>
 
-  <script type="module" src="/site-topbar.js?v=d2e1e33e4105"></script>
+  <script type="module" src="/site-topbar.js?v=d30eb310e178"></script>
   <script type="module">
     import { buildAuthRedirectTo, createBrowserSupabaseClient } from "/auth/supabase-auth.js";
     import { ADMIN_ROLE_ID } from "/settings-data.js";

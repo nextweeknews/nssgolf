@@ -23,6 +23,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: node --test scripts/home-leagues.test.mjs scripts/home-discord-invite.test.mjs scripts/public-data-client.test.mjs
       - run: npm run build
       - run: git diff --exit-code
 

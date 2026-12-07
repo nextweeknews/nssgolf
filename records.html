@@ -8,524 +8,101 @@
   <link rel="icon" href="/logos/golf.png" />
   <title>NSS Golf Records</title>
 
+  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
   <style>
-    :root{
-      --bg1:#061C3B; --bg2:#04142E; --bg3:#020B18;
-      --card-bg: rgba(15,23,42,1);
-      --card-shadow: 0 32px 32px rgba(0,0,0,0.65);
-      --text: #e9eef8;
-      --title: #c7d7ff;
-      --muted: #9ca3c7;
-      --border-lite: rgba(148,163,184,0.20);
-      --panel-bg: rgba(6,24,46,0.72);
-      --btn-bg: rgba(255,255,255,0.06);
-      --btn-bg-hover: rgba(255,255,255,0.10);
-      --btn-border: rgba(255,255,255,0.15);
-      --btn-border-hover: rgba(255,255,255,0.28);
-    }
+    /* Top bar brand (same as the homepage). */
+    .brand{display:flex;gap:12px;align-items:center}
+    .home-btn{width:40px;height:40px;border-radius:16px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.05);display:grid;place-items:center;overflow:hidden;user-select:none;flex-shrink:0}
+    .home-btn img{width:70%;height:70%;object-fit:contain;display:block;pointer-events:none}
+    .kicker{font-size:11px;letter-spacing:.25em;text-transform:uppercase;color:rgba(255,255,255,.65);font-weight:900}
+    .page-nav-select{background:rgba(2,6,23,.85);color:inherit;border:1px solid rgba(125,211,252,.35);border-radius:10px;padding:6px 32px 6px 10px;font:inherit;letter-spacing:inherit;text-transform:uppercase;max-width:min(56vw,420px);cursor:pointer}
+    .page-nav-select:focus-visible{outline:2px solid rgba(125,211,252,.6);outline-offset:2px}
+    .btn{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;gap:8px;padding:12px 14px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface-2);color:var(--text);font-size:12px;font-weight:700;letter-spacing:.08em;line-height:1;text-decoration:none;text-transform:uppercase;cursor:pointer}
+    .btn:hover{background:var(--hover)}
+    .discord-button{padding:8px 12px;font-size:11px;flex-shrink:0}
+    .btn-icon{width:14px;height:14px;display:block;fill:currentColor}
 
-    *{ box-sizing:border-box; }
-    html{ background-color: var(--bg3); }
-    body{
-      margin:0;
-      min-height:100vh;
-      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-      color: var(--text);
-      background-color: var(--bg3);
-      background-image: linear-gradient(to bottom, var(--bg1), var(--bg2), var(--bg3));
-    }
+    /* Status line between the tabs and the record panels. */
+    .records-status{padding:14px var(--band-pad-x);text-align:center}
 
-    .topbar{
-      position: sticky; top:0; z-index:10;
-      border-bottom: 1px solid rgba(255,255,255,.10);
-      background: rgba(3,18,42,.70);
-      backdrop-filter: blur(10px);
-    }
-    .topbar-inner{
-      max-width:1100px;
-      margin:0 auto;
-      padding: 14px 18px;
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:12px;
-      flex-wrap:wrap;
-    }
-    .brand{display:flex; gap:12px; align-items:center;}
-    .home-badge,
-    .home-btn{
-      width:40px; height:40px;
-      border-radius:16px;
-      border:1px solid rgba(255,255,255,.15);
-      background: rgba(255,255,255,.05);
-      display:grid; place-items:center;
-      overflow:hidden;
-      user-select:none;
-      flex-shrink:0;
-    }
-    .home-badge img,
-    .home-btn img{
-      width:70%;
-      height:70%;
-      object-fit: contain;
-      display:block;
-      pointer-events:none;
-    }
-    .kicker{
-      font-size:11px;
-      letter-spacing:.25em;
-      text-transform:uppercase;
-      color: rgba(255,255,255,.65);
-      font-weight:900;
-    }
-    .page-nav-select{
-      background: rgba(2,6,23,.85);
-      color: inherit;
-      border: 1px solid rgba(125,211,252,.35);
-      border-radius: 10px;
-      padding: 6px 32px 6px 10px;
-      font: inherit;
-      letter-spacing: inherit;
-      text-transform: uppercase;
-      max-width: min(56vw, 420px);
-      cursor: pointer;
-    }
-    .page-nav-select:focus-visible{
-      outline: 2px solid rgba(125,211,252,.6);
-      outline-offset: 2px;
-    }
-
-    .btn{
-      appearance:none;
-      -webkit-appearance:none;
-      border: 1px solid var(--btn-border);
-      background: var(--btn-bg);
-      color: rgba(255,255,255,0.92);
-      padding: 12px 14px;
-      border-radius: 14px;
-      font-weight: 950;
-      text-transform: uppercase;
-      letter-spacing: .10em;
-      font-size: 12px;
-      cursor:pointer;
-      text-decoration:none;
-      display:inline-flex;
-      align-items:center;
-      gap: 8px;
-      line-height: 1;
-    }
-    .btn:hover{
-      background: var(--btn-bg-hover);
-      border-color: var(--btn-border-hover);
-    }
-    .discord-button{
-      padding: 8px 12px;
-      font-size: 11px;
-      letter-spacing: .08em;
-      line-height: 1;
-      flex-shrink: 0;
-    }
-    .btn-icon{
-      width: 14px;
-      height: 14px;
-      display:block;
-      fill: currentColor;
-    }
-
-    .container{
-      max-width:1100px;
-      margin:0 auto;
-      padding: 28px 18px 56px;
-    }
-    .card{
-      width: 100%;
-      background: var(--card-bg);
-      border-radius: 20px;
-      padding: 22px 20px;
-      box-shadow: var(--card-shadow);
-      border: 1px solid rgba(255,255,255,0.10);
-    }
-    .headline{
-      font-size: 24px;
-      font-weight: 950;
-      color: var(--title);
-      letter-spacing: .035em;
-      text-transform: uppercase;
-      margin: 0 0 10px 0;
-      text-align:center;
-    }
-    .status{
-      margin: 18px 0 0;
-      min-height: 22px;
-      color: rgba(233,238,248,0.72);
-      font-size: 13px;
-      font-weight: 800;
-      text-align:center;
-    }
-    .status[hidden]{
-      display:none;
-    }
-
-    .records-tabs-root{
-      width:100%;
-      margin-top: 14px;
-    }
-    .records-tabs-list{
-      width:100%;
-      display:grid;
-      grid-template-columns: repeat(2, minmax(0,1fr));
-      gap:0;
-      padding:0;
-      border:0;
-      border-bottom:1px solid rgba(148,163,184,.24);
-      border-radius:0;
-      background: transparent;
-    }
-    .records-tabs-trigger{
-      position:relative;
-      min-height:35px;
-      border:0;
-      border-radius:0;
-      background: transparent;
-      color: rgba(233,238,248,.86);
-      padding:6px 8px 7px;
-      text-align:center;
-      line-height:1.2;
-      font: inherit;
-      font-size:11px;
-      font-weight:850;
-      letter-spacing:.06em;
-      text-transform:uppercase;
-      appearance:none;
-      cursor:pointer;
-      transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
-    }
-    .records-tabs-trigger-label{
-      display:block;
-      width:100%;
-      text-align:center;
-    }
-    .records-tabs-trigger::after{
-      content:"";
-      position:absolute;
-      left:0;
-      right:0;
-      bottom:0;
-      height:2px;
-      border-radius:0;
-      background: transparent;
-      transition: background-color 140ms ease;
-    }
-    .records-tabs-trigger:hover{
-      background: rgba(148,163,184,.10);
-      color: rgba(255,255,255,.95);
-    }
-    .records-tabs-trigger[data-state="active"]{
-      background: rgba(45,212,191,.12);
-      color:#f4faff;
-    }
-    .records-tabs-trigger[data-state="active"]::after{
-      background: rgba(45,212,191,.92);
-    }
-    .records-tabs-trigger:focus-visible{
-      outline:none;
-      box-shadow: inset 0 0 0 1px rgba(45,212,191,.56);
-    }
-    .records-tabs-content[data-state="inactive"]{
-      display:none;
-    }
-
-    .records-grid{
-      margin-top: 22px;
-      display:grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 16px;
-      align-items:start;
-    }
-    .record-section{
-      min-width: 0;
-      border: 1px solid var(--border-lite);
-      background: var(--panel-bg);
-      border-radius: 16px;
-      overflow:hidden;
-    }
+    /* ---------- Record panels ----------
+       Three .site-panel columns (generated by the script as .record-section); each record is a
+       hairline-separated row with its title, holder count and the holders. */
+    .records-grid:empty{display:none}
+    .record-section{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
     .record-section-toggle{
-      width:100%;
-      appearance:none;
-      -webkit-appearance:none;
-      border:0;
-      background:transparent;
-      color:inherit;
-      padding: 14px 42px 14px 14px;
-      display:flex;
-      align-items:center;
-      justify-content:flex-start;
-      position:relative;
-      cursor:pointer;
-      text-align:left;
+      appearance:none;-webkit-appearance:none;position:relative;display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;
+      margin:0;padding:12px 40px;border:0;background:var(--head-bg);color:var(--text);font:inherit;text-align:center;cursor:pointer
     }
-    .record-section-toggle:hover{
-      background: rgba(255,255,255,0.05);
-    }
-    .record-section-toggle:disabled{
-      opacity: 1;
-    }
-    .record-section-toggle:focus-visible{
-      outline: 2px solid rgba(125,211,252,.6);
-      outline-offset: -2px;
-    }
-    .record-section-title{
-      margin: 0;
-      color: var(--title);
-      font-size: 16px;
-      font-weight: 950;
-      letter-spacing: .10em;
-      text-transform: uppercase;
-      text-align:left;
-    }
-    .record-chevron{
-      width: 10px;
-      height: 10px;
-      border-right: 2px solid currentColor;
-      border-bottom: 2px solid currentColor;
-      color: rgba(199,215,255,0.86);
-      position:absolute;
-      right: 18px;
-      top: 50%;
-      transform: translateY(-65%) rotate(45deg);
-      transition: transform 160ms ease;
-    }
-    .record-section-toggle[aria-expanded="true"] .record-chevron{
-      transform: translateY(-35%) rotate(225deg);
-    }
-    .record-section-body{
-      padding: 0 14px 14px;
-      border-top: 1px solid rgba(255,255,255,0.10);
-    }
-    .record-section-body[hidden]{
-      display:none;
-    }
-    .role-group{
-      margin-top: 14px;
-      padding-top: 14px;
-      border-top: 1px solid rgba(255,255,255,0.10);
-    }
-    .role-group:first-child{
-      border-top: 0;
-      padding-top: 0;
-    }
-    .role-title{
-      margin: 0;
-      color: rgba(255,255,255,0.95);
-      font-size: 13px;
-      font-weight: 950;
-      letter-spacing: .06em;
-      text-transform: uppercase;
-      overflow-wrap:anywhere;
-    }
-    .role-title-row{
-      margin: 0 0 8px;
-      display:flex;
-      align-items:center;
-      gap: 8px;
-      min-width:0;
-    }
-    .role-title-text{
-      min-width:0;
-      flex: 0 1 auto;
-    }
+    .record-section-toggle:hover{background:color-mix(in srgb,var(--theme) 14%,var(--surface))}
+    .record-section-toggle:disabled{opacity:1}
+    .record-section-toggle:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+    .record-section-title{margin:0;color:var(--text);font-size:13px;font-weight:800;letter-spacing:.08em;line-height:1.1;text-transform:uppercase}
+    .record-chevron{position:absolute;right:18px;top:50%;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;color:var(--text-3);transform:translateY(-65%) rotate(45deg);transition:transform 160ms ease}
+    .record-section-toggle[aria-expanded="true"] .record-chevron{transform:translateY(-35%) rotate(225deg)}
+    .record-section-body{border-top:1px solid var(--line)}
+    .record-section-body[hidden]{display:none}
+
+    .role-group{padding:12px 16px 14px}
+    .role-group+.role-group{border-top:1px solid var(--line)}
+    .role-title{margin:0;color:var(--text);font-size:13px;font-weight:700;letter-spacing:0;line-height:1.3;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+    .role-title-row{display:flex;align-items:flex-start;gap:10px;min-width:0;margin:0 0 10px}
+    .role-title-text{flex:1 1 auto;min-width:0}
     .role-count-badge{
-      height: 1.55em;
-      min-width: 2.7em;
-      padding: 0 7px;
-      border: 1px solid rgba(148,163,184,0.24);
-      border-radius: 999px;
-      background: rgba(2,6,23,0.78);
-      color: rgba(226,232,240,0.82);
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      gap: 4px;
-      font-size: 11px;
-      font-weight: 650;
-      letter-spacing: 0;
-      line-height: 1;
-      flex: 0 0 auto;
-      box-shadow: inset 0 0 10px rgba(255,255,255,0.025);
+      display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:0 0 auto;min-width:34px;height:20px;padding:0 6px;
+      border:0;border-radius:4px;background:var(--surface-2);color:var(--text-2);font-size:11px;font-weight:700;letter-spacing:0;line-height:1;font-variant-numeric:tabular-nums
     }
-    .role-count-value{
-      display:inline-flex;
-      align-items:center;
-      height: 1em;
-      line-height:1;
-    }
-    .role-count-icon{
-      width: 11px;
-      height: 11px;
-      stroke: currentColor;
-      stroke-width: 2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-      fill: none;
-      flex: 0 0 auto;
-      transform: translateY(-0.5px);
-    }
-    .member-list{
-      list-style:none;
-      margin:0;
-      padding:0;
-      display:flex;
-      flex-direction:column;
-      gap: 8px;
-    }
-    .member-row{
-      min-width:0;
-    }
-    .member-entry{
-      display:flex;
-      align-items:center;
-      gap: 6px;
-      min-width:0;
-      border-radius: 10px;
-      padding: 3px 4px;
-      margin: -3px -4px;
-    }
-    .member-entry .member-link{
-      flex: 1 1 auto;
-      margin: 0;
-      padding: 0;
-    }
-    .member-row.is-hidden-rank .member-entry{
-      background: rgba(239,68,68,0.14);
-      box-shadow: inset 0 0 0 1px rgba(248,113,113,0.38);
-    }
-    .member-row.is-hidden-rank .member-link{
-      color: rgba(254,202,202,0.96);
-    }
-    .member-link{
-      display:flex;
-      align-items:center;
-      gap: 10px;
-      width:100%;
-      min-width:0;
-      color: rgba(233,238,248,0.92);
-      font-size: 13px;
-      font-weight: 800;
-      text-decoration:none;
-      border-radius: 10px;
-      padding: 3px 4px;
-      margin: -3px -4px;
-    }
-    .member-link:hover{
-      background: rgba(255,255,255,0.06);
-      color:#fff;
-    }
-    .member-link:focus-visible{
-      outline: 2px solid rgba(125,211,252,.6);
-      outline-offset: 2px;
-    }
+    .role-count-value{display:inline-flex;align-items:center;height:1em;line-height:1}
+    .role-count-icon{width:11px;height:11px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+    .member-list{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
+    .member-row{min-width:0}
+    .member-entry{display:flex;align-items:center;gap:6px;min-width:0;margin:0 -6px;padding:0 6px;border-radius:6px}
+    .member-entry .member-link{flex:1 1 auto;margin:0;padding-inline:0}
+    .member-row.is-hidden-rank .member-entry{background:color-mix(in srgb,var(--bad) 10%,var(--surface))}
+    .member-row.is-hidden-rank .member-link{color:var(--bad)}
+    /* Holder: avatar + name, the .site-player look. */
+    .member-link{display:flex;align-items:center;gap:8px;width:auto;min-width:0;min-height:30px;margin:0 -6px;padding:3px 6px;border-radius:6px;color:var(--text);font-size:13px;font-weight:600;text-decoration:none}
+    .member-link:hover{background:var(--hover);color:#fff}
+    .member-link:hover .member-name{text-decoration:underline;text-underline-offset:2px}
+    .member-link:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+    .member-avatar{flex:0 0 auto;width:24px;height:24px;border:0;border-radius:50%;object-fit:cover;background:var(--surface-2)}
+    .member-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .empty-role{margin:0;color:var(--text-3);font-size:12px;font-weight:500}
+
     .rank-visibility-toggle{
-      width: 28px;
-      height: 28px;
-      border: 1px solid rgba(248,113,113,0.32);
-      border-radius: 999px;
-      background: rgba(2,6,23,0.64);
-      color: rgba(254,202,202,0.94);
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      flex: 0 0 auto;
-      cursor:pointer;
-      opacity:0;
-      transform: translateX(3px);
-      transition: opacity 130ms ease, transform 130ms ease, background-color 130ms ease, border-color 130ms ease;
+      display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:26px;height:26px;border:1px solid color-mix(in srgb,var(--bad) 45%,var(--line-strong));
+      border-radius:6px;background:var(--surface-2);color:var(--bad);cursor:pointer;opacity:0;transition:opacity 130ms ease,background-color 130ms ease
     }
     .member-row:hover .rank-visibility-toggle,
     .member-row:focus-within .rank-visibility-toggle,
-    .member-row.is-hidden-rank .rank-visibility-toggle{
-      opacity:1;
-      transform: translateX(0);
-    }
-    .rank-visibility-toggle:hover{
-      background: rgba(127,29,29,0.52);
-      border-color: rgba(248,113,113,0.58);
-    }
-    .rank-visibility-toggle:focus-visible{
-      opacity:1;
-      transform: translateX(0);
-      outline: 2px solid rgba(248,113,113,0.68);
-      outline-offset: 2px;
-    }
-    .rank-visibility-toggle svg{
-      width: 15px;
-      height: 15px;
-      display:block;
-      fill:none;
-      stroke: currentColor;
-      stroke-width:2;
-      stroke-linecap:round;
-      stroke-linejoin:round;
-    }
-    .member-avatar{
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      object-fit: cover;
-      border: 1px solid rgba(255,255,255,0.22);
-      background: rgba(255,255,255,0.08);
-      flex: 0 0 auto;
-    }
-    .member-name{
-      min-width: 0;
-      overflow:hidden;
-      text-overflow:ellipsis;
-      white-space:nowrap;
-    }
-    .empty-role{
-      margin: 8px 0 0;
-      color: rgba(233,238,248,0.54);
-      font-size: 12px;
-      font-weight: 700;
+    .member-row.is-hidden-rank .rank-visibility-toggle{opacity:1}
+    .rank-visibility-toggle:hover{background:color-mix(in srgb,var(--bad) 16%,var(--surface-2))}
+    .rank-visibility-toggle:focus-visible{opacity:1;outline:2px solid var(--bad);outline-offset:2px}
+    .rank-visibility-toggle svg{display:block;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+    /* Desktop: the three panels are always open; the header is a plain heading. */
+    @media (min-width:761px){
+      .record-section-toggle{cursor:default;pointer-events:none}
+      .record-section-toggle:hover{background:var(--head-bg)}
+      .record-chevron{display:none}
+      .record-section-body[hidden]{display:block}
     }
 
-    @media (min-width: 761px){
-      .record-section-toggle{
-        cursor: default;
-        pointer-events: none;
-        padding-right: 14px;
-      }
-      .record-section-toggle:hover{
-        background: transparent;
-      }
-      .record-chevron{
-        display:none;
-      }
-      .record-section-body[hidden]{
-        display:block;
-      }
-    }
-
-    @media (max-width: 900px){
-      .records-grid{
-        grid-template-columns: 1fr;
-      }
-    }
-
-    @media (max-width: 760px){
-      .container{ padding: 20px 12px 44px; }
-      .topbar-inner{ padding: 12px 12px; flex-wrap: nowrap; }
-      .brand{ flex: 1; min-width: 0; }
-      .brand > div{ min-width: 0; }
-      .page-nav-select{ width: min(100%, 420px); max-width: 100%; }
-      .discord-button{ padding: 8px 10px; font-size: 10px; letter-spacing: .06em; }
-      .headline{ font-size: 20px; }
-      .card{ padding: 18px 14px; border-radius: 18px; }
+    @media (max-width:760px){
+      .topbar-inner{flex-wrap:nowrap}
+      .brand{flex:1;min-width:0}
+      .brand>div{min-width:0}
+      .page-nav-select{width:min(100%,420px);max-width:100%}
+      .discord-button{padding:8px 10px;font-size:10px;letter-spacing:.06em}
+      /* Two tabs: split the strip so neither label is cut off. */
+      .records-tabs-list .site-tab{flex:1 1 0;min-width:0;padding:8px 6px;line-height:1.2;text-align:center;white-space:normal}
     }
   </style>
-  <link rel="stylesheet" href="/site-topbar.css?v=1a744e6af25a" />
+  <link rel="stylesheet" href="/site-topbar.css?v=98b661283faa" />
 </head>
 
-<body>
+<body class="site-page" data-theme="records">
   <div class="topbar">
     <div class="topbar-inner">
       <div class="brand">
@@ -540,7 +117,6 @@
             <option value="/proleague/index.html">Shotgun Pro League</option>
             <option value="/superleague/index.html">Super League</option>
             <option value="/lightningcup/index.html">Lightning Cup</option>
-            <option value="/beataidan/index.html">Beat Aidan</option>
             <option value="/records.html" selected>Records</option>
           </select>
         </div>
@@ -552,27 +128,27 @@
     </div>
   </div>
 
-  <main class="container">
-    <section class="card" aria-labelledby="records-title">
-      <h1 class="headline" id="records-title">NSS Golf Records</h1>
-      <div class="records-tabs-root" id="records-tabs-root">
-        <div class="records-tabs-list" role="tablist" aria-label="Records views">
-          <button class="records-tabs-trigger" id="records-tab-personal-bests" type="button" role="tab" data-records-tab="qualified-personal-bests" aria-controls="records-panel-personal-bests">
-            <span class="records-tabs-trigger-label">Qualified Personal Bests</span>
-          </button>
-          <button class="records-tabs-trigger" id="records-tab-global-ranks" type="button" role="tab" data-records-tab="global-ranks" aria-controls="records-panel-global-ranks">
-            <span class="records-tabs-trigger-label">(Unofficial) Global Ranks</span>
-          </button>
-        </div>
-        <div class="status" id="records-status" hidden></div>
-        <div class="records-tabs-content" id="records-panel-personal-bests" role="tabpanel" data-records-panel="qualified-personal-bests" aria-labelledby="records-tab-personal-bests">
-          <div class="records-grid" id="records-grid" aria-live="polite"></div>
-        </div>
-        <div class="records-tabs-content" id="records-panel-global-ranks" role="tabpanel" data-records-panel="global-ranks" aria-labelledby="records-tab-global-ranks">
-          <div class="records-grid" id="global-ranks-grid" aria-live="polite"></div>
-        </div>
+  <main aria-labelledby="records-title">
+    <header class="site-banner">
+      <div class="site-banner-brand"><h1 class="site-banner-title" id="records-title">NSS Golf Records</h1></div>
+    </header>
+    <div class="records-tabs-root" id="records-tabs-root">
+      <div class="records-tabs-list site-tabs" role="tablist" aria-label="Records views">
+        <button class="records-tabs-trigger site-tab" id="records-tab-personal-bests" type="button" role="tab" data-records-tab="qualified-personal-bests" aria-controls="records-panel-personal-bests">
+          <span class="records-tabs-trigger-label">Qualified Personal Bests</span>
+        </button>
+        <button class="records-tabs-trigger site-tab" id="records-tab-global-ranks" type="button" role="tab" data-records-tab="global-ranks" aria-controls="records-panel-global-ranks">
+          <span class="records-tabs-trigger-label">(Unofficial) Global Ranks</span>
+        </button>
       </div>
-    </section>
+      <div class="status records-status site-status" id="records-status" hidden></div>
+      <div class="records-tabs-content site-band" id="records-panel-personal-bests" role="tabpanel" data-records-panel="qualified-personal-bests" aria-labelledby="records-tab-personal-bests">
+        <div class="records-grid site-grid cols-3" id="records-grid" aria-live="polite"></div>
+      </div>
+      <div class="records-tabs-content site-band" id="records-panel-global-ranks" role="tabpanel" data-records-panel="global-ranks" aria-labelledby="records-tab-global-ranks">
+        <div class="records-grid site-grid cols-3" id="global-ranks-grid" aria-live="polite"></div>
+      </div>
+    </div>
   </main>
 
   <script type="module">
@@ -1060,10 +636,12 @@
 
         await loadGlobalRanks(adminContext);
         statusEl.hidden = false;
+        statusEl.classList.remove("is-error");
         statusEl.textContent = shouldHide ? `${label} hidden.` : `${label} visible.`;
       }catch(error){
         console.error(error);
         statusEl.hidden = false;
+        statusEl.classList.add("is-error");
         statusEl.textContent = `Unable to update rank visibility: ${error?.message || "Unknown error"}`;
       }
     }
@@ -1210,9 +788,10 @@
     loadAllRecords().catch(error => {
       console.error(error);
       statusEl.hidden = false;
+      statusEl.classList.add("is-error");
       statusEl.textContent = `Unable to load records: ${error?.message || "Unknown error"}`;
     });
   </script>
-  <script type="module" src="/site-topbar.js?v=d2e1e33e4105"></script>
+  <script type="module" src="/site-topbar.js?v=d30eb310e178"></script>
 </body>
 </html>

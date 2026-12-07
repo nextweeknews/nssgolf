@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { getDivisionRankHighlight, applyRowHighlights } from "../superleague/standings.mjs";
 
 const pagePath = new URL("../superleague/index.html", import.meta.url);
 
@@ -17,21 +18,7 @@ test("playoff connector stays hidden until its matchup anchors are positioned", 
 });
 
 test("Season 7 standings highlights match the 10-player movement rules", async () => {
-  const source = await readFile(pagePath, "utf8");
-  const rowsMatch = source.match(/const FORMAT_MOVEMENT_ROWS_S7 = (\[[\s\S]*?\n    \]);/);
-  const functionStart = source.indexOf("function getDivisionRankHighlight(");
-  const functionEnd = source.indexOf("function applyRowHighlights(", functionStart);
-
-  assert.ok(rowsMatch);
-  assert.ok(functionStart >= 0 && functionEnd > functionStart);
-
-  const movementRows = Function(`"use strict"; return (${rowsMatch[1]});`)();
-  const getHighlight = Function(
-    "FORMAT_MOVEMENT_ROWS_S7",
-    "FORMAT_MOVEMENT_ROWS_S6",
-    "getActiveSeasonNumber",
-    `${source.slice(functionStart, functionEnd)}; return getDivisionRankHighlight;`,
-  )(movementRows, [], () => 7);
+  const getHighlight = (division, position) => getDivisionRankHighlight(division, position, 7);
 
   assert.deepEqual(
     Array.from({ length: 10 }, (_, index) => getHighlight("Division 1", index + 1)),
@@ -85,4 +72,12 @@ test("published season preserves sparse playoff slots, void matches and qualifie
   assert.deepEqual(view.seeds, [[3, "Player A"]]);
   assert.deepEqual(view.placements, [["1", "Player A (qualifier)", "Final winner"]]);
   assert.deepEqual(view.identities, [["123", "Player A"], ["123", "Player A (qualifier)"]]);
+});
+
+test("tied standings remain neutral across different movement outcomes", () => {
+  const rows = [{rank:"1"},{rank:"2"},{rank:"T3"},{rank:"T3"}];
+  applyRowHighlights(rows, "Division 2", 7);
+  assert.deepEqual(rows.map(row => row.highlightClass), ["row-highlight-green","row-highlight-green","",""]);
+  assert.equal(getDivisionRankHighlight("Division 1", 7, 6), "row-highlight-orange");
+  assert.equal(getDivisionRankHighlight("Division 1", 7, 7), "");
 });

@@ -41,6 +41,23 @@ globalThis.addEventListener("resize", syncAdminViewportAnchor, { passive:true })
 globalThis.addEventListener("scroll", syncAdminViewportAnchor, { passive:true });
 syncAdminViewportAnchor();
 
+// Event colours follow the site sidebar (site-theme.css tokens), with the dashboard colour as a fallback.
+const EVENT_THEME_TOKENS = {
+  proleague:"--c-pro",
+  superleague:"--c-super",
+  worldopen:"--c-worldopen",
+  lightningcup:"--c-lightning",
+  noptational:"--c-noptational",
+  championship:"--c-championship",
+  masters:"--c-masters",
+  worldcup:"--c-worldcup",
+};
+
+function eventColor(event){
+  const token = EVENT_THEME_TOKENS[event.key];
+  return token ? `var(${token},${event.color})` : event.color;
+}
+
 function icon(paths){
   return `<svg class="admin-nav-icon" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
 }
@@ -60,7 +77,7 @@ function renderNavigation(route){
     link.className = "admin-nav-item";
     link.href = adminUrl("results-editor", { eventKey:event.key });
     link.textContent = event.label;
-    link.style.setProperty("--event-color", event.color);
+    link.style.setProperty("--event-color", eventColor(event));
     if(route.section === "results-editor" && route.eventKey === event.key) link.setAttribute("aria-current", "page");
     return link;
   }));

@@ -4,59 +4,36 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Completing Sign-In</title>
+  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
   <style>
     :root{ color-scheme: dark; }
-    body{
-      margin:0;
-      min-height:100vh;
-      display:grid;
-      place-items:center;
-      padding:20px;
-      background: radial-gradient(circle at top, #102a43, #0b1f33 42%, #081521 100%);
-      color:#e6edf3;
-      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-    }
-    .card{
-      width:min(560px, 100%);
-      border:1px solid rgba(148,163,184,0.34);
-      background: rgba(8,21,33,0.86);
-      border-radius:14px;
-      padding:20px;
-      box-shadow: 0 20px 40px rgba(0,0,0,0.45);
-      display:grid;
-      gap:10px;
-    }
-    h1{ margin:0; font-size:20px; letter-spacing:0.03em; text-transform:uppercase; }
-    p{ margin:0; line-height:1.45; color:#c1cfdd; }
-    .status{ color:#e6edf3; font-weight:700; }
-    .status.error{ color:#fecaca; }
-    .actions{ display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
-    .btn{
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      min-height:36px;
-      padding:0 14px;
-      text-decoration:none;
-      color:#e6edf3;
-      border:1px solid rgba(148,163,184,0.5);
-      border-radius:999px;
-      background: rgba(255,255,255,0.04);
-      font-size:12px;
-      letter-spacing:0.06em;
-      text-transform:uppercase;
-      font-weight:700;
-    }
+    .auth-callback-band{min-height:calc(100vh - 84px)}
+    .auth-callback-panel{max-width:560px}
+    .auth-callback-panel .site-panel-body{display:grid;gap:8px}
+    .auth-callback-panel p{margin:0;max-width:75ch;color:var(--text-2);font-size:13px;line-height:1.6}
+    .auth-callback-panel .status{color:var(--text);font-size:14px;font-weight:700}
+    .auth-callback-panel .status.error{color:var(--bad)}
+    .auth-callback-panel .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
   </style>
 </head>
-<body>
-  <main class="card">
-    <h1>Completing Sign-In</h1>
-    <p class="status" id="statusText">Finalizing your session...</p>
-    <p id="detailText">You will be redirected automatically.</p>
-    <div class="actions" id="actionRow" hidden>
-      <a class="btn" id="continueLink" href="/lightningcup/index.html">Continue</a>
-    </div>
+<body class="site-page">
+  <main>
+    <header class="site-banner">
+      <div class="site-banner-brand">
+        <h1 class="site-banner-title">Completing Sign-In</h1>
+      </div>
+    </header>
+    <section class="site-band auth-callback-band">
+      <div class="site-panel auth-callback-panel">
+        <div class="site-panel-body">
+          <p class="status" id="statusText">Finalizing your session...</p>
+          <p id="detailText">You will be redirected automatically.</p>
+          <div class="actions" id="actionRow" hidden>
+            <a class="btn site-button is-primary" id="continueLink" href="/lightningcup/index.html">Continue</a>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <script type="module">

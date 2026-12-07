@@ -7,12 +7,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;650;750;850;950&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/site-topbar.css?v=1a744e6af25a" />
-  <link rel="stylesheet" href="/settings-page.css?v=ff447963bcec" />
-  <link rel="stylesheet" href="/admin/dashboard-embed.css?v=20260817-admin-spinner" />
+  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
+  <link rel="stylesheet" href="/site-topbar.css?v=98b661283faa" />
+  <link rel="stylesheet" href="/settings-page.css?v=5185233c2cd9" />
+  <link rel="stylesheet" href="/admin/dashboard-embed.css?v=e3aa6af21f67" />
   <script src="/admin/dashboard-embed.js?v=20260817-admin-scroll"></script>
 </head>
-<body>
+<body class="site-page settings-page">
   <header class="topbar">
     <div class="topbar-inner">
       <div class="settings-brand">
@@ -33,17 +34,21 @@
   </header>
 
   <main class="settings-main">
-    <section class="settings-card" aria-labelledby="eventSignupsTitle">
-      <div class="settings-page-head">
+    <header class="site-banner settings-banner">
+      <div class="site-banner-brand">
         <div>
-          <p class="settings-kicker">Admin Actions</p>
-          <h1 class="settings-title" id="eventSignupsTitle">Event Signups</h1>
+          <p class="site-banner-kicker">Admin Actions</p>
+          <h1 class="site-banner-title" id="eventSignupsTitle">Event Signups</h1>
         </div>
-        <a class="settings-button secondary" href="/admin/" target="_top">Admin dashboard</a>
       </div>
+      <div class="site-banner-actions">
+        <a class="settings-button site-button secondary settings-admin-link" href="/admin/" target="_top">Admin dashboard</a>
+      </div>
+    </header>
 
+    <section class="site-band settings-band" aria-labelledby="eventSignupsTitle">
       <div class="settings-actions" id="adminLoginActions" hidden>
-        <button class="settings-button" id="adminLoginBtn" type="button">Log In With Discord</button>
+        <button class="settings-button site-button is-discord" id="adminLoginBtn" type="button">Log In With Discord</button>
       </div>
 
       <div class="admin-loading-region" id="eventSignupsLoading" role="status" aria-label="Loading event signups">
@@ -51,12 +56,12 @@
       </div>
 
       <div class="event-signups-layout" id="eventSignupsPanel" hidden>
-        <aside class="event-list-panel" aria-labelledby="eventsTitle">
-          <h2 class="admin-url-title" id="eventsTitle">Events</h2>
+        <aside class="site-panel event-list-panel" aria-labelledby="eventsTitle">
+          <h2 class="site-panel-heading is-split admin-url-title" id="eventsTitle">Events</h2>
           <div class="event-list" id="eventsList"></div>
         </aside>
 
-        <section class="event-signups-panel" aria-labelledby="selectedEventTitle">
+        <section class="site-panel event-signups-panel" aria-labelledby="selectedEventTitle">
           <div class="event-signups-head">
             <div>
               <p class="settings-kicker">Selected Event</p>
@@ -64,7 +69,7 @@
             </div>
             <div class="event-signups-actions">
               <p class="event-signups-count" id="eventSignupCount"></p>
-              <button class="settings-button small secondary mobile-icon-button" id="exportSignupsBtn" type="button" aria-label="Export signups" title="Export signups" disabled>
+              <button class="settings-button site-button small secondary mobile-icon-button" id="exportSignupsBtn" type="button" aria-label="Export signups" title="Export signups" disabled>
                 <svg class="settings-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
                 <span class="settings-button-label">Export</span>
               </button>
@@ -78,7 +83,7 @@
     </section>
   </main>
 
-  <script type="module" src="/site-topbar.js?v=d2e1e33e4105"></script>
+  <script type="module" src="/site-topbar.js?v=d30eb310e178"></script>
   <script type="module">
     import { buildAuthRedirectTo, createBrowserSupabaseClient } from "/auth/supabase-auth.js";
 

@@ -7,10 +7,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;650;750;850;950&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/site-topbar.css?v=1a744e6af25a" />
-  <link rel="stylesheet" href="/settings-page.css?v=ff447963bcec" />
+  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
+  <link rel="stylesheet" href="/site-topbar.css?v=98b661283faa" />
+  <link rel="stylesheet" href="/settings-page.css?v=5185233c2cd9" />
 </head>
-<body>
+<body class="site-page settings-page">
   <header class="topbar">
     <div class="topbar-inner">
       <div class="settings-brand">
@@ -29,62 +30,84 @@
   </header>
 
   <main class="settings-main">
-    <section class="settings-card" aria-labelledby="settings-title">
-      <h1 class="settings-title" id="settings-title">Player Settings</h1>
+    <header class="site-banner settings-banner">
+      <div class="site-banner-brand">
+        <h1 class="site-banner-title" id="settings-title">Player Settings</h1>
+      </div>
+    </header>
+
+    <section class="site-band settings-band" aria-labelledby="settings-title">
       <p class="settings-copy">These optional details appear on your public player page. Global ranks are self-reported and unofficial.</p>
 
       <form class="settings-form" id="playerSettingsForm" hidden>
-        <label class="settings-field">
-          <span class="settings-label">Custom Player URL</span>
-          <span class="settings-input-wrap">
-            <span class="settings-url-input">
-              <span class="settings-url-prefix" aria-hidden="true">https://nssgolf.com/</span>
-              <input class="settings-input settings-url-slug-input" id="customUrlSlug" name="custom_url_slug" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="your-name" maxlength="16" />
-            </span>
-            <span class="url-status-icon" id="customUrlStatusIcon" hidden aria-live="polite"></span>
-          </span>
-        </label>
-        <div class="settings-grid settings-grid-profile">
-          <label class="settings-field">
-            <span class="settings-label">Primary Country</span>
-            <select class="settings-select" id="country1" name="country_1"></select>
-          </label>
-          <label class="settings-field">
-            <span class="settings-label">Secondary Country</span>
-            <select class="settings-select" id="country2" name="country_2"></select>
-          </label>
-          <label class="settings-field">
-            <span class="settings-label">Time zone</span>
-            <select class="settings-select" id="timeZone" name="time_zone"></select>
-          </label>
-        </div>
-        <div class="settings-grid settings-grid-ranks">
-          <label class="settings-field">
-            <span class="settings-label">Current Global Rank</span>
-            <select class="settings-select" id="currentRank" name="current_global_rank"></select>
-          </label>
-          <label class="settings-field">
-            <span class="settings-label">Maximum Global Rank (no cloud saves)</span>
-            <select class="settings-select" id="maxRankNoCs" name="max_global_rank_no_cs"></select>
-          </label>
-          <label class="settings-field">
-            <span class="settings-label">Maximum Global Rank (with cloud saves)</span>
-            <select class="settings-select" id="maxRankCs" name="max_global_rank_cs"></select>
-          </label>
+        <div class="settings-groups">
+          <section class="site-panel settings-group" aria-labelledby="playerUrlGroupTitle">
+            <h2 class="site-panel-heading is-split" id="playerUrlGroupTitle">Player page</h2>
+            <div class="site-panel-body">
+              <label class="settings-field">
+                <span class="settings-label">Custom Player URL</span>
+                <span class="settings-input-wrap">
+                  <span class="settings-url-input">
+                    <span class="settings-url-prefix" aria-hidden="true">https://nssgolf.com/</span>
+                    <input class="settings-input settings-url-slug-input" id="customUrlSlug" name="custom_url_slug" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="your-name" maxlength="16" />
+                  </span>
+                  <span class="url-status-icon" id="customUrlStatusIcon" hidden aria-live="polite"></span>
+                </span>
+              </label>
+            </div>
+          </section>
+          <section class="site-panel settings-group" aria-labelledby="profileGroupTitle">
+            <h2 class="site-panel-heading is-split" id="profileGroupTitle">Country and time zone</h2>
+            <div class="site-panel-body">
+              <div class="settings-grid settings-grid-profile">
+                <label class="settings-field">
+                  <span class="settings-label">Primary Country</span>
+                  <select class="settings-select" id="country1" name="country_1"></select>
+                </label>
+                <label class="settings-field">
+                  <span class="settings-label">Secondary Country</span>
+                  <select class="settings-select" id="country2" name="country_2"></select>
+                </label>
+                <label class="settings-field">
+                  <span class="settings-label">Time zone</span>
+                  <select class="settings-select" id="timeZone" name="time_zone"></select>
+                </label>
+              </div>
+            </div>
+          </section>
+          <section class="site-panel settings-group is-wide" aria-labelledby="ranksGroupTitle">
+            <h2 class="site-panel-heading is-split" id="ranksGroupTitle">Global rank</h2>
+            <div class="site-panel-body">
+              <div class="settings-grid settings-grid-ranks">
+                <label class="settings-field">
+                  <span class="settings-label">Current Global Rank</span>
+                  <select class="settings-select" id="currentRank" name="current_global_rank"></select>
+                </label>
+                <label class="settings-field">
+                  <span class="settings-label">Maximum Global Rank (no cloud saves)</span>
+                  <select class="settings-select" id="maxRankNoCs" name="max_global_rank_no_cs"></select>
+                </label>
+                <label class="settings-field">
+                  <span class="settings-label">Maximum Global Rank (with cloud saves)</span>
+                  <select class="settings-select" id="maxRankCs" name="max_global_rank_cs"></select>
+                </label>
+              </div>
+            </div>
+          </section>
         </div>
         <div class="settings-actions">
-          <button class="settings-button" id="saveSettingsBtn" type="submit">Save Settings</button>
+          <button class="settings-button site-button is-primary" id="saveSettingsBtn" type="submit">Save Settings</button>
         </div>
       </form>
 
       <div class="settings-actions" id="loginActions" hidden>
-        <button class="settings-button" id="loginBtn" type="button">Log In With Discord</button>
+        <button class="settings-button site-button is-discord" id="loginBtn" type="button">Log In With Discord</button>
       </div>
       <p class="settings-status" id="settingsStatus" aria-live="polite"></p>
     </section>
   </main>
 
-  <script type="module" src="/site-topbar.js?v=d2e1e33e4105"></script>
+  <script type="module" src="/site-topbar.js?v=d30eb310e178"></script>
   <script type="module">
     import { buildAuthRedirectTo, createBrowserSupabaseClient } from "/auth/supabase-auth.js";
     import { savePlayerSettings } from "/player-settings-save.mjs?v=20260827";

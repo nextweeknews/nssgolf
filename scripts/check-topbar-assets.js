@@ -3,7 +3,7 @@ const { readdirSync, readFileSync } = require("node:fs");
 const { join, relative } = require("node:path");
 
 const ROOT = join(__dirname, "..");
-const ASSETS = ["site-topbar.css", "site-topbar.js", "settings-page.css"];
+const ASSETS = ["site-topbar.css", "site-topbar.js", "settings-page.css", "site-theme.css"];
 const SKIP = new Set([".git", "node_modules", "_site"]);
 
 function htmlFiles(directory){

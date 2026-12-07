@@ -115,7 +115,7 @@ test("loads embedded Championship Points without painting the public Championshi
   ]);
 
   assert.match(embedScript, /pathname === "\/championship\.html" && params\.get\("view"\) === "settings"/);
-  assert.match(page, /html\.admin-settings-embedded \.card\{ display:none; \}/);
+  assert.match(page, /html\.admin-settings-embedded \.champ-shell\{ display:none; \}/);
   assert.match(page, /if\(isEmbeddedSettingsView\)\{[\s\S]*?loadChampionshipSettings\(\),[\s\S]*?refreshAdminState\(\),[\s\S]*?if\(state\.isAdmin\) return;/);
 });
 

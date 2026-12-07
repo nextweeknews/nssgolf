@@ -9,877 +9,169 @@
   <link rel="stylesheet" href="/worldcup-flags.css?v=20260610-flag-img" />
   <title>World Cup</title>
 
+  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
   <style>
-    :root{
-      --bg1:#061C3B; --bg2:#04142E; --bg3:#020B18;
-      --card-bg: rgba(15,23,42,1);
-      --card-shadow: 0 32px 32px rgba(0,0,0,0.65);
-      --header-bg: rgba(148,163,184,0.12);
-      --row-bg: rgba(255,255,255,0.06);
-      --row-bg-2: rgba(255,255,255,0.045);
-      --text: #e9eef8;
-      --title: #c7d7ff;
-      --muted: #9ca3c7;
-      --border-lite: rgba(148,163,184,0.20);
-      --btn-bg: rgba(255,255,255,0.06);
-      --btn-bg-hover: rgba(255,255,255,0.10);
-      --btn-border: rgba(255,255,255,0.15);
-      --btn-border-hover: rgba(255,255,255,0.28);
-      --worldcup-accent-rgb: 37,99,235;
-      --worldcup-accent: #60a5fa;
-      --wc-round-column-width: 252px;
+    /* World Cup on the shared flat theme (site-theme.css). Tabs are rendered by worldcup-tabs.bundle.js
+       and styled by the theme; the panels below are rendered by this page's script. */
+    .wc-page{
+      --wc-round-column-width: 236px;
+      --wc-column-gap: 32px;
+      /* Must equal matchHeight in renderBracket(): the bracket spacing is computed from it. */
       --wc-match-height: 64px;
     }
 
-    *{ box-sizing:border-box; }
-    [hidden]{ display:none !important; }
-    html{ background-color:var(--bg3); }
-    body{
-      margin:0;
-      min-height:100vh;
-      font-family:Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-      color:var(--text);
-      background-color:var(--bg3);
-      background-image:linear-gradient(to bottom, var(--bg1), var(--bg2), var(--bg3));
+    /* Discord link in the top bar */
+    .wc-page .btn{
+      display:inline-flex; align-items:center; gap:8px; flex-shrink:0; min-height:34px; padding:0 12px;
+      border:1px solid var(--line-strong); border-radius:6px; background:var(--surface-2); color:var(--text);
+      font-size:12px; font-weight:600; line-height:1; text-decoration:none; cursor:pointer;
     }
-    .topbar{
-      position:sticky;
-      top:0;
-      z-index:10;
-      border-bottom:1px solid rgba(255,255,255,.10);
-      background:rgba(3,18,42,.70);
-      backdrop-filter:blur(10px);
-    }
-    .topbar-inner{
-      max-width:1260px;
-      margin:0 auto;
-      padding:14px 18px;
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:12px;
-      flex-wrap:wrap;
-    }
-    .brand{
-      display:flex;
-      gap:12px;
-      align-items:center;
-      min-width:0;
-    }
-    .home-btn{
-      width:40px;
-      height:40px;
-      border-radius:16px;
-      border:1px solid rgba(255,255,255,.15);
-      background:rgba(255,255,255,.05);
-      display:grid;
-      place-items:center;
-      overflow:hidden;
-      text-decoration:none;
-      flex:0 0 auto;
-    }
-    .home-btn:hover{
-      background:rgba(255,255,255,.08);
-      border-color:rgba(255,255,255,.25);
-    }
-    .home-btn img{
-      width:70%;
-      height:70%;
-      object-fit:contain;
-      display:block;
-      pointer-events:none;
-    }
-    .kicker{
-      font-size:11px;
-      letter-spacing:.25em;
-      text-transform:uppercase;
-      color:rgba(255,255,255,.65);
-      font-weight:900;
-    }
-    .page-nav-select,
-    .year-select{
-      background:rgba(2,6,23,.85);
-      color:inherit;
-      border:1px solid rgba(96,165,250,.45);
-      border-radius:10px;
-      padding:6px 32px 6px 10px;
-      font:inherit;
-      letter-spacing:inherit;
-      text-transform:uppercase;
-      cursor:pointer;
-    }
-    .page-nav-select{
-      max-width:min(56vw, 420px);
-    }
-    .page-nav-select:focus-visible,
-    .year-select:focus-visible{
-      outline:2px solid rgba(96,165,250,.62);
-      outline-offset:2px;
-    }
-    .btn{
-      appearance:none;
-      -webkit-appearance:none;
-      border:1px solid var(--btn-border);
-      background:var(--btn-bg);
-      color:rgba(255,255,255,0.92);
-      padding:8px 12px;
-      border-radius:14px;
-      font-weight:950;
-      text-transform:uppercase;
-      letter-spacing:.08em;
-      font-size:11px;
-      cursor:pointer;
-      text-decoration:none;
-      display:inline-flex;
-      align-items:center;
-      gap:8px;
-      line-height:1;
-      flex-shrink:0;
-    }
-    .btn:hover{
-      background:var(--btn-bg-hover);
-      border-color:var(--btn-border-hover);
-    }
-    .btn-icon{
-      width:14px;
-      height:14px;
-      display:block;
-    }
-    .container{
-      max-width:1260px;
-      margin:0 auto;
-      padding:22px 18px 52px;
-      display:grid;
-      gap:14px;
-    }
-    .card{
-      width:100%;
-      background:var(--card-bg);
-      border-radius:20px;
-      padding:16px;
-      box-shadow:var(--card-shadow);
-      border:1px solid rgba(255,255,255,0.10);
-      display:grid;
-      gap:14px;
-    }
-    .card-head{
-      min-height:44px;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      gap:22px;
-      flex-wrap:wrap;
-      text-align:center;
-    }
-    .headline{
-      margin:0;
-      color:var(--title);
-      font-size:26px;
-      font-weight:950;
-      letter-spacing:.035em;
-      text-transform:uppercase;
-    }
-    .year-select{
-      min-height:34px;
-      font-size:11px;
-      font-weight:950;
-      letter-spacing:.10em;
-    }
-    .worldcup-tabs-root{ width:100%; }
-    .worldcup-tabs-list{
-      width:100%;
-      display:grid;
-      grid-template-columns:repeat(3, minmax(0,1fr));
-      gap:0;
-      padding:0;
-      border:0;
-      border-bottom:1px solid rgba(148,163,184,.24);
-      background:transparent;
-    }
-    .worldcup-tabs-trigger{
-      position:relative;
-      min-height:38px;
-      border:0;
-      border-radius:0;
-      background:transparent;
-      color:rgba(233,238,248,.86);
-      padding:7px 10px;
-      text-align:center;
-      line-height:1.2;
-      font:inherit;
-      font-size:11px;
-      font-weight:850;
-      letter-spacing:.06em;
-      text-transform:uppercase;
-      appearance:none;
-      cursor:pointer;
-      transition:background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
-    }
-    .worldcup-tabs-trigger-label{
-      display:block;
-      width:100%;
-      text-align:center;
-    }
-    .worldcup-tabs-trigger::after{
-      content:"";
-      position:absolute;
-      left:0;
-      right:0;
-      bottom:0;
-      height:2px;
-      background:transparent;
-      transition:background-color 140ms ease;
-    }
-    .worldcup-tabs-trigger:hover{
-      background:rgba(var(--worldcup-accent-rgb), .10);
-      color:rgba(255,255,255,.95);
-    }
-    .worldcup-tabs-trigger[data-state="active"]{
-      background:rgba(var(--worldcup-accent-rgb), .12);
-      color:#f8fbff;
-    }
-    .worldcup-tabs-trigger[data-state="active"]::after{
-      background:rgba(96,165,250,.90);
-    }
-    .worldcup-tabs-trigger:focus-visible{
-      outline:none;
-      box-shadow:inset 0 0 0 1px rgba(var(--worldcup-accent-rgb), .46);
-    }
+    .wc-page .btn:hover{ background:var(--hover); }
+    .btn-icon{ display:block; width:14px; height:14px; }
+
     .tab-panel{ min-width:0; }
-    .status{
-      margin:0;
-      padding:18px 4px;
-      color:var(--muted);
-      font-size:13px;
-      font-weight:800;
-      text-align:center;
-    }
-    .status.error{ color:rgba(252,165,165,.96); }
+    .status{ margin:0; padding:4px 0; color:var(--text-2); font-size:13px; line-height:1.7; }
+    .status.error{ color:var(--bad); }
 
-    .wc-bracket-scroll{
-      width:100%;
-      overflow-x:auto;
-      overflow-y:hidden;
-      padding-bottom:4px;
-      -webkit-overflow-scrolling:touch;
-    }
-    .wc-bracket-grid{
-      display:grid;
-      grid-auto-flow:column;
-      grid-auto-columns:var(--wc-round-column-width);
-      gap:18px;
-      align-items:start;
-      width:max-content;
-      min-width:100%;
-      justify-content:center;
-      padding:2px;
-    }
-    .wc-round-column{
-      display:flex;
-      flex-direction:column;
-      gap:8px;
-      min-width:0;
-    }
-    .wc-round-title{
-      margin:0;
-      color:var(--muted);
-      font-size:10px;
-      font-weight:950;
-      letter-spacing:.10em;
-      text-transform:uppercase;
-      text-align:center;
-    }
-    .wc-round-stack{
-      display:flex;
-      flex-direction:column;
-      gap:var(--wc-round-gap, 8px);
-    }
-    .wc-round-stack .wc-bracket-match:first-child{
-      padding-top:var(--wc-round-padding-top, 0px);
-    }
-    .wc-round-stack .wc-bracket-match + .wc-bracket-match{
-      padding-top:var(--wc-round-gap, 8px);
-    }
-    .wc-round-stack .wc-bracket-match.has-label + .wc-bracket-match.has-label{
-      padding-top:calc(var(--wc-round-gap, 8px) + 32px);
-    }
-    .wc-bracket-match{
-      display:grid;
-      position:relative;
-      min-height:var(--wc-match-height);
-      align-items:center;
-    }
-    .wc-match-label{
-      position:absolute;
-      left:1px;
-      right:1px;
-      bottom:100%;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      min-height:24px;
-      padding:5px 10px 4px;
-      border:1px solid rgba(96,165,250,.22);
-      border-bottom:0;
-      border-top-left-radius:9px;
-      border-top-right-radius:9px;
-      background:rgba(15,23,42,.58);
-      color:rgba(186,230,253,.88);
-      font-size:9px;
-      font-weight:950;
-      letter-spacing:.12em;
-      line-height:1;
-      text-align:center;
-      text-transform:uppercase;
-      pointer-events:none;
-      z-index:0;
-    }
-    .wc-match-card{
-      position:relative;
-      width:100%;
-      min-width:0;
-      border-radius:10px;
-      overflow:hidden;
-      background:rgba(255,255,255,0.05);
-      isolation:isolate;
-      z-index:1;
-    }
-    .wc-match-card.has-label{
-      overflow:visible;
-    }
-    .wc-match-card::before{
-      content:"";
-      position:absolute;
-      inset:0;
-      border:1px solid rgba(255,255,255,0.08);
-      border-radius:inherit;
-      pointer-events:none;
-      z-index:4;
-    }
+    /* ---------- Team labels (flags stay as they are) ---------- */
+    .wc-team-name{ min-width:0; overflow:hidden; color:inherit; white-space:nowrap; }
+
+    /* ---------- Match cards: bracket and group games share one flat treatment ---------- */
+    .wc-match-card,.group-game{ position:relative; min-width:0; border:1px solid var(--line); border-radius:6px; background:var(--surface); }
     .wc-match-row{
-      width:100%;
-      display:grid;
-      grid-template-columns:minmax(0,1fr) 34px;
-      align-items:center;
-      gap:8px;
-      min-height:30px;
-      background:rgba(255,255,255,0.06);
-      color:var(--muted);
-      padding:4px 6px 4px 8px;
-      border:0;
-      font-size:11px;
-      position:relative;
-      z-index:2;
+      display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px;
+      min-height:30px; padding:0 10px; color:var(--text-2); font-size:13px; font-weight:500; font-variant-numeric:tabular-nums;
     }
-    .wc-match-row:first-child{
-      border-top-left-radius:10px;
-      border-top-right-radius:10px;
+    .wc-match-row:first-of-type{ border-radius:5px 5px 0 0; }
+    .wc-match-row:last-child{ border-radius:0 0 5px 5px; }
+    .wc-match-row + .wc-match-row{ border-top:1px solid var(--line); }
+    .wc-match-row.is-winner{ background:color-mix(in srgb,var(--theme) 8%,var(--surface)); color:#fff; font-weight:700; }
+    .wc-match-card:has(.is-winner) .wc-match-row:not(.is-winner),
+    .group-game:has(.is-winner) .wc-match-row:not(.is-winner),
+    .wc-match-row.is-bye{ color:var(--text-3); }
+    .wc-score{ min-width:18px; color:inherit; text-align:right; }
+    .wc-score.is-empty{ color:var(--text-3); }
+
+    /* ---------- Bracket stage ---------- */
+    .wc-bracket-scroll{ width:100%; overflow-x:auto; overflow-y:hidden; padding-bottom:6px; -webkit-overflow-scrolling:touch; scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent; }
+    .wc-bracket-grid{
+      display:grid; grid-auto-flow:column; grid-auto-columns:var(--wc-round-column-width); gap:var(--wc-column-gap);
+      align-items:start; width:max-content; min-width:100%; justify-content:center;
     }
-    .wc-match-card.has-label .wc-match-label + .wc-match-row{
-      border-top-left-radius:10px;
-      border-top-right-radius:10px;
+    .wc-round-column{ display:flex; flex-direction:column; gap:10px; min-width:0; }
+    .wc-round-title{ margin:0; color:var(--text-3); font-size:11px; font-weight:600; letter-spacing:.08em; line-height:16px; text-align:center; text-transform:uppercase; }
+    .wc-round-stack{ display:flex; flex-direction:column; gap:var(--wc-round-gap, 8px); }
+    .wc-round-stack .wc-bracket-match:first-child{ padding-top:var(--wc-round-padding-top, 0px); }
+    .wc-round-stack .wc-bracket-match + .wc-bracket-match{ padding-top:var(--wc-round-gap, 8px); }
+    .wc-round-stack .wc-bracket-match.has-label + .wc-bracket-match.has-label{ padding-top:calc(var(--wc-round-gap, 8px) + 32px); }
+    .wc-bracket-match{ position:relative; display:grid; align-items:end; }
+    /* A fixed card height keeps the computed spacing and the connectors exact. */
+    .wc-bracket-match .wc-match-card{ display:flex; flex-direction:column; height:var(--wc-match-height); }
+    .wc-bracket-match .wc-match-row{ flex:1 1 0; min-height:0; }
+    .wc-match-label{
+      position:absolute; left:0; right:0; bottom:calc(100% + 6px);
+      color:var(--text-3); font-size:11px; font-weight:600; letter-spacing:.08em; line-height:1; text-align:center; text-transform:uppercase;
     }
-    .wc-match-row:last-child{
-      border-bottom-left-radius:10px;
-      border-bottom-right-radius:10px;
+    .wc-match-label + .wc-match-row{ border-radius:5px 5px 0 0; }
+
+    /* Connectors (1px hairlines) between the knockout rounds; the medal column stands apart. */
+    .wc-round-column:not(:nth-last-child(-n+2)) .wc-bracket-match::after{
+      content:""; position:absolute; left:100%; width:calc(var(--wc-column-gap) / 2);
+      height:calc(var(--wc-match-height) / 2 + var(--wc-round-gap, 8px));
+      border:0 solid var(--line-strong); border-right-width:1px; pointer-events:none;
     }
-    .wc-match-row:nth-child(2){ background:rgba(255,255,255,0.045); }
-    .wc-match-card.has-label .wc-match-label + .wc-match-row{
-      background:rgba(255,255,255,0.06);
+    .wc-round-column:not(:nth-last-child(-n+2)) .wc-bracket-match:nth-child(odd)::after{ top:calc(100% - var(--wc-match-height) / 2); border-top-width:1px; }
+    .wc-round-column:not(:nth-last-child(-n+2)) .wc-bracket-match:nth-child(even)::after{ bottom:calc(var(--wc-match-height) / 2); border-bottom-width:1px; }
+    /* 2024 opened with a Round of 24 that feeds the Round of 16 one match to one: straight connectors. */
+    .wc-bracket-grid[data-year="2024"] .wc-round-column:first-child .wc-bracket-match::after{
+      top:auto; bottom:calc(var(--wc-match-height) / 2); height:0; border-width:1px 0 0;
     }
-    .wc-match-card.has-label .wc-match-row:last-child{
-      background:rgba(255,255,255,0.045);
-    }
-    .wc-match-row + .wc-match-row{ border-top:1px solid rgba(148,163,184,0.38); }
-    .wc-match-row.is-winner + .wc-match-row,
-    .wc-match-row + .wc-match-row.is-winner{
-      border-top-color:transparent;
-    }
-    .wc-match-row.is-winner{
-      background:rgba(var(--worldcup-accent-rgb), .13);
-      color:#fff;
-    }
-    .wc-match-card.has-label .wc-match-row.is-winner{
-      background:rgba(var(--worldcup-accent-rgb), .13);
-      color:#fff;
-    }
-    .wc-match-row.is-winner::after{
-      content:"";
-      position:absolute;
-      inset:0;
-      border:1px solid rgba(96,165,250,.62);
-      pointer-events:none;
-      z-index:5;
-    }
-    .wc-match-row.is-winner:first-child::after{
-      border-top-left-radius:10px;
-      border-top-right-radius:10px;
-    }
-    .wc-match-card.has-label .wc-match-label + .wc-match-row.is-winner::after{
-      border-top-left-radius:10px;
-      border-top-right-radius:10px;
-    }
-    .wc-match-row.is-winner:last-child::after{
-      border-bottom-left-radius:10px;
-      border-bottom-right-radius:10px;
-    }
-    .wc-match-row.is-bye{
-      color:rgba(233,238,248,.72);
-      background:rgba(148,163,184,.08);
-    }
-    .wc-team-name{
-      min-width:0;
-      white-space:nowrap;
-      font-weight:950;
-      letter-spacing:.02em;
-      text-transform:uppercase;
-      color:inherit;
-    }
-    .wc-score{
-      justify-self:end;
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      min-width:28px;
-      min-height:20px;
-      border-radius:7px;
-      border:1px solid rgba(255,255,255,.62);
-      background:#fff;
-      color:#020617;
-      font-weight:950;
-      font-variant-numeric:tabular-nums;
-      line-height:1;
-      padding:0 5px;
-    }
-    .wc-score.is-empty{
-      background:transparent;
-      color:rgba(233,238,248,.70);
-      border-color:rgba(148,163,184,.30);
+    .wc-round-column:not(:first-child):not(:last-child) .wc-bracket-match::before{
+      content:""; position:absolute; right:100%; bottom:calc(var(--wc-match-height) / 2); width:calc(var(--wc-column-gap) / 2);
+      border-top:1px solid var(--line-strong); pointer-events:none;
     }
 
-    .group-stage-list{
-      display:grid;
-      gap:0;
-    }
-    .group-stage-block{
-      display:grid;
-      grid-template-columns:minmax(270px, 360px) minmax(0, 1fr);
-      gap:16px;
-      align-items:center;
-      padding:16px 0;
-      border-top:1px solid rgba(148,163,184,.18);
-    }
-    .group-stage-block:first-child{
-      border-top:0;
-      padding-top:4px;
-    }
-    .group-card,
-    .games-card,
-    .roster-team-card{
-      min-width:0;
-      border:1px solid var(--border-lite);
-      border-radius:14px;
-      background:rgba(15,23,42,0.58);
-    }
-    .group-card{
-      padding:12px;
-    }
+    /* ---------- Group stage ---------- */
+    .group-stage-list{ display:grid; gap:var(--grid-gap); }
+    .group-stage-block{ display:grid; grid-template-columns:minmax(280px, 380px) minmax(0, 1fr); gap:var(--grid-gap); align-items:start; }
+    .group-card,.games-card{ min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
     .group-title{
-      margin:0 0 10px;
-      color:#fff;
-      font-size:14px;
-      font-weight:950;
-      letter-spacing:.10em;
-      text-transform:uppercase;
+      margin:0; padding:12px 16px; border-bottom:1px solid var(--line); background:var(--head-bg);
+      color:var(--text); font-size:13px; font-weight:800; letter-spacing:.08em; line-height:1.1; text-transform:uppercase;
     }
+    .standings-table{ table-layout:fixed; }
+    .standings-table :is(th,td):first-child{ width:50%; padding-left:16px; text-align:left; }
+    .standings-table :is(th,td):last-child{ padding-right:16px; }
+    .standings-table td:first-child{ font-weight:700; }
+    .standings-table td{ white-space:nowrap; }
+    .games-card{ padding:12px 16px 16px; }
+    .games-grid{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; }
+    .group-game-column{ display:grid; gap:8px; align-content:start; min-width:0; }
+    .group-round-label{ margin:0 0 2px; color:var(--text-3); font-size:11px; font-weight:600; letter-spacing:.08em; text-align:center; text-transform:uppercase; }
+
+    /* ---------- Teams (rosters) ---------- */
+    .rosters-layout{ display:grid; gap:var(--band-pad-y); }
+    .roster-advancement-section{ display:grid; gap:12px; }
+    .roster-advancement-section + .roster-advancement-section{ padding-top:var(--band-pad-y); border-top:1px solid var(--line); }
+    .roster-section-title{ margin:0; color:var(--text); font-size:13px; font-weight:800; letter-spacing:.08em; line-height:1.2; text-transform:uppercase; }
+    .roster-podium,.roster-fourth-row,.roster-card-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:var(--grid-gap); align-items:start; }
+    /* Podium and 4th place share one row of panels. */
+    .roster-advancement-section:has(> .roster-podium){ grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:var(--grid-gap); align-items:start; }
+    .roster-advancement-section > :is(.roster-podium,.roster-fourth-row){ display:contents; }
+    .roster-fourth-podium{ order:4; }
+
+    .roster-team-card{ position:relative; min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
     .roster-team-title{
-      margin:0;
-      color:#fff;
-      font-size:14px;
-      font-weight:950;
-      letter-spacing:.10em;
-      text-transform:uppercase;
+      display:flex; align-items:center; min-height:44px; margin:0; padding:12px 16px; padding-right:96px;
+      border-bottom:1px solid var(--line); background:var(--head-bg);
+      color:var(--text); font-size:13px; font-weight:800; letter-spacing:.06em; line-height:1.1; text-transform:uppercase;
     }
-    .standings-table{
-      width:100%;
-      border-collapse:collapse;
-      table-layout:fixed;
-      color:rgba(233,238,248,.94);
-      font-size:14px;
-      font-variant-numeric:tabular-nums;
+    .roster-team-title .wc-team-label{ max-width:100%; }
+    /* Small placement label in the panel header (badge for bracket teams, platform label on the podium). */
+    .roster-place-badge,.podium-platform{
+      position:absolute; top:11px; right:12px; z-index:1; display:inline-flex; align-items:center; min-height:22px; padding:0 8px;
+      border-radius:4px; background:var(--surface-2); color:var(--text-2);
+      font-size:11px; font-weight:700; letter-spacing:.04em; line-height:1; text-transform:uppercase; white-space:nowrap;
     }
-    .standings-table th,
-    .standings-table td{
-      padding:8px 6px;
-      border-bottom:1px solid rgba(148,163,184,.18);
-      text-align:center;
-      white-space:nowrap;
-    }
-    .standings-table th{
-      color:var(--muted);
-      font-size:10px;
-      font-weight:950;
-      letter-spacing:.08em;
-      text-transform:uppercase;
-      background:var(--header-bg);
-    }
-    .standings-table th:first-child,
-    .standings-table td:first-child{
-      text-align:left;
-      width:48%;
-    }
-    .standings-table tbody tr:last-child td{ border-bottom:0; }
-    .standings-table td{
-      background:var(--row-bg);
-      font-weight:900;
-    }
-    .standings-table tbody tr:nth-child(even) td{ background:var(--row-bg-2); }
-    .games-card{
-      padding:12px;
-      align-self:center;
-    }
-    .games-grid{
-      display:grid;
-      grid-template-columns:repeat(3, minmax(0, 1fr));
-      gap:9px;
-    }
-    .group-game{
-      border:1px solid rgba(255,255,255,.08);
-      border-radius:10px;
-      overflow:hidden;
-      background:rgba(255,255,255,.045);
-    }
-    .group-game .wc-match-row{
-      grid-template-columns:minmax(0,1fr) 34px;
-      min-height:30px;
-      padding:4px 6px 4px 8px;
-      color:rgba(233,238,248,.88);
-    }
-    .group-game .wc-match-row:first-child{
-      border-top-left-radius:10px;
-      border-top-right-radius:10px;
-    }
-    .group-game .wc-match-row:last-child{
-      border-bottom-left-radius:10px;
-      border-bottom-right-radius:10px;
-    }
-    .group-game .wc-match-row:nth-child(2){
-      background:rgba(255,255,255,0.045);
-    }
-    .group-game .wc-match-row.is-winner{
-      color:#fff;
-      background:rgba(var(--worldcup-accent-rgb), .13);
-    }
-    .group-game .wc-match-row.is-bye{
-      color:rgba(233,238,248,.72);
-      background:rgba(148,163,184,.08);
-    }
-    .group-game-column{
-      display:grid;
-      gap:7px;
-      align-content:start;
-    }
-    .group-round-label{
-      margin:0;
-      padding:6px 7px;
-      color:rgba(156,163,199,.86);
-      font-size:9px;
-      font-weight:950;
-      letter-spacing:.10em;
-      text-transform:uppercase;
-      text-align:center;
-      background:rgba(2,8,24,.35);
-      border:1px solid rgba(255,255,255,.08);
-      border-radius:10px;
-    }
-    .rosters-layout{
-      display:grid;
-      gap:18px;
-    }
-    .roster-advancement-section{
-      display:grid;
-      gap:12px;
-    }
-    .roster-advancement-section + .roster-advancement-section{
-      padding-top:18px;
-      border-top:1px solid rgba(148,163,184,.24);
-    }
-    .roster-section-title{
-      margin:0;
-      color:rgba(186,230,253,.94);
-      font-size:11px;
-      font-weight:950;
-      letter-spacing:.12em;
-      text-transform:uppercase;
-    }
-    .roster-card-grid{
-      display:grid;
-      grid-template-columns:repeat(auto-fit, minmax(250px, 1fr));
-      gap:12px;
-    }
-    .roster-podium{
-      display:grid;
-      grid-template-columns:repeat(3, minmax(0, 1fr));
-      grid-template-areas:"second first third";
-      gap:6px;
-      align-items:end;
-    }
-    .podium-entry{
-      display:grid;
-      gap:0;
-      align-items:end;
-      align-self:end;
-    }
-    .podium-entry.placement-1{ grid-area:first; }
-    .podium-entry.placement-2{ grid-area:second; }
-    .podium-entry.placement-3{ grid-area:third; }
-    .podium-entry .roster-team-card{
-      margin-inline:6px;
-    }
-    .podium-platform{
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      min-height:var(--podium-height, 56px);
-      margin-top:8px;
-      border:1px solid var(--podium-border, rgba(255,255,255,.18));
-      border-radius:4px;
-      background:var(--podium-bg, rgba(255,255,255,.055));
-      color:var(--podium-color, rgba(233,238,248,.82));
-      font-size:11px;
-      font-weight:950;
-      letter-spacing:.10em;
-      text-transform:uppercase;
-    }
-    .podium-entry.placement-1 .podium-platform{
-      --podium-height:82px;
-      --podium-bg:rgba(250,204,21,.12);
-      --podium-border:rgba(250,204,21,.34);
-      --podium-color:rgba(254,243,199,.96);
-    }
-    .podium-entry.placement-2 .podium-platform{
-      --podium-height:64px;
-      --podium-bg:rgba(226,232,240,.10);
-      --podium-border:rgba(226,232,240,.30);
-      --podium-color:rgba(241,245,249,.92);
-    }
-    .podium-entry.placement-3 .podium-platform{
-      --podium-height:48px;
-      --podium-bg:rgba(217,119,6,.12);
-      --podium-border:rgba(251,146,60,.30);
-      --podium-color:rgba(255,237,213,.92);
-    }
-    .roster-fourth-row{
-      display:grid;
-      grid-template-columns:minmax(250px, 390px);
-      justify-content:center;
-      margin-top:14px;
-    }
-    .roster-fourth-podium{
-      display:grid;
-      gap:0;
-    }
-    .roster-fourth-podium .podium-platform{
-      --podium-height:34px;
-      --podium-bg:rgba(148,163,184,.08);
-      --podium-border:rgba(148,163,184,.24);
-      --podium-color:rgba(203,213,225,.86);
-    }
-    .roster-team-card{
-      padding:12px;
-      display:grid;
-      gap:8px;
-    }
-    .roster-team-card.is-podium{
-      background:linear-gradient(180deg, rgba(37,99,235,.18), rgba(15,23,42,.58));
-      border-color:rgba(96,165,250,.36);
-    }
-    .podium-entry.placement-1 .roster-team-card{
-      min-height:226px;
-      padding:15px;
-      gap:8px;
-      border-color:rgba(250,204,21,.48);
-      background:linear-gradient(180deg, rgba(250,204,21,.18), rgba(37,99,235,.15) 46%, rgba(15,23,42,.68));
-      box-shadow:0 18px 34px rgba(0,0,0,.24);
-    }
-    .podium-entry.placement-2 .roster-team-card{
-      border-color:rgba(226,232,240,.42);
-      background:linear-gradient(180deg, rgba(226,232,240,.14), rgba(37,99,235,.12) 46%, rgba(15,23,42,.64));
-      box-shadow:0 14px 28px rgba(0,0,0,.20);
-    }
-    .podium-entry.placement-3 .roster-team-card{
-      border-color:rgba(251,146,60,.38);
-      background:linear-gradient(180deg, rgba(217,119,6,.16), rgba(37,99,235,.10) 46%, rgba(15,23,42,.62));
-      box-shadow:0 12px 24px rgba(0,0,0,.18);
-    }
-    .podium-entry.placement-1 .roster-team-title{
-      font-size:16px;
-    }
-    .podium-entry.placement-1 .roster-avatar{
-      width:42px;
-      height:42px;
-    }
-    .podium-entry.placement-1 .roster-player{
-      min-height:54px;
-      padding:9px;
-    }
-    .roster-place-badge{
-      justify-self:start;
-      display:inline-flex;
-      align-items:center;
-      min-height:22px;
-      padding:4px 7px;
-      border-radius:999px;
-      border:1px solid rgba(96,165,250,.34);
-      background:rgba(37,99,235,.13);
-      color:rgba(219,234,254,.96);
-      font-size:9px;
-      font-weight:950;
-      letter-spacing:.10em;
-      text-transform:uppercase;
-    }
-    .roster-player-list{
-      display:grid;
-      gap:8px;
-    }
+    .podium-entry,.roster-fourth-podium{ position:relative; min-width:0; }
+    .podium-entry{ --medal:var(--text-3); }
+    .podium-entry.placement-1{ --medal:var(--gold); order:1; }
+    .podium-entry.placement-2{ --medal:var(--silver); order:2; }
+    .podium-entry.placement-3{ --medal:var(--bronze); order:3; }
+    .podium-entry .roster-team-card{ border-color:color-mix(in srgb,var(--medal) 35%,var(--line)); }
+    .podium-entry .roster-team-title{ border-bottom-color:color-mix(in srgb,var(--medal) 35%,var(--line)); background:color-mix(in srgb,var(--medal) 13%,var(--surface)); }
+    .podium-entry .podium-platform{ background:color-mix(in srgb,var(--medal) 22%,var(--surface)); color:color-mix(in srgb,var(--medal) 55%,#fff); }
+
+    .roster-player-list{ display:flex; flex-direction:column; }
     .roster-player{
-      min-width:0;
-      display:flex;
-      align-items:center;
-      gap:10px;
-      padding:8px;
-      border-radius:10px;
-      background:rgba(255,255,255,.05);
-      border:1px solid rgba(255,255,255,.07);
-      color:rgba(233,238,248,.94);
-      text-decoration:none;
+      display:flex; align-items:center; gap:10px; min-width:0; min-height:44px; padding:6px 16px;
+      border-bottom:1px solid var(--line); color:var(--text); text-decoration:none;
     }
-    .podium-entry .roster-player{
-      position:relative;
-      z-index:1;
-      background:rgba(15,23,42,.92);
-      border-color:rgba(255,255,255,.12);
-    }
-    .podium-entry a.roster-player:hover{
-      background:rgba(20,35,64,.96);
-      border-color:rgba(96,165,250,.36);
-    }
-    .roster-player.is-unknown{
-      align-items:center;
-    }
-    a.roster-player:hover{
-      background:rgba(255,255,255,.09);
-      border-color:rgba(96,165,250,.34);
-    }
-    .roster-avatar{
-      width:36px;
-      height:36px;
-      border-radius:999px;
-      object-fit:cover;
-      background:rgba(255,255,255,.08);
-      border:1px solid rgba(255,255,255,.16);
-      flex:0 0 auto;
-    }
-    .roster-copy{
-      min-width:0;
-      display:grid;
-      gap:3px;
-    }
-    .roster-player.is-unknown .roster-copy{
-      align-content:center;
-    }
-    .roster-name{
-      min-width:0;
-      overflow:hidden;
-      text-overflow:ellipsis;
-      white-space:nowrap;
-      font-size:13px;
-      font-weight:950;
-      color:#fff;
-    }
-    .roster-user{
-      min-width:0;
-      overflow:hidden;
-      text-overflow:ellipsis;
-      white-space:nowrap;
-      color:rgba(156,163,199,.82);
-      font-size:11px;
-      font-weight:800;
-    }
+    .roster-player:last-child{ border-bottom:0; }
+    a.roster-player:hover{ background:var(--hover); }
+    a.roster-player:hover .roster-name{ text-decoration:underline; text-underline-offset:3px; }
+    .roster-avatar{ flex:0 0 auto; width:28px; height:28px; border-radius:50%; object-fit:cover; background:var(--surface-2); }
+    .roster-copy{ display:grid; gap:1px; min-width:0; }
+    .roster-name{ min-width:0; overflow:hidden; color:var(--text); font-size:13px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
+    .roster-user{ min-width:0; overflow:hidden; color:var(--text-3); font-size:11px; font-weight:500; text-overflow:ellipsis; white-space:nowrap; }
 
     @media (max-width:900px){
-      .container{ padding:20px 12px 44px; }
-      .topbar-inner{ padding:12px; flex-wrap:nowrap; }
-      .brand{ flex:1; min-width:0; }
-      .brand > div{ min-width:0; }
-      .page-nav-select{ width:min(100%, 420px); max-width:100%; }
-      .discord-button{ padding:8px 10px; font-size:10px; letter-spacing:.06em; }
-      .card{ padding:14px 12px; border-radius:18px; }
-      .headline{ font-size:22px; }
-      .card-head{ gap:12px; }
-      .worldcup-tabs-trigger{ font-size:10px; padding-inline:5px; }
-      .wc-bracket-scroll{
-        position:sticky;
-        top:65px;
-        z-index:1;
-        background:rgba(15,23,42,.98);
-        border-radius:12px;
-        border:1px solid rgba(148,163,184,.16);
-        padding:8px;
-      }
-      .wc-bracket-grid{
-        justify-content:start;
-        grid-auto-columns:min(238px, calc(100vw - 54px));
-      }
-      .group-stage-block{
-        grid-template-columns:1fr;
-        gap:10px;
-      }
-      .games-grid{
-        grid-template-columns:repeat(2, minmax(0,1fr));
-      }
-      .roster-podium{
-        grid-template-columns:1fr;
-        grid-template-areas:"first" "second" "third";
-        align-items:stretch;
-        gap:12px;
-      }
-      .podium-entry .roster-team-card{
-        margin-inline:0;
-      }
-      .podium-platform{
-        min-height:34px;
-      }
-      .podium-entry .roster-team-card{
-        margin-bottom:0;
-      }
-      .podium-entry.placement-1 .roster-team-card{
-        min-height:0;
-      }
-      .roster-fourth-row{
-        grid-template-columns:1fr;
-      }
+      .group-stage-block{ grid-template-columns:minmax(0,1fr); }
+    }
+    @media (max-width:760px){
+      .wc-page{ --wc-round-column-width: 210px; --wc-column-gap: 24px; }
+      .wc-page .discord-button{ padding:0 10px; font-size:11px; }
+      .wc-bracket-grid{ justify-content:start; }
     }
     @media (max-width:560px){
-      .card-head{
-        justify-content:flex-start;
-        text-align:left;
-      }
-      .year-select{
-        width:100%;
-      }
-      .games-grid{
-        grid-template-columns:1fr;
-      }
-      .standings-table{
-        font-size:12px;
-      }
+      .games-grid{ grid-template-columns:minmax(0,1fr); }
+      .standings-table td{ font-size:12px; }
     }
   </style>
-  <link rel="stylesheet" href="/site-topbar.css?v=1a744e6af25a" />
+  <link rel="stylesheet" href="/site-topbar.css?v=98b661283faa" />
 </head>
 
-<body>
+<body class="site-page wc-page" data-theme="worldcup">
   <div class="topbar">
     <div class="topbar-inner">
       <div class="brand">
@@ -897,7 +189,6 @@
             <option value="/proleague/index.html">Shotgun Pro League</option>
             <option value="/superleague/index.html">Super League</option>
             <option value="/lightningcup/index.html">Lightning Cup</option>
-            <option value="/beataidan/index.html">Beat Aidan</option>
             <option value="/records.html">Records</option>
           </select>
         </div>
@@ -909,20 +200,21 @@
     </div>
   </div>
 
-  <main class="container">
-    <section class="card" aria-labelledby="worldcup-title">
-      <div class="card-head">
-        <h1 class="headline" id="worldcup-title">World Cup</h1>
-        <select id="yearSelect" class="year-select" aria-label="Select World Cup year"></select>
+  <main aria-labelledby="worldcup-title">
+    <header class="site-banner">
+      <div class="site-banner-brand"><h1 class="site-banner-title" id="worldcup-title">World Cup</h1></div>
+      <p class="site-banner-headline" id="worldcupHeadline"></p>
+      <div class="site-banner-actions">
+        <label class="site-field"><span class="site-field-label">Year</span><select id="yearSelect" class="year-select site-select" aria-label="Select World Cup year"></select></label>
       </div>
-      <div id="worldcupTabsRoot"></div>
-      <div id="bracketPanel" class="tab-panel" role="tabpanel" aria-labelledby="worldcup-tab-bracket"></div>
-      <div id="groupPanel" class="tab-panel" role="tabpanel" aria-labelledby="worldcup-tab-group" hidden></div>
-      <div id="rostersPanel" class="tab-panel" role="tabpanel" aria-labelledby="worldcup-tab-rosters" hidden></div>
-    </section>
+    </header>
+    <div id="worldcupTabsRoot"></div>
+    <div id="bracketPanel" class="tab-panel site-band" role="tabpanel" aria-labelledby="worldcup-tab-bracket"></div>
+    <div id="groupPanel" class="tab-panel site-band" role="tabpanel" aria-labelledby="worldcup-tab-group" hidden></div>
+    <div id="rostersPanel" class="tab-panel site-band" role="tabpanel" aria-labelledby="worldcup-tab-rosters" hidden></div>
   </main>
 
-  <script type="module" src="/site-topbar.js?v=d2e1e33e4105"></script>
+  <script type="module" src="/site-topbar.js?v=d30eb310e178"></script>
   <script type="module">
     import { createBrowserSupabaseClient } from "/auth/supabase-auth.js";
     import { readPublishedWorldCup } from "/published-worldcup.mjs";
@@ -950,6 +242,7 @@
       rosters: document.getElementById("rostersPanel"),
     };
     const yearSelect = document.getElementById("yearSelect");
+    const yearHeadline = document.getElementById("worldcupHeadline");
     const memberCache = new Map();
     const dataCache = new Map();
 
@@ -1187,13 +480,14 @@
     }
 
     function renderGroupStage(data){
+      const bracketTeamKeys = new Set((data.bracket || []).flatMap(match => [teamKey(match.team1), teamKey(match.team2)]).filter(Boolean));
       panels.group.innerHTML = `
         <div class="group-stage-list">
           ${data.groups.map(group => `
             <section class="group-stage-block" aria-label="${escapeHtml(group.name)}">
               <div class="group-card">
                 <h2 class="group-title">${escapeHtml(group.name)}</h2>
-                <table class="standings-table">
+                <table class="standings-table site-table">
                   <thead>
                     <tr>
                       <th>Team</th>
@@ -1204,7 +498,7 @@
                   </thead>
                   <tbody>
                     ${group.standings.map(row => `
-                      <tr>
+                      <tr class="${bracketTeamKeys.has(teamKey(row.team)) ? "is-qualified" : ""}">
                         <td>${renderWorldCupTeamLabel(row.team, "-")}</td>
                         <td>${escapeHtml(row.points || "-")}</td>
                         <td>${escapeHtml(row.differential || "-")}</td>
@@ -1452,6 +746,7 @@
     }
 
     async function renderYear(){
+      yearHeadline.textContent = String(activeYear);
       showStatus(`Loading World Cup ${activeYear}...`);
       try{
         activeData = await loadYearData(activeYear);
