@@ -1,11 +1,16 @@
 import { buildAuthRedirectTo, createBrowserSupabaseClient } from "/auth/supabase-auth.js?v=20260817-singleton";
-import { getTournamentAdminFlag, tournamentEditorUrlForUser } from "/admin/tournament-results-core.mjs?v=20260817-all-years";
-import { CURRENT_RANKED_LEAGUE_SEASON, SUPER_LEAGUE_SEASON, SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON, SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE } from "/config.js";
+import { tournamentEditorUrlForUser } from "/admin/tournament-results-core.mjs?v=20260817-all-years";
+// The loader never blocks this module, so the account menu does not wait for the season request.
+import { loadSeasonConfiguration } from "/season-configuration-loader.mjs";
 import { mountEventsSidebar } from "/site-events.js?v=c4cb26315500";
 import { playerUrlPathForSlug } from "/settings-data.js";
 
 const supabase = createBrowserSupabaseClient();
 const LOGOUT_HOME_PATH = "/lightningcup/index.html";
+const SAVED_ACCOUNT_KEY = "nssgolf.topbarAccount.v1";
+// A repeated sign-in event for the account already shown looks it up again at most this often.
+const ACCOUNT_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+const EMBEDDED = new URLSearchParams(globalThis.location.search).get("embed") === "1";
 const PAGE_NAV_GROUPS = [
   [
     ["Home", "/index.html"],
@@ -345,6 +350,7 @@ function setMenuOpen(menu, open){
   button?.setAttribute("aria-expanded", open ? "true" : "false");
 }
 
+// These lookups return undefined when the request itself failed, so a saved value is not replaced by a guess.
 async function getProfileForUser(user){
   if(!user?.id) return null;
 
@@ -354,10 +360,10 @@ async function getProfileForUser(user){
       .select("username,discord_user_id")
       .eq("user_id", user.id)
       .maybeSingle();
-    if(error) return null;
+    if(error) return undefined;
     return data || null;
   }catch{
-    return null;
+    return undefined;
   }
 }
 
@@ -372,67 +378,139 @@ async function getApprovedPlayerUrl(discordId){
       .eq("discord_user_id", cleanDiscordId)
       .eq("status", "approved")
       .maybeSingle();
-    if(error) return "";
+    if(error) return undefined;
     return playerUrlPathForSlug(data?.slug);
   }catch{
-    return "";
+    return undefined;
   }
 }
 
-async function renderTopbarAuth(){
-  if(new URLSearchParams(globalThis.location.search).get("embed") === "1") return;
-  const menu = ensureTopbarMenu();
-  const signInButton = ensureTopbarSignInButton();
-  const tournamentEditLink = ensureTournamentEditLink();
-  if(!menu) return;
-
-  const { data } = await supabase.auth.getSession();
-  const session = data?.session || null;
-  if(!session?.user){
-    if(tournamentEditLink){
-      tournamentEditLink.hidden = true;
-      tournamentEditLink.removeAttribute("href");
-    }
-    menu.hidden = true;
-    menu.classList.remove("is-visible");
-    setMenuOpen(menu, false);
-    if(signInButton){
-      signInButton.hidden = false;
-      signInButton.classList.add("is-visible");
-    }
-    return;
+async function getAdminFlag(){
+  try{
+    const { data, error } = await supabase.rpc("is_tournament_result_admin");
+    return error ? undefined : data === true;
+  }catch{
+    return undefined;
   }
+}
 
+function accountFromUser(user, profile){
+  return {
+    userId: user.id,
+    displayName: normalizeText(profile?.username) || getMetadataName(user) || "Player",
+    avatarUrl: getAvatarUrlFromUser(user),
+    discordId: normalizeDiscordId(profile?.discord_user_id) || getDiscordIdFromUser(user),
+    playerUrl: "",
+    isAdmin: false,
+  };
+}
+
+// The account shown on the last page, kept so the next page can paint the menu before any request returns.
+// It only decides what the menu shows: the admin pages and every write still check the account on the server.
+function readSavedAccount(userId){
+  try{
+    const saved = JSON.parse(globalThis.localStorage?.getItem(SAVED_ACCOUNT_KEY) || "null");
+    if(!saved || typeof saved !== "object" || saved.userId !== userId) return null;
+    const avatarUrl = normalizeText(saved.avatarUrl);
+    const playerUrl = normalizeText(saved.playerUrl);
+    return {
+      userId,
+      displayName: normalizeText(saved.displayName) || "Player",
+      avatarUrl: /^https?:\/\//i.test(avatarUrl) ? avatarUrl : "",
+      discordId: normalizeDiscordId(saved.discordId),
+      playerUrl: /^\/(?![\/\\])/.test(playerUrl) ? playerUrl : "",
+      isAdmin: saved.isAdmin === true,
+    };
+  }catch{
+    return null;
+  }
+}
+
+function saveAccount(account){
+  try{
+    globalThis.localStorage?.setItem(SAVED_ACCOUNT_KEY, JSON.stringify(account));
+  }catch{
+    // Without storage the next page paints from the session alone.
+  }
+}
+
+function forgetSavedAccount(){
+  try{
+    globalThis.localStorage?.removeItem(SAVED_ACCOUNT_KEY);
+  }catch{
+    // Nothing to forget.
+  }
+}
+
+// One round of lookups, all sent together. `shown` is what the menu already displays; `saved` is its stored copy, if any.
+// `complete` is false when a request failed, so the result is shown but neither saved nor treated as final.
+async function lookUpAccount(session, shown, saved){
+  const sessionUser = session.user;
+  // Passing the token keeps this request out of the client's session queue, so the others do not wait behind it.
+  const userLookup = supabase.auth.getUser(session.access_token)
+    .then(({ data, error }) => (!error && data?.user?.id === sessionUser.id ? data.user : undefined))
+    .catch(() => undefined);
+  const shownUrlLookup = shown.discordId ? getApprovedPlayerUrl(shown.discordId) : null;
+  const [user, profile, isAdmin] = await Promise.all([
+    userLookup,
+    getProfileForUser(sessionUser),
+    getAdminFlag(),
+  ]);
+
+  const account = accountFromUser(user || sessionUser, profile);
+  if(!user && saved){
+    account.avatarUrl = saved.avatarUrl;
+    account.displayName = normalizeText(profile?.username) || saved.displayName;
+    account.discordId = normalizeDiscordId(profile?.discord_user_id) || saved.discordId;
+  }else if(profile === undefined && saved){
+    account.displayName = saved.displayName;
+    account.discordId = saved.discordId || account.discordId;
+  }
+  // The player page is looked up by Discord ID; ask again only if the profile gave a different one.
+  const playerUrl = shownUrlLookup && account.discordId === shown.discordId
+    ? await shownUrlLookup
+    : await getApprovedPlayerUrl(account.discordId);
+  account.playerUrl = playerUrl ?? (saved?.discordId === account.discordId ? saved.playerUrl : "");
+  account.isAdmin = isAdmin ?? saved?.isAdmin ?? false;
+  return { account, complete: user !== undefined && profile !== undefined && playerUrl !== undefined && isAdmin !== undefined };
+}
+
+function paintSignedOut(menu, signInButton, tournamentEditLink){
+  if(tournamentEditLink){
+    tournamentEditLink.hidden = true;
+    tournamentEditLink.removeAttribute("href");
+  }
+  menu.hidden = true;
+  menu.classList.remove("is-visible");
+  setMenuOpen(menu, false);
+  if(signInButton){
+    signInButton.hidden = false;
+    signInButton.classList.add("is-visible");
+  }
+}
+
+function paintAccount(menu, signInButton, tournamentEditLink, account){
   if(signInButton){
     signInButton.hidden = true;
     signInButton.classList.remove("is-visible");
   }
 
-  let user = session.user;
-  try{
-    const { data: userData, error } = await supabase.auth.getUser();
-    if(!error && userData?.user?.id === session.user.id){
-      user = userData.user;
-    }
-  }catch{
-    // Keep the menu usable with the session user if enrichment fails.
-  }
-
-  const profile = await getProfileForUser(user);
-  const discordId = normalizeDiscordId(profile?.discord_user_id) || getDiscordIdFromUser(user);
-  const displayName = normalizeText(profile?.username) || getMetadataName(user) || "Player";
-  const avatarUrl = getAvatarUrlFromUser(user);
-
   const greeting = menu.querySelector("#topbarUserGreeting");
-  greeting.replaceChildren(
-    document.createTextNode("Hi, "),
-    Object.assign(document.createElement("span"), { className: "user-greeting-name", textContent: displayName })
-  );
+  const greetingName = greeting.querySelector(".user-greeting-name");
+  if(!greetingName){
+    greeting.replaceChildren(
+      document.createTextNode("Hi, "),
+      Object.assign(document.createElement("span"), { className: "user-greeting-name", textContent: account.displayName })
+    );
+  }else if(greetingName.textContent !== account.displayName){
+    greetingName.textContent = account.displayName;
+  }
 
   const avatar = menu.querySelector("#topbarUserAvatar");
   const button = menu.querySelector("#topbarUserMenuBtn");
-  if(avatarUrl){
-    avatar.src = avatarUrl;
+  if(account.avatarUrl){
+    // Leave an avatar that is already showing alone, so repainting does not reload it.
+    if(avatar.getAttribute("src") !== account.avatarUrl) avatar.src = account.avatarUrl;
     avatar.hidden = false;
     button.classList.add("has-avatar");
   }else{
@@ -442,22 +520,20 @@ async function renderTopbarAuth(){
   }
 
   const viewPlayer = menu.querySelector("#viewPlayerPageBtn");
-  const approvedPlayerUrl = await getApprovedPlayerUrl(discordId);
-  viewPlayer.disabled = !discordId;
-  viewPlayer.dataset.playerUrl = approvedPlayerUrl || (discordId ? `/player.html?id=${encodeURIComponent(discordId)}` : "");
+  viewPlayer.disabled = !account.discordId;
+  viewPlayer.dataset.playerUrl = account.playerUrl || (account.discordId ? `/player.html?id=${encodeURIComponent(account.discordId)}` : "");
 
   const playerSettings = menu.querySelector("#playerSettingsBtn");
-  playerSettings.disabled = !discordId;
+  playerSettings.disabled = !account.discordId;
   playerSettings.dataset.settingsUrl = "/player-settings.html";
 
   const adminSettings = menu.querySelector("#adminSettingsBtn");
-  const isAdmin = await getTournamentAdminFlag(supabase);
-  adminSettings.hidden = !isAdmin;
+  adminSettings.hidden = !account.isAdmin;
   adminSettings.dataset.settingsUrl = "/admin/";
 
   const tournamentEditorUrl = tournamentEditorUrlForUser(
     globalThis.location?.pathname,
-    isAdmin,
+    account.isAdmin,
     globalThis.location?.search,
   );
   if(tournamentEditLink){
@@ -471,6 +547,61 @@ async function renderTopbarAuth(){
 
   menu.hidden = false;
   menu.classList.add("is-visible");
+}
+
+let paintCount = 0;
+let shownSession = { userId: undefined, at: 0 };
+
+async function paintSession(session, paint){
+  const menu = ensureTopbarMenu();
+  const signInButton = ensureTopbarSignInButton();
+  const tournamentEditLink = ensureTournamentEditLink();
+  if(!menu) return;
+
+  if(!session?.user){
+    forgetSavedAccount();
+    paintSignedOut(menu, signInButton, tournamentEditLink);
+    return;
+  }
+
+  // Paint at once from the last page's copy, or from the stored session on the first page after signing in.
+  const saved = readSavedAccount(session.user.id);
+  const shown = saved || accountFromUser(session.user, null);
+  paintAccount(menu, signInButton, tournamentEditLink, shown);
+
+  const { account, complete } = await lookUpAccount(session, shown, saved);
+  // A newer paint (another account, or signing out) owns the menu now.
+  if(paint !== paintCount) return;
+  paintAccount(menu, signInButton, tournamentEditLink, account);
+  if(complete){
+    saveAccount(account);
+  }else{
+    // Let the next sign-in event for this account try again instead of waiting out the interval.
+    shownSession.at = 0;
+  }
+}
+
+// The client reports the same session several times while a page loads and again when its tab regains focus.
+// Only a different account, or `refresh`, starts another round of lookups before the interval has passed.
+function showSession(session, { refresh = false } = {}){
+  if(EMBEDDED) return;
+  const userId = session?.user?.id || "";
+  const now = Date.now();
+  if(!refresh && shownSession.userId === userId && (!userId || now - shownSession.at < ACCOUNT_REFRESH_INTERVAL_MS)) return;
+  shownSession = { userId, at: now };
+  paintCount += 1;
+  void paintSession(session, paintCount);
+}
+
+async function showStoredSession(options){
+  let session = null;
+  try{
+    const { data } = await supabase.auth.getSession();
+    session = data?.session || null;
+  }catch{
+    // Treat an unreadable session as signed out.
+  }
+  showSession(session, options);
 }
 
 function bindTopbarMenu(){
@@ -555,22 +686,31 @@ function bindTopbarMenu(){
     menu.hidden = true;
     menu.classList.remove("is-visible");
     if(shouldReturnHomeAfterLogout()){
+      forgetSavedAccount();
       returnHomeAfterLogout();
     }else{
-      void renderTopbarAuth();
+      void showStoredSession({ refresh: true });
     }
   });
 }
 
-mountEventsSidebar({ proSeason: SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON, proStage: SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE, rankedSeason: CURRENT_RANKED_LEAGUE_SEASON, superSeason: SUPER_LEAGUE_SEASON });
+void loadSeasonConfiguration().then((configuration) => {
+  mountEventsSidebar({
+    proSeason: configuration.shotgunProLeagueSeason,
+    proStage: configuration.shotgunProLeagueStage,
+    rankedSeason: configuration.rankedLeagueSeason,
+    superSeason: configuration.superLeagueSeason,
+  });
+});
 ensurePageNavigation();
 bindTopbarMenu();
-void renderTopbarAuth();
+void showStoredSession();
 
-supabase.auth.onAuthStateChange((eventName) => {
+supabase.auth.onAuthStateChange((eventName, session) => {
   if(eventName === "SIGNED_OUT" && shouldReturnHomeAfterLogout()){
+    forgetSavedAccount();
     returnHomeAfterLogout();
     return;
   }
-  void renderTopbarAuth();
+  showSession(session, { refresh: eventName === "USER_UPDATED" });
 });
