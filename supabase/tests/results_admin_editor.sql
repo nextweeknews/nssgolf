@@ -233,6 +233,7 @@ BEGIN
     'private.results_match_side_name(public.results_matches,text)',
     'private.results_match_summary(public.results_matches)',
     'private.results_match_has_withdrawn_side(public.results_matches)',
+    'private.results_validate_undo_match_state()',
     'private.results_admin_log(text,public.results_editions,text,uuid,text,text,jsonb,uuid)',
     'private.results_change(text,bigint,jsonb,jsonb)',
     'private.results_edition_completion(bigint)'
@@ -559,6 +560,51 @@ BEGIN
   END IF;
 END;
 $$;
+
+SAVEPOINT undo_match_state;
+DO $$
+DECLARE
+  ab bigint := pg_temp.tid('match-ab');
+  ava bigint := pg_temp.tid('entry-regular-ava');
+  original_games jsonb := pg_temp.games(ab);
+  void_action uuid;
+  withdrawal_action uuid;
+  clear_action uuid;
+BEGIN
+  IF jsonb_array_length(original_games) = 0 THEN RAISE EXCEPTION 'expected a scored match'; END IF;
+
+  -- The withdrawal skips a match that is already void. Its earlier action
+  -- still matches the recorded rows but can no longer safely restore them.
+  void_action := (pg_temp.call(format($q$SELECT public.results_admin_set_match_result(%s, %s, 'void')$q$,
+    ab, pg_temp.version('results_matches', ab)))->>'action_id')::uuid;
+  withdrawal_action := (pg_temp.call(format('SELECT public.results_admin_set_entry_withdrawn(%s, %s, true)',
+    ava, pg_temp.version('results_stage_entries', ava)))->>'action_id')::uuid;
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_undo(%L)', void_action), '55000', 'undo void after withdrawal');
+  IF pg_temp.games(ab) <> '[]'::jsonb OR (SELECT outcome FROM public.results_matches WHERE id = ab) <> 'void'
+    OR NOT (SELECT withdrawn FROM public.results_stage_entries WHERE id = ava)
+    OR EXISTS (SELECT 1 FROM private.results_admin_action_logs WHERE target_action_id = void_action)
+  THEN RAISE EXCEPTION 'refused void undo changed the match, withdrawal or audit history'; END IF;
+
+  PERFORM pg_temp.call(format('SELECT public.results_admin_undo(%L)', withdrawal_action));
+  PERFORM pg_temp.call(format('SELECT public.results_admin_undo(%L)', void_action));
+  IF pg_temp.games(ab) <> original_games THEN RAISE EXCEPTION 'expected the scored match back'; END IF;
+
+  -- Undoing a clearance changes only game rows. Its parent may since have been voided.
+  clear_action := (pg_temp.call(format($q$SELECT public.results_admin_set_match_games(%s, %s, '[]')$q$,
+    ab, pg_temp.version('results_matches', ab)))->>'action_id')::uuid;
+  void_action := (pg_temp.call(format($q$SELECT public.results_admin_set_match_result(%s, %s, 'void')$q$,
+    ab, pg_temp.version('results_matches', ab)))->>'action_id')::uuid;
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_undo(%L)', clear_action), '55000', 'undo game clearance after void');
+  IF pg_temp.games(ab) <> '[]'::jsonb OR (SELECT outcome FROM public.results_matches WHERE id = ab) <> 'void'
+    OR EXISTS (SELECT 1 FROM private.results_admin_action_logs WHERE target_action_id = clear_action)
+  THEN RAISE EXCEPTION 'refused game undo changed the match or audit history'; END IF;
+
+  PERFORM pg_temp.call(format('SELECT public.results_admin_undo(%L)', void_action));
+  PERFORM pg_temp.call(format('SELECT public.results_admin_undo(%L)', clear_action));
+  IF pg_temp.games(ab) <> original_games THEN RAISE EXCEPTION 'expected the cleared games back'; END IF;
+END;
+$$;
+ROLLBACK TO SAVEPOINT undo_match_state;
 \echo ok 5 - match results validate, decide the bracket, refuse a stale version, and void removes games undoably
 
 -- ---------------------------------------------------------------------------
