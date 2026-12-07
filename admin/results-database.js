@@ -24,7 +24,8 @@ import {
   parseResultCell,
   parseScoreInput,
   parseStrokeScore,
-  planMatchSave,
+  orderedMatchDrafts,
+  saveMatchDraft,
   saveResultCalls,
   rpcErrorMessage,
   settledConfirmPrompt,
@@ -34,7 +35,7 @@ import {
   standingPlayers,
   strokeChanges,
   strokeStageModel,
-} from "/admin/results-database-core.mjs?v=20261207-all-competitions";
+} from "/admin/results-database-core.mjs?v=20261207-bracket-drafts";
 
 const supabase = createBrowserSupabaseClient();
 const embedded = new URL(globalThis.location.href).searchParams.get("embed") === "1";
@@ -210,9 +211,13 @@ async function loadEditions(){
   )));
 }
 
+function fetchEdition(){
+  return rpc("results_admin_edition", { p_competition:state.route.competition, p_edition:state.route.edition });
+}
+
 async function loadEdition(){
   state.payload = state.route.edition
-    ? await rpc("results_admin_edition", { p_competition:state.route.competition, p_edition:state.route.edition })
+    ? await fetchEdition()
     : null;
   const stages = editableStages(state.payload);
   const current = CURRENT_PERIODS[state.route.competition];
@@ -472,6 +477,7 @@ function matchRow(row, model, { showScore, showOverride }){
   tr.append(element("td", { className:"results-db-result" }, [
     element("span", { className:`results-db-chip ${chipClass}`, text:matchResultLabel(row, model) }),
     error ? element("span", { className:"results-db-row-error", text:error }) : null,
+    error && edit ? element("button", { className:"editor-button", text:"Discard draft", attrs:{ type:"button", "data-discard-match":row.id } }) : null,
   ]));
   tr.append(element("td", {}, [outcomeSelect(row, edit)]));
   if(showOverride) tr.append(element("td", {}, [overrideSelect(row, edit)]));
@@ -622,7 +628,7 @@ async function saveMatches(){
   const rows = new Map(matchRows(state.model).map((row) => [row.id, row]));
   const players = new Map(standingPlayers(state.model).map((player) => [player.entryId, player]));
   const plans = [];
-  for(const [matchId, edit] of state.matchEdits){
+  for(const [matchId, edit] of orderedMatchDrafts(state.payload.matches, state.matchEdits)){
     const row = rows.get(matchId);
     if(!row){
       state.rowErrors.set(matchId, "This match is no longer present. Reload before editing.");
@@ -633,7 +639,7 @@ async function saveMatches(){
       state.rowErrors.set(matchId, values.errors.join(" "));
       continue;
     }
-    plans.push({ key:matchId, edits:state.matchEdits, edit, calls:planMatchSave({ ...row, version:edit.version }, state.model, values) });
+    plans.push({ key:matchId, edits:state.matchEdits, edit, row });
   }
   for(const [entryId, edit] of state.standingEdits){
     const player = players.get(entryId);
@@ -653,12 +659,17 @@ async function saveMatches(){
   let saved = 0;
   for(const plan of plans){
     try{
-      await saveResultCalls(plan.calls, plan.edit, rpc);
+      if(plan.row){
+        await saveMatchDraft(plan.row, state.model, plan.edit, rpc, async () =>
+          matchStageModel(await fetchEdition(), state.stageId, { retainedColumns:state.model.columns }));
+      }else{
+        await saveResultCalls(plan.calls, plan.edit, rpc);
+      }
       plan.edits.delete(plan.key);
       saved += 1;
     }catch(error){
       state.rowErrors.set(plan.errorKey ?? plan.key, rpcErrorMessage(error));
-      if(isConflictError(error)) plan.edits.delete(plan.key);
+      if(!plan.row && isConflictError(error)) plan.edits.delete(plan.key);
     }
   }
   return { saved, failed:plans.length - saved, noun:["result", "results"] };
@@ -792,8 +803,10 @@ tables.addEventListener("input", (event) => {
   const edit = readMatchRow(tr, row);
   const values = matchEditFromInputs(row, state.model, edit);
   if(target.dataset.part) target.setCustomValidity(cellError(target.value));
-  if(matchIsDirty(row, values) || values.errors.length) state.matchEdits.set(matchId, { ...edit, version:state.matchEdits.get(matchId)?.version ?? row.version });
-  else state.matchEdits.delete(matchId);
+  if(matchIsDirty(row, values) || values.errors.length){
+    const previous = state.matchEdits.get(matchId);
+    state.matchEdits.set(matchId, { ...edit, version:previous?.version ?? row.version, baseline:previous ? previous.baseline : row.baseline });
+  }else state.matchEdits.delete(matchId);
   tr.classList.toggle("is-dirty", state.matchEdits.has(matchId));
   const voided = edit.outcome === "void";
   tr.querySelectorAll("input[data-part]").forEach((input) => { input.disabled = !row.editable || voided; });
@@ -810,6 +823,15 @@ tables.addEventListener("keydown", (event) => {
   }
 });
 tables.addEventListener("click", (event) => {
+  const discard = event.target.closest("button[data-discard-match]");
+  if(discard){
+    if(state.busy) return;
+    const id = Number(discard.dataset.discardMatch);
+    state.matchEdits.delete(id);
+    state.rowErrors.delete(id);
+    render();
+    return;
+  }
   if(event.target.closest("button[data-add-player]")){
     addPlayer();
     return;

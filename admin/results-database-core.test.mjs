@@ -23,7 +23,9 @@ import {
   parseResultCell,
   parseScoreInput,
   parseStrokeScore,
+  orderedMatchDrafts,
   planMatchSave,
+  saveMatchDraft,
   saveResultCalls,
   resultCellText,
   rpcErrorMessage,
@@ -673,4 +675,56 @@ test("retains the acknowledged match version when the game save has to be retrie
   });
   assert.deepEqual(requests, [[match.fn, 50], [games.fn, 51], [games.fn, 51]]);
   assert.equal(draft.version, 52);
+});
+
+test("saving the semifinal and final together keeps the final draft in either input order", async () => {
+  for(const inputOrder of [[203, 201], [201, 203]]){
+    const payload = superLeaguePayload();
+    const model = matchStageModel(payload, 13);
+    const row = (id) => matchRows(model).find((match) => match.id === id);
+    const drafts = new Map(inputOrder.map((id) => [id, {
+      version:row(id).version, baseline:row(id).baseline, text:{ score:{ a:"4", b:"1" } },
+    }]));
+    const requests = [];
+    const rpc = async (fn, args) => {
+      assert.equal(fn, "results_admin_set_match_result");
+      const match = payload.matches.find((m) => m.id === args.p_match_id);
+      requests.push([match.id, args.p_expected_version]);
+      if(args.p_expected_version !== match.row_version) throw { code:"PT409" };
+      match.score_a = args.p_score_a;
+      match.score_b = args.p_score_b;
+      if(match.id === 201) payload.matches.find((m) => m.id === 203).row_version++;
+      return { row_version:++match.row_version };
+    };
+    for(const [id, draft] of orderedMatchDrafts(payload.matches, drafts)){
+      await saveMatchDraft(row(id), model, draft, rpc, async () => matchStageModel(payload, 13));
+    }
+    assert.deepEqual(requests, [[201, 601], [203, 603], [203, 604]]);
+    assert.equal(payload.matches.find((m) => m.id === 203).score_a, 4);
+  }
+});
+
+test("a stale final draft keeps its values and never overwrites new opponents, scores or games", async () => {
+  for(const change of ["swapped sides", "unresolved side", "saved score", "saved game"]){
+    const payload = superLeaguePayload();
+    const model = matchStageModel(payload, 13);
+    const row = matchRows(model).find((m) => m.id === 203);
+    const draft = { version:row.version, baseline:row.baseline, text:{ score:{ a:"4", b:"1" } } };
+    const original = structuredClone(draft);
+    const final = payload.matches.find((m) => m.id === 203);
+    const pairing = payload.bracket_state.find((m) => m.match_id === final.id);
+    final.row_version++;
+    if(change === "swapped sides") [pairing.a_entrant_id, pairing.b_entrant_id] = [pairing.b_entrant_id, pairing.a_entrant_id];
+    if(change === "unresolved side") pairing.a_entrant_id = null;
+    if(change === "saved score") final.score_b = 3;
+    if(change === "saved game") payload.match_games.push({ match_id:final.id, kind:"round", game_number:1, score_a:-2, score_b:-3 });
+    let attempts = 0;
+    const rpc = async () => { attempts++; throw { code:"PT409" }; };
+    const reload = async () => matchStageModel(payload, 13);
+    await assert.rejects(saveMatchDraft(row, model, draft, rpc, reload), /Your draft is still here/, change);
+    const refreshed = await reload();
+    await assert.rejects(saveMatchDraft(matchRows(refreshed).find((m) => m.id === 203), refreshed, draft, rpc, reload), /Your draft is still here/, change);
+    assert.deepEqual(draft, original);
+    assert.equal(attempts, 1);
+  }
 });

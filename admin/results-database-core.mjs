@@ -194,6 +194,23 @@ function gameColumns(games, scoring, extraGames, competition, stageKey, retained
   })));
 }
 
+// A feeder edit advances every downstream version, even when the same players
+// advance. Only a fully resolved pairing with identical saved results can be
+// retried automatically. The next write still checks the fresh row version.
+function bracketDraftBaseline(match, sides, games){
+  if(!match.a_from_match_id && !match.b_from_match_id) return null;
+  const pairing = ["a", "b"].map((side) => [
+    sides?.[`${side}_entrant_id`], sides?.[`${side}_team_id`], sides?.[`${side}_is_bye`],
+  ]);
+  if(pairing.some((side) => !side.some(Boolean))) return null;
+  const scores = (row) => [row.score_a, row.score_a_text, row.score_b, row.score_b_text];
+  return JSON.stringify([
+    pairing, match.a_from_match_id, match.a_from_outcome, match.b_from_match_id, match.b_from_outcome,
+    match.outcome, match.forfeit_side, match.winner_override, scores(match),
+    games.map((game) => [game.kind, game.game_number, ...scores(game)]),
+  ]);
+}
+
 export function matchStageModel(payload, stageId, { extraGames = 0, retainedColumns = [] } = {}){
   const stage = (payload?.stages ?? []).find((candidate) => candidate.id === stageId);
   if(!stage || stage.format === "field" || stageScreen(stage) !== "matches") return null;
@@ -238,6 +255,7 @@ export function matchStageModel(payload, stageId, { extraGames = 0, retainedColu
     return {
       id:match.id,
       version:match.row_version,
+      baseline:bracketDraftBaseline(match, state, games),
       matchKey:match.match_key,
       sortOrder:match.sort_order,
       roundCode:match.round_code ?? "",
@@ -458,6 +476,46 @@ export async function saveResultCalls(calls, draft, rpc){
     const expected = args.p_expected_version === "previous" ? draft.version : args.p_expected_version;
     const result = await rpc(fn, { ...args, p_expected_version:expected });
     draft.version = result.row_version;
+  }
+}
+
+// A user can enter the final before the semifinal. Visit feeders (including
+// unedited intermediate rounds) first so the final is saved for the right sides.
+export function orderedMatchDrafts(matches, drafts){
+  const byMatch = byId(matches);
+  const visited = new Set();
+  const ordered = [];
+  function visit(id){
+    if(!id || visited.has(id)) return;
+    visited.add(id);
+    const match = byMatch.get(id);
+    visit(match?.a_from_match_id);
+    visit(match?.b_from_match_id);
+    if(drafts.has(id)) ordered.push([id, drafts.get(id)]);
+  }
+  for(const id of drafts.keys()) visit(id);
+  return ordered;
+}
+
+export async function saveMatchDraft(row, model, draft, rpc, reloadModel){
+  const conflict = "This match changed. Your draft is still here. Discard the draft to use the current players and scores.";
+  async function save(current, currentModel){
+    if(!current?.editable || (current.version !== draft.version && (!draft.baseline || current.baseline !== draft.baseline))){
+      throw new Error(conflict);
+    }
+    const edit = matchEditFromInputs(current, currentModel, draft);
+    if(edit.errors.length) throw new Error(edit.errors.join(" "));
+    await saveResultCalls(planMatchSave(current, currentModel, edit), draft, rpc);
+  }
+  const initialVersion = draft.version;
+  try{
+    await save(row, model);
+  }catch(error){
+    if(!isConflictError(error)) throw error;
+    if(!draft.baseline || draft.version !== initialVersion) throw new Error(conflict);
+    const latest = await reloadModel();
+    const current = matchRows(latest).find((candidate) => candidate.id === row.id);
+    await save(current, latest);
   }
 }
 

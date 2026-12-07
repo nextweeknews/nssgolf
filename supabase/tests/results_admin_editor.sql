@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
-\echo 1..15
+\echo 1..16
 
 -- Results database admin editor: authorization, validation, concurrent-change
 -- refusal, audit rows and undo. Every results row here is invented. The
@@ -1389,5 +1389,44 @@ SELECT pg_temp.check_bracket_undo('match_result');
 ROLLBACK TO SAVEPOINT bracket_undo_fixture;
 SELECT pg_temp.check_bracket_undo('match_games');
 \echo ok 15 - undo cannot restore an individual game after the winner and loser swap sides
+
+-- Casey already plays elsewhere in the edition. Clearing two scores together
+-- must undo atomically, even if only one player's stage entry disappeared.
+DO $$
+DECLARE
+  stage bigint := pg_temp.tid('stage-stage-1');
+  casey bigint := pg_temp.tid('casey');
+  ava bigint := pg_temp.tid('ava');
+  added uuid;
+  cleared uuid;
+  changes jsonb;
+  previous_score integer;
+BEGIN
+  PERFORM pg_temp.login('10000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-00000000ad01');
+  added := (pg_temp.call(format('SELECT public.results_admin_add_stroke_player(%s, %L)', stage, 'Casey Charlie'))->>'action_id')::uuid;
+  PERFORM pg_temp.call(format($q$SELECT public.results_admin_set_stroke_rounds(%s,
+    '[{"entrant_id": %s, "round_key":"1-1", "expected_version":null, "score":-2}]')$q$, stage, casey));
+  SELECT score INTO STRICT previous_score FROM public.results_stroke_rounds
+    WHERE stage_id = stage AND entrant_id = ava AND round_key = '1-1';
+  SELECT jsonb_agg(jsonb_build_object('entrant_id', entrant_id, 'round_key', round_key,
+    'expected_version', row_version, 'score', NULL) ORDER BY entrant_id)
+    INTO changes FROM public.results_stroke_rounds
+    WHERE stage_id = stage AND entrant_id IN (casey, ava) AND round_key = '1-1';
+  cleared := (pg_temp.call(format('SELECT public.results_admin_set_stroke_rounds(%s, %L)', stage, changes))->>'action_id')::uuid;
+  PERFORM pg_temp.call(format('SELECT public.results_admin_undo(%L)', added));
+
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_undo(%L)', cleared), '55000', 'restore scores after a stage entry was removed');
+  IF EXISTS (SELECT 1 FROM public.results_stroke_rounds WHERE stage_id = stage AND entrant_id IN (casey, ava) AND round_key = '1-1')
+    OR EXISTS (SELECT 1 FROM private.results_admin_action_logs WHERE target_action_id = cleared OR (id = cleared AND undone_at IS NOT NULL))
+  THEN RAISE EXCEPTION 'refused undo partially restored scores or consumed the action'; END IF;
+
+  PERFORM pg_temp.call(format('SELECT public.results_admin_add_stroke_player(%s, %L)', stage, 'Casey Charlie'));
+  PERFORM pg_temp.call(format('SELECT public.results_admin_undo(%L)', cleared));
+  IF (SELECT score FROM public.results_stroke_rounds WHERE stage_id = stage AND entrant_id = casey AND round_key = '1-1') IS DISTINCT FROM -2
+    OR (SELECT score FROM public.results_stroke_rounds WHERE stage_id = stage AND entrant_id = ava AND round_key = '1-1') IS DISTINCT FROM previous_score
+  THEN RAISE EXCEPTION 'undo did not restore both scores after the stage entry returned'; END IF;
+END;
+$$;
+\echo ok 16 - undo restores cleared stroke scores only when all players still have entries in that stage
 
 ROLLBACK;
