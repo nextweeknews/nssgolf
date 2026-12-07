@@ -1,0 +1,202 @@
+/* Shared site theme for every page below the homepage.
+   Flat dark system, matching the homepage league dashboard (home-leagues.css): solid surfaces
+   separated by hairlines, no glows, gradients or floating cards. Content runs the full width of the
+   window; each page opens with a banner in its league or event colour, and that colour is then
+   used sparingly: a faint tint in the page band and panel headers, and the active tab rule.
+
+   Opt in with <body class="site-page" data-theme="…">. Link this file before the page's own
+   <style> so page rules can refine the shared components. */
+
+/* ---------- Tokens ---------- */
+.site-page{
+  --bg:#0d1320;--chrome:#090e18;--surface:#131b2a;--surface-2:#1a2335;--hover:#1e283c;
+  --line:#222d42;--line-strong:#2e3b55;
+  --text:#e8edf5;--text-2:#a3b0c4;--text-3:#6f7d93;
+  --gold:#d6a935;--silver:#a9b4c2;--bronze:#c07c48;
+  --good:#6ed6ae;--warn:#e7c46b;--bad:#f48d90;--focus:#71e6c0;--discord:#5865f2;
+  /* Leagues and data pages. */
+  --c-ranked:#38b6ff;--c-resort:#ff5249;--c-nss:#0c9ec9;--c-pro:#229a4c;--c-super:#a98bf0;--c-gpi:#4ade80;--c-records:#2dd4bf;
+  --resort-from:#ff3940;--resort-to:#ff6c53;--nss-from:#0281c9;--nss-to:#16bac9;
+  /* Events take the colours they carry in the sidebar. */
+  --c-worldopen:#62ca9f;--c-lightning:#e2d76d;--c-noptational:#9b9fe8;--c-championship:#9cdb84;--c-masters:#e5bd6c;--c-worldcup:#79a7f2;
+  --c-neutral:#7f93b3;
+  /* Standings zones. */
+  --zone-gold:var(--gold);--zone-green:#2fb36b;--zone-blue:#3b8fe0;--zone-orange:#e08a2f;--zone-red:#d94a4a;
+  /* Layout rhythm, shared by the banner, tabs and bands so their edges line up. */
+  --band-pad-y:28px;--band-pad-x:28px;--grid-gap:16px;
+  --theme:var(--c-neutral);--head-bg:color-mix(in srgb,var(--theme) 9%,var(--surface));
+
+  margin:0;min-height:100vh;background:var(--bg);background-image:none;color:var(--text);
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  scrollbar-color:var(--line-strong) var(--bg)
+}
+html:has(body.site-page){background:#0d1320}
+.site-page,.site-page *,.site-page *::before,.site-page *::after{box-sizing:border-box}
+.site-page [hidden]{display:none !important}
+
+.site-page[data-theme="ranked"]{--theme:var(--c-ranked)}
+.site-page[data-theme="pro"]{--theme:var(--c-pro)}
+.site-page[data-theme="super"]{--theme:var(--c-super)}
+.site-page[data-theme="gpi"]{--theme:var(--c-gpi)}
+.site-page[data-theme="records"]{--theme:var(--c-records)}
+.site-page[data-theme="worldopen"]{--theme:var(--c-worldopen)}
+.site-page[data-theme="lightning"]{--theme:var(--c-lightning)}
+.site-page[data-theme="noptational"]{--theme:var(--c-noptational)}
+.site-page[data-theme="championship"]{--theme:var(--c-championship)}
+.site-page[data-theme="masters"]{--theme:var(--c-masters)}
+.site-page[data-theme="worldcup"]{--theme:var(--c-worldcup)}
+
+/* ---------- Page chrome ---------- */
+.site-page .topbar{position:sticky;top:0;z-index:30;background:var(--chrome);border-bottom:1px solid var(--line);-webkit-backdrop-filter:none;backdrop-filter:none}
+.site-page .topbar-inner{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;max-width:none;margin:0;padding:14px 18px}
+.site-page :is(a,button,select,input,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* Content spans the window (beside the sidebar on desktop); nothing is boxed into a centred card. */
+body.site-page:has(.topbar)>main,.site-main{display:block;width:auto;max-width:none;min-width:0;margin:0;padding:0}
+
+/* ---------- Banner ----------
+   Logo or wordmark on the left, the season or stage centred as the headline, controls on the right.
+   Drop artwork in with --banner-art (e.g. --banner-art:url(/images/masters-banner.png)). */
+.site-banner{
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px 20px;min-height:84px;margin:0;padding:16px var(--band-pad-x);
+  background:var(--banner-art,none) right center/cover no-repeat,linear-gradient(90deg,color-mix(in srgb,var(--theme) 30%,#070b14),color-mix(in srgb,var(--theme) 12%,#070b14) 70%);
+  border-bottom:3px solid var(--theme)
+}
+.site-banner-brand{grid-column:1;justify-self:start;display:flex;align-items:center;gap:12px;min-width:0;margin:0;font:inherit}
+.site-banner-logo{display:block;width:auto;height:52px}
+/* League artwork carries glow padding around the mark; these sizes crop it back to the visible logo. */
+.site-banner-logo[data-logo="ranked"]{height:84px;margin:-16px -8px -16px -1px}
+.site-banner-logo[data-logo="pro"]{height:82px;margin:-15px -9px -15px -1px}
+.site-banner-logo[data-logo="super"]{height:102px;margin:-25px -17px -25px -1px}
+/* Pages without artwork use a text wordmark, lightly tinted with the page colour. */
+.site-banner-title{margin:0;color:color-mix(in srgb,var(--theme) 22%,#fff);font-size:24px;font-weight:900;letter-spacing:.04em;line-height:1.05;text-transform:uppercase}
+.site-banner-kicker{display:block;margin:0 0 4px;color:var(--theme);font-size:11px;font-weight:800;letter-spacing:.14em;line-height:1;text-transform:uppercase}
+.site-banner-headline{grid-column:2;justify-self:center;margin:0;color:#fff;font-size:24px;font-weight:800;letter-spacing:.06em;line-height:1.1;text-align:center;text-transform:uppercase;white-space:nowrap}
+.site-banner-actions{grid-column:3;justify-self:end;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px 12px;min-width:0}
+
+/* ---------- Tabs ----------
+   Page sections sit in a strip under the banner; the active tab carries the page colour.
+   The Radix tab bundles (Super League, World Cup, Championship, Noptational) render their own
+   class names, so those are styled here alongside .site-tabs / .site-tab. */
+:is(.superleague-tabs-root,.worldcup-tabs-root,.nopt-tabs-root){display:block;width:100%;min-width:0;margin:0;padding:0}
+:is(.site-tabs,.superleague-tabs-list,.worldcup-tabs-list,.nopt-tabs-list){display:flex;gap:0;margin:0;padding:0 calc(var(--band-pad-x) - 16px);overflow-x:auto;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--chrome);box-shadow:none;scrollbar-width:none}
+:is(.site-tabs,.superleague-tabs-list,.worldcup-tabs-list,.nopt-tabs-list)::-webkit-scrollbar{display:none}
+:is(.site-tab,.superleague-tabs-trigger,.worldcup-tabs-trigger,.nopt-tabs-trigger){position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:46px;margin:0 0 -1px;padding:0 16px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;box-shadow:none;color:var(--text-2);font:inherit;font-size:13px;font-weight:700;letter-spacing:.06em;line-height:1;text-decoration:none;text-transform:uppercase;white-space:nowrap;cursor:pointer}
+:is(.site-tab,.superleague-tabs-trigger,.worldcup-tabs-trigger,.nopt-tabs-trigger):hover{color:var(--text)}
+:is(.site-tab,.superleague-tabs-trigger,.worldcup-tabs-trigger,.nopt-tabs-trigger):is([aria-selected="true"],[aria-current="page"],[data-state="active"],.is-active){color:#fff;border-bottom-color:var(--theme)}
+/* A second level of tabs inside a band (for example qualifier views): lighter, on the band itself. */
+.site-tabs.is-sub{padding:0;background:none}
+.site-tabs.is-sub .site-tab{min-height:38px;padding:0 12px;font-size:12px}
+
+/* ---------- Bands, grids and headings ---------- */
+.site-band{min-width:0;padding:var(--band-pad-y) var(--band-pad-x);background:color-mix(in srgb,var(--theme) 4%,var(--bg));container-type:inline-size}
+.site-band+.site-band{border-top:1px solid var(--line)}
+.site-band.is-flush{padding:0}
+.site-band.is-plain{background:var(--bg)}
+.site-grid{display:grid;gap:var(--grid-gap);align-items:start;min-width:0}
+.site-grid.cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.site-grid.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.site-grid.cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@container (max-width:1040px){.site-grid.cols-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:780px){.site-grid:is(.cols-2,.cols-3,.cols-4){grid-template-columns:minmax(0,1fr)}}
+.site-section-title{margin:0 0 12px;color:var(--text);font-size:13px;font-weight:800;letter-spacing:.08em;line-height:1.2;text-transform:uppercase}
+.site-note{margin:0;color:var(--text-2);font-size:13px;line-height:1.6}
+.site-note.is-small{color:var(--text-3);font-size:11px}
+
+/* ---------- Panels ---------- */
+.site-panel{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:none}
+.site-panel-heading{display:flex;align-items:center;justify-content:center;gap:12px;min-height:44px;margin:0;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--head-bg);color:var(--text);font-size:13px;font-weight:800;letter-spacing:.08em;line-height:1.1;text-align:center;text-transform:uppercase}
+.site-panel-heading :is(h2,h3,h4){margin:0;font:inherit;letter-spacing:inherit}
+.site-panel-heading.is-split{justify-content:space-between;text-align:left}
+.site-panel-body{padding:16px}
+.site-panel-footer{padding:11px 16px;border-top:1px solid var(--line);color:var(--text-3);font-size:11px;line-height:1.5}
+
+/* ---------- Tables: one shared standings treatment ---------- */
+.site-table-scroll{min-width:0;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+.site-table{width:100%;border-collapse:collapse;border-spacing:0;margin:0;color:var(--text);font-variant-numeric:tabular-nums}
+.site-table th{height:32px;padding:0 8px;background:none;border:0;border-bottom:1px solid var(--line-strong);border-radius:0;color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.04em;line-height:1.2;text-align:center;text-transform:uppercase;white-space:nowrap}
+.site-table td{height:36px;padding:0 8px;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;color:var(--text);font-size:13px;font-weight:500;text-align:center}
+.site-table tbody tr:last-child td{border-bottom:0}
+.site-table tbody tr:hover td{background:var(--hover)}
+.site-table :is(th,td).is-left{text-align:left}
+.site-table :is(th,td).is-right{text-align:right}
+.site-table td.is-rank{color:var(--text-2);font-weight:600}
+.site-table td.is-strong{font-weight:700}
+.site-table td.is-muted{color:var(--text-2)}
+/* Medal and qualifying rows carry a faint wash; the cutoff is a rule under the last qualifier. */
+.site-table tr.is-gold td{background:color-mix(in srgb,var(--gold) 9%,var(--surface))}
+.site-table tr.is-silver td{background:color-mix(in srgb,var(--silver) 7%,var(--surface))}
+.site-table tr.is-bronze td{background:color-mix(in srgb,var(--bronze) 8%,var(--surface))}
+.site-table tr.is-qualified td{background:color-mix(in srgb,var(--qualifier,var(--theme)) 5%,var(--surface))}
+.site-table tr.is-qualified+tr:not(.is-qualified) td{border-top:2px solid var(--qualifier,var(--theme))}
+/* A table laid straight into a flush band runs edge to edge; its outer cells keep the band gutter. */
+.site-band.is-flush .site-table :is(th,td):first-child{padding-left:var(--band-pad-x)}
+.site-band.is-flush .site-table :is(th,td):last-child{padding-right:var(--band-pad-x)}
+.site-band.is-flush .site-table tbody tr:last-child td{border-bottom:1px solid var(--line)}
+
+.site-player{display:flex;align-items:center;gap:8px;min-width:0;color:inherit;text-decoration:none}
+.site-player img{flex:none;width:24px;height:24px;border-radius:50%;object-fit:cover;background:var(--surface-2)}
+.site-player span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.site-player:any-link:hover span{text-decoration:underline}
+
+.site-zone-badge{display:inline-grid;place-items:center;min-width:24px;height:22px;padding:0 4px;border-radius:4px;background:var(--zone,var(--surface-2));color:#10151f;font-weight:700}
+.site-legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin:14px 0 0;padding:0;list-style:none;color:var(--text-2);font-size:12px}
+.site-legend li{display:inline-flex;align-items:center;gap:8px}
+.site-legend li::before{content:"";width:12px;height:12px;border-radius:3px;background:var(--zone,var(--theme))}
+
+/* ---------- Bracket matches ---------- */
+.site-match{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.site-match-row{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 10px;color:var(--text-2);font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+.site-match-row+.site-match-row{border-top:1px solid var(--line)}
+.site-match-row.is-winner{background:color-mix(in srgb,var(--theme) 8%,var(--surface));color:#fff;font-weight:700}
+.site-round-title{margin:0 0 10px;color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.08em;text-align:center;text-transform:uppercase}
+
+/* ---------- Controls ---------- */
+.site-field{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.site-field-label{color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.site-select,.site-input,.site-button{min-height:36px;border:1px solid var(--line-strong);border-radius:6px;background-color:var(--surface-2);color:var(--text);font:inherit;font-size:13px;font-weight:600;line-height:1.2;letter-spacing:0;text-transform:none;box-shadow:none}
+/* The trailing chevron and its spacing come from the shared select rule in site-topbar.css. */
+.site-select{padding-block:0;padding-inline-start:10px;cursor:pointer}
+.site-input{width:100%;padding:0 12px;background-color:var(--surface);font-weight:500}
+.site-input::placeholder{color:var(--text-3);font-weight:500;letter-spacing:0;text-transform:none}
+textarea.site-input{padding:10px 12px;line-height:1.5}
+.site-select:hover,.site-button:hover{background-color:var(--hover)}
+.site-select:focus,.site-input:focus{border-color:var(--theme);outline:none}
+.site-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;text-decoration:none;white-space:nowrap;cursor:pointer}
+.site-button.is-primary{border-color:var(--text);background-color:var(--text);color:#10151f}
+.site-button.is-primary:hover{border-color:#fff;background-color:#fff}
+.site-button.is-discord{border-color:var(--discord);background-color:var(--discord);color:#fff}
+.site-button.is-discord:hover{border-color:#4752c4;background-color:#4752c4}
+.site-button.is-danger{border-color:color-mix(in srgb,var(--bad) 55%,var(--line-strong));color:var(--bad)}
+.site-button:disabled,.site-select:disabled,.site-input:disabled{opacity:.55;cursor:not-allowed}
+.site-link{display:inline-flex;align-items:center;gap:6px;padding:6px 0;border:0;background:none;color:var(--text);font:inherit;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap;cursor:pointer}
+.site-link:hover{color:#fff;text-decoration:underline;text-underline-offset:3px}
+.site-chip{display:inline-flex;align-items:center;gap:6px;min-height:22px;padding:0 8px;border-radius:4px;background:var(--surface-2);color:var(--text-2);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+
+/* ---------- Status ---------- */
+.site-status{margin:0;padding:20px 16px;color:var(--text-2);font-size:13px;line-height:1.7}
+.site-status.is-error{color:var(--bad)}
+.site-status.is-center{text-align:center}
+
+/* ---------- Responsive rhythm ---------- */
+@media(min-width:761px) and (max-width:1099px){
+  .site-page{--band-pad-x:22px}
+  .site-banner-headline{font-size:20px}
+}
+@media(max-width:760px){
+  .site-page{--band-pad-y:20px;--band-pad-x:12px;--grid-gap:12px}
+  /* Narrow banners: brand and controls share the top row; the headline gets its own centred row. */
+  .site-banner{grid-template-columns:minmax(0,1fr) auto;gap:10px;min-height:0;padding:14px var(--band-pad-x)}
+  .site-banner-brand{grid-area:1/1}
+  .site-banner-actions{grid-area:1/2}
+  .site-banner-headline{grid-area:2/1/auto/-1;font-size:17px;white-space:normal}
+  .site-banner-logo{height:44px}
+  .site-banner-logo[data-logo="ranked"]{height:71px;margin:-14px -7px -13px -1px}
+  .site-banner-logo[data-logo="pro"]{height:70px;margin:-13px -8px -13px -1px}
+  .site-banner-logo[data-logo="super"]{height:86px;margin:-21px -14px -21px -1px}
+  .site-banner-title{font-size:19px}
+  :is(.site-tabs,.superleague-tabs-list,.worldcup-tabs-list,.nopt-tabs-list){padding:0 calc(var(--band-pad-x) - 8px)}
+  :is(.site-tab,.superleague-tabs-trigger,.worldcup-tabs-trigger,.nopt-tabs-trigger){min-height:42px;padding:0 10px;font-size:12px}
+  .site-tabs.is-sub{padding:0}
+  .site-grid:is(.cols-2,.cols-3,.cols-4){grid-template-columns:minmax(0,1fr)}
+}

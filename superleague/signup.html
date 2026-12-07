@@ -8,251 +8,36 @@
   <link rel="icon" href="/logos/golf.png" />
   <title>NSS Golf Super League - Sign Up</title>
 
+  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e">
   <style>
-    :root{
-      --bg1:#061C3B; --bg2:#04142E; --bg3:#020B18;
+    /* Super League qualifiers sign-up, built on site-theme.css: the league banner, then one band
+       holding the form at a comfortable width. */
+    .signup-band{display:grid;gap:20px}
+    .signup-intro{display:grid;gap:6px;max-width:75ch}
+    .signup-intro .site-section-title{margin:0}
+    .signup-panel{max-width:720px}
 
-      --card-bg: rgba(15,23,42,1);
-      --card-shadow: 0 32px 32px rgba(0,0,0,0.65);
+    form{display:grid;gap:20px}
+    .form-grid{display:grid;gap:18px}
+    .field{display:grid;gap:8px}
+    .field label{color:var(--text);font-size:13px;font-weight:600;line-height:1.4}
+    .field .site-select{width:100%}
 
-      --text: #e9eef8;
-      --title: #c7d7ff;
-      --muted: #9ca3c7;
-      --field-bg: rgba(15,23,42,0.6);
-      --field-border: rgba(148,163,184,0.35);
-      --field-border-focus: rgba(147,197,253,0.8);
-      --btn-bg: rgba(255,255,255,0.06);
-      --btn-bg-hover: rgba(255,255,255,0.10);
-      --btn-border: rgba(255,255,255,0.15);
-      --btn-border-hover: rgba(255,255,255,0.28);
-    }
+    .actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+    .note{margin:0;color:var(--text-3);font-size:12px;line-height:1.5}
 
-    *{ box-sizing:border-box; }
-    html{
-      background-color: var(--bg3);
-    }
-    body{
-      margin:0;
-      min-height:100vh;
-      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-      color: var(--text);
-      background-color: var(--bg3);
-      background-image: linear-gradient(to bottom, var(--bg1), var(--bg2), var(--bg3));
-    }
+    .success{display:none;max-width:720px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--good) 40%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--good) 8%,var(--surface));color:var(--text)}
+    .success.show{display:block}
+    .success .note{color:var(--text-2);font-size:13px}
+    .success strong{color:#fff}
 
-    .topbar{
-      position: sticky; top:0; z-index:10;
-      border-bottom: 1px solid rgba(255,255,255,.10);
-      background: rgba(3,18,42,.70);
-      backdrop-filter: blur(10px);
-    }
-    .topbar-inner{
-      max-width:1100px;
-      margin:0 auto;
-      padding: 14px 18px;
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:12px;
-      flex-wrap:wrap;
-    }
-    .brand{display:flex; gap:12px; align-items:center;}
-    .home-badge,
-    .home-btn{
-      width:40px; height:40px;
-      border-radius:16px;
-      border:1px solid rgba(255,255,255,.15);
-      background: rgba(255,255,255,.05);
-      display:grid; place-items:center;
-      overflow:hidden;
-      user-select:none;
-      flex-shrink:0;
-    }
-    .home-badge img,
-    .home-btn img{
-      width:70%;
-      height:70%;
-      object-fit: contain;
-      display:block;
-      pointer-events:none;
-    }
-
-    .kicker{
-      font-size:11px;
-      letter-spacing:.25em;
-      text-transform:uppercase;
-      color: rgba(255,255,255,.65);
-      font-weight:900;
-    }
-    .page-nav-select{
-      background: rgba(2,6,23,.85);
-      color: inherit;
-      border: 1px solid rgba(125,211,252,.35);
-      border-radius: 10px;
-      padding: 6px 32px 6px 10px;
-      font: inherit;
-      letter-spacing: inherit;
-      text-transform: uppercase;
-      max-width: min(56vw, 420px);
-      cursor: pointer;
-    }
-    .page-nav-select:focus-visible{
-      outline: 2px solid rgba(125,211,252,.6);
-      outline-offset: 2px;
-    }
-
-
-    .container{
-      max-width:1100px;
-      margin:0 auto;
-      padding: 28px 18px 56px;
-      display:flex;
-      justify-content:center;
-    }
-
-    .card{
-      width: min(820px, 100%);
-      background: var(--card-bg);
-      border-radius: 20px;
-      padding: 26px 24px 30px;
-      box-shadow: var(--card-shadow);
-      border: 1px solid rgba(255,255,255,0.10);
-      display:grid;
-      gap: 18px;
-    }
-
-    .headline{
-      font-size: 22px;
-      font-weight: 950;
-      color: var(--title);
-      letter-spacing: .035em;
-      text-transform: uppercase;
-      margin: 0;
-    }
-
-    .subhead{
-      margin: 0;
-      color: var(--muted);
-      font-size: 14px;
-      line-height: 1.5;
-    }
-
-    form{
-      display:grid;
-      gap: 18px;
-    }
-
-    .form-grid{
-      display:grid;
-      gap: 16px;
-    }
-
-    .field{
-      display:grid;
-      gap: 8px;
-    }
-
-    label{
-      font-weight: 600;
-      font-size: 14px;
-      color: var(--title);
-    }
-
-    input,
-    select{
-      width: 100%;
-      border-radius: 12px;
-      border: 1px solid var(--field-border);
-      background: var(--field-bg);
-      color: var(--text);
-      padding: 12px 14px;
-      font-size: 14px;
-      outline: none;
-      transition: border 150ms ease, box-shadow 150ms ease;
-    }
-
-    input::placeholder{
-      color: rgba(226,232,240,0.6);
-    }
-
-    input:focus,
-    select:focus{
-      border-color: var(--field-border-focus);
-      box-shadow: 0 0 0 3px rgba(59,130,246,0.2);
-    }
-
-    select{
-      appearance: none;
-      background-image: linear-gradient(45deg, transparent 50%, rgba(255,255,255,0.6) 50%),
-        linear-gradient(135deg, rgba(255,255,255,0.6) 50%, transparent 50%);
-      background-position: calc(100% - 18px) 50%, calc(100% - 12px) 50%;
-      background-size: 6px 6px, 6px 6px;
-      background-repeat: no-repeat;
-    }
-
-    .actions{
-      display:flex;
-      align-items:center;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .button{
-      border-radius: 999px;
-      border: 1px solid var(--btn-border);
-      background: var(--btn-bg);
-      color: var(--text);
-      padding: 10px 20px;
-      font-weight: 700;
-      letter-spacing: .02em;
-      text-transform: uppercase;
-      cursor: pointer;
-      transition: background 150ms ease, border 150ms ease;
-    }
-
-    .button:hover{
-      background: var(--btn-bg-hover);
-      border-color: var(--btn-border-hover);
-    }
-
-    .note{
-      color: var(--muted);
-      font-size: 12px;
-      margin: 0;
-    }
-
-    .success{
-      display:none;
-      padding: 12px 16px;
-      border-radius: 12px;
-      background: rgba(34,197,94,0.15);
-      border: 1px solid rgba(34,197,94,0.35);
-      color: #d1fae5;
-      font-size: 14px;
-    }
-
-    .success.show{
-      display:block;
-    }
-
-    .hidden{
-      display:none;
-    }
-
-    @media (max-width: 760px){
-      .container{ padding: 20px 12px 44px; }
-      .topbar-inner{ padding: 12px 12px; flex-wrap: nowrap; }
-      .brand{ flex: 1; min-width: 0; }
-      .brand > div{ min-width: 0; }
-      .page-nav-select{ width: min(100%, 420px); max-width: 100%; }
-      .headline{ font-size: 18px; }
-      .card{ padding: 20px 16px; border-radius: 18px; }
-    }
+    .hidden{display:none}
+    .signup-panel:has(form.hidden){display:none}
   </style>
-  <link rel="stylesheet" href="/site-topbar.css?v=1a744e6af25a" />
+  <link rel="stylesheet" href="/site-topbar.css?v=98b661283faa" />
 </head>
 
-<body>
+<body class="site-page" data-theme="super">
   <div class="topbar">
     <div class="topbar-inner">
       <div class="brand">
@@ -266,18 +51,22 @@
             <option value="/proleague/index.html">Shotgun Pro League</option>
             <option value="/superleague/index.html" selected>Super League</option>
             <option value="/lightningcup/index.html">Lightning Cup</option>
-            <option value="/beataidan/index.html">Beat Aidan</option>
           </select>
         </div>
       </div>
     </div>
   </div>
 
-  <div class="container">
-    <div class="card">
-      <div>
-        <h1 class="headline">Super League Qualifiers Sign-up</h1>
-        <p class="subhead">Submit your qualifiers information below. The form will send your entry to the official Super League Google Form.</p>
+  <main>
+    <header class="site-banner">
+      <h1 class="site-banner-brand"><img class="site-banner-logo" data-logo="super" src="/logos/super-league.svg" alt="Super League" width="1858" height="1040"></h1>
+      <p class="site-banner-headline">Qualifiers Sign-up</p>
+    </header>
+
+    <div class="site-band signup-band">
+      <div class="signup-intro">
+        <h2 class="site-section-title">Super League Qualifiers Sign-up</h2>
+        <p class="site-note">Submit your qualifiers information below. The form will send your entry to the official Super League Google Form.</p>
       </div>
 
       <div class="success" id="success-message">
@@ -286,7 +75,9 @@
         <p class="note" style="margin:0; color:inherit;">Please submit only one response. If you made an error or if you need to make changes, please message NWN Aidan</p>
       </div>
 
+      <div class="site-panel signup-panel">
       <form
+        class="site-panel-body"
         id="signup-form"
         action="https://docs.google.com/forms/d/e/1FAIpQLSeUaVGBd3Os-1VpALZUX5R0Lush-pH-GwGgsr8WP22ey9khMQ/formResponse"
         method="post"
@@ -297,6 +88,7 @@
             <label for="player-name">What&#39;s your name (the name we know you by)?</label>
             <input
               id="player-name"
+              class="site-input"
               name="entry.1668500959"
               type="text"
               placeholder="Your name"
@@ -309,6 +101,7 @@
             <label for="random-nine">What is your Random 9-hole personal best (random seed)?</label>
             <input
               id="random-nine"
+              class="site-input"
               name="entry.2121899324"
               type="text"
               inputmode="text"
@@ -323,6 +116,7 @@
             <label for="random-eighteen">What is your 18-hole personal best (random seed)?</label>
             <input
               id="random-eighteen"
+              class="site-input"
               name="entry.68876731"
               type="text"
               inputmode="text"
@@ -337,6 +131,7 @@
             <label for="global-score">What is your best Global Play score?</label>
             <input
               id="global-score"
+              class="site-input"
               name="entry.1935003223"
               type="text"
               inputmode="text"
@@ -349,7 +144,7 @@
 
           <div class="field">
             <label for="global-rating">What&#39;s your peak Global Play rating (achieved without cloud saves)?</label>
-            <select id="global-rating" name="entry.814580184" required>
+            <select id="global-rating" class="site-select" name="entry.814580184" required>
               <option value="" disabled selected>Select your rating</option>
               <option value="E- through A20">E- through A20</option>
               <option value="A21">A21</option>
@@ -385,13 +180,14 @@
         </div>
 
         <div class="actions">
-          <button class="button" type="submit">Submit Entry</button>
+          <button class="button site-button is-primary" type="submit">Submit Entry</button>
           <p class="note">Entries are submitted directly to the official Google Form.</p>
         </div>
       </form>
+      </div>
       <iframe name="submission-frame" title="submission" style="display:none"></iframe>
     </div>
-  </div>
+  </main>
 
   <script>
     const form = document.getElementById('signup-form');
@@ -414,6 +210,6 @@
       submitted = false;
     });
   </script>
-  <script type="module" src="/site-topbar.js?v=d2e1e33e4105"></script>
+  <script type="module" src="/site-topbar.js?v=d30eb310e178"></script>
 </body>
 </html>

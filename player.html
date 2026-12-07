@@ -9,1729 +9,295 @@
   <link rel="stylesheet" href="/worldcup-flags.css?v=20260610-flag-img" />
   <title>NSS Golf Player</title>
 
+  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
   <style>
-    :root{
-      --bg1:#061C3B; --bg2:#04142E; --bg3:#020B18;
-      --card-bg: rgba(15,23,42,1);
-      --card-shadow: 0 32px 32px rgba(0,0,0,0.65);
-      --text: #e9eef8;
-      --title: #c7d7ff;
-      --muted: #9ca3c7;
-      --border-lite: rgba(148,163,184,0.20);
-      --panel-bg: rgba(6,24,46,0.72);
-      --btn-bg: rgba(255,255,255,0.06);
-      --btn-bg-hover: rgba(255,255,255,0.10);
-      --btn-border: rgba(255,255,255,0.15);
-      --btn-border-hover: rgba(255,255,255,0.28);
-      --event-ranked: rgba(255,90,90,0.4);
-      --event-proleague: rgba(125,211,252,0.4);
-      --event-noptational: rgba(129,140,248,0.4);
-      --event-superleague: rgba(209,118,255,0.4);
-      --event-lightning: rgba(246,255,106,0.4);
-      --event-worldopen: rgba(93,255,156,0.4);
-      --event-worldcup: rgba(37,99,235,0.4);
-    }
+    /* Player profile, built on site-theme.css (neutral theme).
+       The banner carries the player's identity; the profile then runs as full-width bands of
+       .site-panel blocks laid out in a responsive grid. League and event colours appear only as a
+       small accent rule on their panel headings. */
 
-    *{ box-sizing:border-box; }
-    html{ background-color: var(--bg3); }
-    body{
-      margin:0;
-      min-height:100vh;
-      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-      color: var(--text);
-      background-color: var(--bg3);
-      background-image: linear-gradient(to bottom, var(--bg1), var(--bg2), var(--bg3));
-    }
-    .topbar{
-      position: sticky; top:0; z-index:10;
-      border-bottom: 1px solid rgba(255,255,255,.10);
-      background: rgba(3,18,42,.70);
-      backdrop-filter: blur(10px);
-    }
-    .topbar-inner{
-      max-width:1100px;
-      margin:0 auto;
-      padding: 14px 18px;
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:12px;
-      flex-wrap:wrap;
-    }
-    .brand{display:flex; gap:12px; align-items:center;}
-    .home-badge,
-    .home-btn{
-      width:40px; height:40px;
-      border-radius:16px;
-      border:1px solid rgba(255,255,255,.15);
-      background: rgba(255,255,255,.05);
-      display:grid; place-items:center;
-      overflow:hidden;
-      user-select:none;
-      flex-shrink:0;
-    }
-    .home-badge img,
-    .home-btn img{
-      width:70%;
-      height:70%;
-      object-fit: contain;
-      display:block;
-      pointer-events:none;
-    }
-    .kicker{
-      font-size:11px;
-      letter-spacing:.25em;
-      text-transform:uppercase;
-      color: rgba(255,255,255,.65);
-      font-weight:900;
-    }
-    .page-nav-select{
-      background: rgba(2,6,23,.85);
-      color: inherit;
-      border: 1px solid rgba(125,211,252,.35);
-      border-radius: 10px;
-      padding: 6px 32px 6px 10px;
-      font: inherit;
-      letter-spacing: inherit;
-      text-transform: uppercase;
-      max-width: min(56vw, 420px);
-      cursor: pointer;
-    }
-    .page-nav-select:focus-visible{
-      outline: 2px solid rgba(125,211,252,.6);
-      outline-offset: 2px;
-    }
-    .btn{
-      appearance:none;
-      -webkit-appearance:none;
-      border: 1px solid var(--btn-border);
-      background: var(--btn-bg);
-      color: rgba(255,255,255,0.92);
-      padding: 12px 14px;
-      border-radius: 14px;
-      font-weight: 950;
-      text-transform: uppercase;
-      letter-spacing: .10em;
-      font-size: 14px;
-      cursor:pointer;
-      text-decoration:none;
-      display:inline-flex;
-      align-items:center;
-      gap: 8px;
-      line-height: 1;
-    }
-    .btn:hover{
-      background: var(--btn-bg-hover);
-      border-color: var(--btn-border-hover);
-    }
-    .discord-button{
-      padding: 8px 12px;
-      font-size: 11px;
-      letter-spacing: .08em;
-      line-height: 1;
-      flex-shrink: 0;
-    }
-    .btn-icon{
-      width: 14px;
-      height: 14px;
-      display:block;
-      fill: currentColor;
-    }
-    .container{
-      max-width:1100px;
-      margin:0 auto;
-      padding: 28px 18px 56px;
-    }
-    .profile-card{
-      width: min(820px, 100%);
-      margin: 0 auto;
-      background: var(--card-bg);
-      border-radius: 20px;
-      padding: 22px 20px;
-      box-shadow: var(--card-shadow);
-      border: 1px solid rgba(255,255,255,0.10);
-    }
-    .profile-header{
-      display:flex;
-      align-items:center;
-      gap: 18px;
-      min-width:0;
-    }
-    .profile-avatar{
-      width: 96px;
-      height: 96px;
-      border-radius: 50%;
-      object-fit:cover;
-      border: 1px solid rgba(255,255,255,0.24);
-      background: rgba(255,255,255,0.08);
-      flex: 0 0 auto;
-    }
-    .profile-heading{
-      min-width:0;
-      flex: 1 1 auto;
-      display:flex;
-      flex-direction:column;
-      justify-content:center;
-      gap: 5px;
-    }
-    .headline{
-      font-size: 24px;
-      font-weight: 950;
-      color: var(--title);
-      letter-spacing: .035em;
-      text-transform: uppercase;
-      margin: 0 0 8px;
-      overflow-wrap:anywhere;
-    }
-    .profile-muted{
-      margin:0;
-      color: rgba(233,238,248,0.70);
-      font-size: 13px;
-      font-weight: 750;
-      line-height:1.25;
-    }
-    .player-settings-line{
-      display:flex;
-      align-items:center;
-      min-width:0;
-    }
-    .player-settings-location{
-      display:inline-flex;
-      align-items:center;
-      flex-wrap:wrap;
-      gap: 0 .45em;
-      min-width:0;
-      max-width:100%;
-      line-height:1.25;
-    }
-    .player-settings-country{
-      display:inline-flex;
-      align-items:center;
-      gap:.45em;
-      min-width:0;
-      max-width:100%;
-      padding-inline:1px 2px;
-      vertical-align:middle;
-      line-height:1.25;
-    }
-    .player-settings-line .wc-flag-icon{
-      align-self:center;
-    }
-    .player-settings-separator,
-    .player-settings-timezone{
-      display:inline-flex;
-      align-items:center;
-      line-height:1.25;
-    }
+    /* ---------- Layout ---------- */
+    .player-main{min-width:0}
+    #player-status{padding:20px var(--band-pad-x)}
+    .profile-card{min-width:0}
+    .profile-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}
+    .profile-band-title{margin-bottom:12px}
+    .profile-muted{margin:0;color:var(--text-2);font-size:13px;font-weight:500;line-height:1.4}
+    .profile-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+    .profile-not-found .site-note{max-width:75ch}
+
+    /* ---------- Banner: avatar and name on the left, joined date on the right ---------- */
+    .profile-banner{grid-template-columns:minmax(0,1fr) auto}
+    .profile-banner .site-banner-brand{justify-self:stretch;gap:16px}
+    .profile-banner .site-banner-actions{grid-column:2}
+    .profile-avatar{flex:none;width:64px;height:64px;border:2px solid var(--line-strong);border-radius:50%;background:var(--surface-2);object-fit:cover}
+    .profile-heading{display:flex;flex:1 1 auto;flex-direction:column;justify-content:center;gap:6px;min-width:0}
     .player-name-title{
-      --player-name-max-size: 30px;
-      --player-name-min-size: 14px;
-      margin:0;
-      color: rgba(255,255,255,0.94);
-      font-size: var(--player-name-fit-size, var(--player-name-max-size));
-      font-weight: 820;
-      letter-spacing: 0;
-      text-transform:none;
-      line-height:1.05;
-      display:flex;
-      align-items:center;
-      gap: 8px;
-      flex-wrap:nowrap;
-      min-width:0;
-      max-width:100%;
-      overflow:hidden;
+      --player-name-max-size:28px;--player-name-min-size:14px;
+      display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0;max-width:100%;margin:0;overflow:hidden;
+      color:#fff;font-size:var(--player-name-fit-size,var(--player-name-max-size));font-weight:800;letter-spacing:0;line-height:1.1;text-transform:none
     }
-    .player-name-text{
-      min-width:0;
-      flex: 0 1 auto;
-      overflow:hidden;
-      overflow-wrap:normal;
-      text-overflow:ellipsis;
-      white-space:nowrap;
+    .player-name-text{flex:0 1 auto;min-width:0;overflow:hidden;overflow-wrap:normal;text-overflow:ellipsis;white-space:nowrap}
+    .player-verified-icon{flex:none;width:20px;height:20px;color:var(--c-records)}
+    .player-verified-icon svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .profile-banner .profile-muted{color:var(--text-2);font-size:13px;font-weight:600}
+    .profile-joined{white-space:nowrap}
+    .player-settings-line{display:flex;align-items:center;min-width:0}
+    .player-settings-location{display:inline-flex;align-items:center;flex-wrap:wrap;gap:0 .45em;min-width:0;max-width:100%;line-height:1.25}
+    .player-settings-country{display:inline-flex;align-items:center;gap:.45em;min-width:0;max-width:100%;padding-inline:1px 2px;line-height:1.25;vertical-align:middle}
+    .player-settings-line .wc-flag-icon{align-self:center}
+    .player-settings-separator,.player-settings-timezone{display:inline-flex;align-items:center;line-height:1.25}
+    .player-settings-separator{color:var(--text-3)}
+
+    /* ---------- Panels ---------- */
+    /* League and event panels carry their colour as a short accent rule on the heading. */
+    .profile-league-panel{--accent:var(--c-neutral)}
+    .ranked-league-section{--accent:var(--c-ranked)}
+    .proleague-section{--accent:var(--c-pro)}
+    .superleague-section{--accent:var(--c-super)}
+    .worldcup-section{--accent:var(--c-worldcup)}
+    .tournaments-section{--accent:var(--c-neutral)}
+    .profile-league-panel .site-panel-heading{justify-content:space-between;box-shadow:inset 3px 0 0 var(--accent);text-align:left}
+    .profile-section-title{margin:0}
+    .profile-stat-panel .site-panel-heading{justify-content:flex-start;text-align:left}
+
+    /* ---------- Stat tiles (personal bests, global ranks) ---------- */
+    .profile-record-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;padding:0;list-style:none;font-variant-numeric:tabular-nums}
+    .profile-record-list[data-count="1"]{grid-template-columns:minmax(0,1fr)}
+    .profile-record-list[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .profile-record-item{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;min-width:0;min-height:86px;padding:14px 12px 16px;text-align:center}
+    .profile-record-item+.profile-record-item{border-left:1px solid var(--line)}
+    .profile-record-group{max-width:100%;color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.04em;line-height:1.25;text-transform:uppercase}
+    .profile-record-name{display:inline-flex;align-items:baseline;justify-content:center;gap:2px;min-width:0;max-width:100%;color:var(--text);font-size:24px;font-weight:800;letter-spacing:-.01em;line-height:1.1;text-transform:uppercase;white-space:nowrap}
+    .profile-record-number{line-height:1}
+    .profile-record-suffix{margin-left:2px;color:var(--text-2);font-size:.5em;font-weight:700;letter-spacing:.04em;line-height:1;text-transform:lowercase}
+    /* Records: a faint gold wash and a gold star, explained in the panel footer. */
+    .profile-record-item.is-record{background:color-mix(in srgb,var(--gold) 9%,var(--surface))}
+    .profile-record-item.is-record::after{content:"★";position:absolute;top:8px;right:10px;color:var(--gold);font-size:13px;line-height:1;pointer-events:none}
+    .profile-record-key{margin:0;padding:10px 16px;border-top:1px solid var(--line);color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.04em;line-height:1.3;text-transform:uppercase}
+    .profile-record-key-star{color:var(--gold)}
+    /* Hidden self-reported ranks: a faint red wash; admins get a show/hide toggle on hover. */
+    .profile-record-item.is-hidden-rank{background:color-mix(in srgb,var(--bad) 8%,var(--surface))}
+    .profile-record-item.is-hidden-rank .profile-record-name{color:var(--bad)}
+    .profile-rank-visibility-toggle,.profile-hidden-rank-indicator{
+      position:absolute;top:6px;right:6px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;
+      border:1px solid var(--line-strong);border-radius:6px;background:var(--surface-2);color:var(--text-2)
     }
-    .player-verified-icon{
-      width: 18px;
-      height: 18px;
-      flex: 0 0 auto;
-      color: #2dd4bf;
-      filter: drop-shadow(0 0 8px rgba(45,212,191,0.45));
-    }
-    .player-verified-icon svg{
-      width:100%;
-      height:100%;
-      display:block;
-      fill:none;
-      stroke: currentColor;
-      stroke-width:2;
-      stroke-linecap:round;
-      stroke-linejoin:round;
-    }
-    .profile-details{
-      margin: 22px 0 0;
-      padding: 14px 0 0;
-      border-top: 1px solid var(--border-lite);
-      display:grid;
-      grid-template-columns: max-content minmax(0, 1fr);
-      gap: 8px 14px;
-    }
-    .profile-details dt{
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 950;
-      text-transform: uppercase;
-      letter-spacing: .08em;
-    }
-    .profile-details dd{
-      margin:0;
-      min-width:0;
-      color: rgba(233,238,248,0.92);
-      font-size: 13px;
-      font-weight: 800;
-      overflow-wrap:anywhere;
-    }
-    .profile-section{
-      margin-top: 22px;
-      padding-top: 16px;
-      border-top: 1px solid var(--border-lite);
-    }
-    .profile-section-title{
-      margin:0 0 12px;
-      color: rgba(255,255,255,0.95);
-      font-size: 14px;
-      font-weight: 950;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-      text-align:center;
-    }
-    .profile-record-list{
-      list-style:none;
-      margin:0;
-      padding:0;
-      display:grid;
-      gap: 8px;
-      --record-cell-width: calc((100% - 16px) / 3);
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    .profile-record-list[data-count="1"]{
-      grid-template-columns: minmax(0, var(--record-cell-width));
-      justify-content:center;
-    }
-    .profile-record-list[data-count="2"]{
-      grid-template-columns: repeat(2, minmax(0, var(--record-cell-width)));
-      justify-content:center;
-    }
-    .profile-record-item{
-      position:relative;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      flex-direction:column;
-      gap: 10px;
-      min-height: 96px;
-      border: 1px solid rgba(255,255,255,0.10);
-      background: var(--panel-bg);
-      border-radius: 12px;
-      padding: 18px 16px 20px;
-      text-align:center;
-      overflow:hidden;
-    }
-    .profile-record-item.is-record{
-      border-color: rgba(250,204,21,0.46);
-      background: linear-gradient(135deg, rgba(250,204,21,0.16), rgba(6,24,46,0.78));
-      box-shadow: 0 0 24px rgba(250,204,21,0.14), inset 0 0 18px rgba(250,204,21,0.05);
-    }
-    .profile-record-item.is-record::after{
-      content: "★";
-      position:absolute;
-      top: 7px;
-      right: 8px;
-      color: #facc15;
-      font-size: 15px;
-      line-height:1;
-      text-shadow: 0 0 12px rgba(250,204,21,0.55);
-      pointer-events:none;
-    }
-    .profile-record-item.is-hidden-rank{
-      border-color: rgba(248,113,113,0.46);
-      background: linear-gradient(135deg, rgba(239,68,68,0.18), rgba(6,24,46,0.78));
-      box-shadow: 0 0 24px rgba(239,68,68,0.12), inset 0 0 18px rgba(239,68,68,0.05);
-    }
-    .profile-record-item.is-hidden-rank .profile-record-name{
-      color: rgba(254,202,202,0.96);
-    }
-    .profile-rank-visibility-toggle,
-    .profile-hidden-rank-indicator{
-      position:absolute;
-      top: 8px;
-      right: 8px;
-      width: 22px;
-      height: 22px;
-      border: 1px solid rgba(248,113,113,0.38);
-      border-radius: 999px;
-      background: rgba(2,6,23,0.64);
-      color: rgba(233,238,248,0.92);
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-    }
-    .profile-rank-visibility-toggle{
-      appearance:none;
-      -webkit-appearance:none;
-      padding:0;
-      cursor:pointer;
-      opacity:0;
-      transform: translateY(-2px);
-      transition: opacity 130ms ease, transform 130ms ease, background-color 130ms ease, border-color 130ms ease;
-    }
-    .profile-hidden-rank-indicator{
-      background: rgba(127,29,29,0.34);
-      color: rgba(254,202,202,0.96);
-      cursor:help;
-      opacity:1;
-    }
-    .profile-rank-visibility-toggle:hover{
-      background: rgba(127,29,29,0.52);
-      border-color: rgba(248,113,113,0.58);
-    }
-    .profile-rank-visibility-toggle:focus-visible{
-      opacity:1;
-      transform: translateY(0);
-      outline: 2px solid rgba(248,113,113,0.68);
-      outline-offset: 2px;
-    }
-    .profile-rank-visibility-toggle:disabled{
-      cursor:wait;
-      opacity:.72;
-    }
+    .profile-rank-visibility-toggle{appearance:none;-webkit-appearance:none;padding:0;cursor:pointer;opacity:0;transition:opacity 130ms ease}
+    .profile-rank-visibility-toggle:hover{background:var(--hover);color:var(--text)}
+    .profile-rank-visibility-toggle:focus-visible{opacity:1}
+    .profile-rank-visibility-toggle:disabled{opacity:.6;cursor:wait}
     .profile-record-item:hover .profile-rank-visibility-toggle,
     .profile-record-item:focus-within .profile-rank-visibility-toggle,
-    .profile-record-item.is-hidden-rank .profile-rank-visibility-toggle{
-      opacity:1;
-      transform: translateY(0);
-    }
-    .profile-record-item.is-hidden-rank .profile-rank-visibility-toggle{
-      background: rgba(127,29,29,0.34);
-      color: rgba(254,202,202,0.96);
-    }
-    .profile-rank-visibility-toggle svg,
-    .profile-hidden-rank-indicator svg{
-      width: 14px;
-      height: 14px;
-      display:block;
-      fill:none;
-      stroke: currentColor;
-      stroke-width:2;
-      stroke-linecap:round;
-      stroke-linejoin:round;
-    }
+    .profile-record-item.is-hidden-rank .profile-rank-visibility-toggle{opacity:1}
+    .profile-record-item.is-hidden-rank :is(.profile-rank-visibility-toggle,.profile-hidden-rank-indicator){border-color:color-mix(in srgb,var(--bad) 45%,var(--line-strong));color:var(--bad)}
+    .profile-hidden-rank-indicator{cursor:help}
+    .profile-record-item:has(.profile-rank-visibility-toggle,.profile-hidden-rank-indicator){padding-inline:32px}
+    .profile-rank-visibility-toggle svg,.profile-hidden-rank-indicator svg{display:block;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
     .profile-hidden-rank-indicator::after{
-      content: attr(data-tooltip);
-      position:absolute;
-      right: 0;
-      bottom: calc(100% + 8px);
-      width: max-content;
-      max-width: 210px;
-      padding: 7px 9px;
-      border: 1px solid rgba(248,113,113,0.32);
-      border-radius: 8px;
-      background: rgba(2,6,23,0.96);
-      color: rgba(254,226,226,0.98);
-      font-size: 11px;
-      font-weight: 850;
-      line-height: 1.25;
-      text-transform:none;
-      letter-spacing:0;
-      opacity:0;
-      pointer-events:none;
-      transform: translateY(4px);
-      transition: opacity 130ms ease, transform 130ms ease;
-      z-index:3;
+      content:attr(data-tooltip);position:absolute;right:0;bottom:calc(100% + 6px);z-index:3;width:max-content;max-width:210px;padding:6px 9px;
+      border:1px solid var(--line-strong);border-radius:6px;background:var(--surface-2);color:var(--text);
+      font-size:11px;font-weight:600;letter-spacing:0;line-height:1.3;text-transform:none;opacity:0;pointer-events:none;transition:opacity 130ms ease
     }
-    .profile-hidden-rank-indicator:hover::after{
-      opacity:1;
-      transform: translateY(0);
-    }
-    .profile-record-name{
-      min-width:0;
-      color: rgba(255,255,255,0.95);
-      display:inline-flex;
-      align-items:baseline;
-      justify-content:center;
-      gap: 2px;
-      max-width:100%;
-      font-size: 26px;
-      font-weight: 950;
-      text-transform: uppercase;
-      line-height:1.1;
-      white-space:nowrap;
-    }
-    .profile-record-number{
-      line-height:1;
-    }
-    .profile-record-suffix{
-      font-size: 0.54em;
-      line-height:1;
-      margin-bottom: 0;
-      letter-spacing: .02em;
-    }
-    .profile-record-group{
-      color: rgba(233,238,248,0.62);
-      font-size: 11px;
-      font-weight: 950;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-      line-height:1;
-      white-space:nowrap;
-    }
-    .profile-record-key{
-      margin: 10px 0 0;
-      width: 100%;
-      color: rgba(233,238,248,.9);
-      font-size: 10px;
-      font-weight: 850;
-      letter-spacing: .06em;
-      line-height: 1.2;
-      text-align:center;
-      text-transform: uppercase;
-    }
-    .profile-record-key-star{
-      color: #facc15;
-      text-shadow: 0 0 10px rgba(250,204,21,0.45);
-    }
-    .profile-actions{
-      margin-top: 18px;
-      display:flex;
-      gap:10px;
-      flex-wrap:wrap;
-    }
-    .ranked-league-title{
-      margin-bottom: 10px;
-    }
-    .ranked-table-wrap{
-      width: 100%;
-      overflow-x: auto;
-      border: 1px solid var(--event-ranked);
-      border-radius: 12px;
-      background: rgba(6,24,46,0.68);
-      -webkit-overflow-scrolling: touch;
-    }
-    .ranked-table{
-      width: 100%;
-      min-width: 0;
-      border-collapse: collapse;
-      table-layout: fixed;
-      color: rgba(233,238,248,0.92);
-      background: rgba(15,23,42,0.86);
-      font-size: 11px;
-      line-height: 1.05;
-      font-variant-numeric: tabular-nums;
-    }
-    .ranked-col-season{ width: 13%; }
-    .ranked-col-rank{ width: 13%; }
-    .ranked-col-elo{ width: 20%; }
-    .ranked-col-wins{ width: 16%; }
-    .ranked-col-matches{ width: 20%; }
-    .ranked-col-win-rate{ width: 18%; }
-    .ranked-table th,
-    .ranked-table td{
-      border: 1px solid rgba(148,163,184,0.20);
-      padding: 9px 6px;
-      white-space: nowrap;
-      text-align: center;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .ranked-table thead tr:first-child > th{
-      border-top: 0;
-    }
-    .ranked-table tr > :first-child{
-      border-left: 0;
-    }
-    .ranked-table tr > :last-child{
-      border-right: 0;
-    }
-    .ranked-table tbody tr:last-child > :is(td, th){
-      border-bottom: 0;
-    }
-    .ranked-table thead th{
-      background: rgba(15,23,42,0.95);
-      color: rgba(156,163,199,0.86);
-      font-size: 10px;
-      font-weight: 900;
-      text-transform: uppercase;
-      letter-spacing: .10em;
-    }
-    .ranked-table tbody th{
-      color: rgba(233,238,248,0.92);
-      font-weight: 900;
-    }
-    .ranked-table tbody td,
-    .ranked-table tbody th{
-      background: rgba(255,255,255,0.045);
-    }
-    .ranked-table tbody td,
-    .ranked-table tbody th{
-      font-size: 22px;
-    }
-    .ranked-table tbody tr:nth-child(even) td,
-    .ranked-table tbody tr:nth-child(even) th{
-      background: rgba(255,255,255,0.032);
-    }
-    .ranked-cell-elo{
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-      letter-spacing: .02em;
-      font-weight: 950;
-    }
-    .ranked-teamup-link{
-      margin-top: 10px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 100%;
-      color: rgba(233,238,248,.9);
-      font-size: 10px;
-      font-weight: 850;
-      letter-spacing: .06em;
-      line-height: 1.2;
-      text-decoration: none;
-      text-transform: uppercase;
-    }
-    .ranked-teamup-link:hover{
-      color: #f8fbff;
-      text-decoration: none;
-    }
-    .proleague-section{
-      --gold: #facc15;
-      --silver: #e2e8f0;
-      --bronze: #fb923c;
-      --row-bg: rgba(255,255,255,0.045);
-      --row-bg-2: rgba(148,163,184,0.10);
-      --sep: rgba(255,255,255,0.24);
-      margin-top: 14px;
-      padding: 9px 0;
-    }
-    .proleague-section + .proleague-section{
-      margin-top: 0;
-    }
-    .proleague-details{
-      width: 100%;
-    }
-    .proleague-summary{
-      position: relative;
-      width: fit-content;
-      max-width: 100%;
-      cursor: pointer;
-      list-style: none;
-      display: flex;
-      align-items: center;
-      justify-content: flex-start;
-      gap: 6px;
-      min-height: 22px;
-      border: 0;
-      background: transparent;
-      border-radius: 0;
-      padding: 0;
-      color: rgba(255,255,255,0.95);
-      user-select: none;
-    }
-    .proleague-summary::-webkit-details-marker{ display:none; }
-    .proleague-summary-title{
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 12px;
-      font-weight: 950;
-      letter-spacing: .10em;
-      text-transform: uppercase;
-      white-space: nowrap;
-    }
-    .proleague-summary-icon{
-      width: 18px;
-      height: 18px;
-      color: rgba(233,238,248,0.72);
-      flex: 0 0 auto;
-      transition: transform .16s ease;
-    }
-    .proleague-summary-icon svg{
-      width: 100%;
-      height: 100%;
-      display: block;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 2.2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-    .proleague-details[open] .proleague-summary-icon{
-      transform: rotate(180deg);
-    }
-    .proleague-content{
-      margin-top: 12px;
-    }
-    .proleague-loading,
-    .proleague-error,
-    .proleague-empty{
-      margin: 0;
-      padding: 12px 2px 2px;
-      color: rgba(233,238,248,0.72);
-      font-size: 12px;
-      font-weight: 850;
-      text-align: center;
-    }
-    .proleague-error{
-      color: rgba(252,165,165,0.95);
-    }
-    .proleague-history .season-title{
-      font-size: 11px;
-      font-weight: 900;
-      text-transform: uppercase;
-      letter-spacing: .16em;
-      color: rgba(255,255,255,.65);
-      margin-bottom: 10px;
-      text-align: left;
-    }
-    .proleague-history .season-entry{
-      padding: 10px;
-      border-radius: 12px;
-      background: rgba(255,255,255,0.05);
-      border: 1px solid var(--event-proleague);
-    }
-    .proleague-history .season-entry + .season-entry{ margin-top: 10px; }
-    .proleague-history .season-entry-head{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap: 10px;
-      margin-bottom: 8px;
-      flex-wrap: wrap;
-    }
-    .proleague-history .season-entry-name{
-      font-size: 12px;
-      font-weight: 950;
-      text-transform: uppercase;
-      letter-spacing: .12em;
-      color: rgba(255,255,255,0.92);
-    }
-    .proleague-history .season-entry-name a,
-    .proleague-history .stage-header a{
-      color: inherit;
-      text-decoration: none;
-    }
-    .proleague-history .season-entry-name a:hover,
-    .proleague-history .stage-header a:hover{
-      color: rgba(186,230,253,0.98);
-    }
-    .proleague-history .stage-block{ padding-top: 8px; }
-    .proleague-history .stage-block + .stage-block{
-      margin-top: 10px;
-      border-top: 1px solid rgba(255,255,255,0.10);
-      padding-top: 12px;
-    }
-    .proleague-history .stage-header{
-      font-size: 10px;
-      font-weight: 950;
-      text-transform: uppercase;
-      letter-spacing: .18em;
-      color: rgba(255,255,255,0.70);
-      margin-bottom: 8px;
-    }
-    .proleague-history .btn-row{
-      display:flex;
-      align-items:center;
-      gap: 6px;
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      padding-bottom: 2px;
-      justify-content: flex-end;
-      -webkit-overflow-scrolling: touch;
-    }
-    .proleague-history .btn-row + .btn-row{ margin-top: 8px; }
+    .profile-hidden-rank-indicator:hover::after{opacity:1}
+
+    /* ---------- Shared table refinements ---------- */
+    .profile-card .site-table td{white-space:nowrap}
+    /* Row headers (e.g. the Ranked League season) read as data, not as column labels. */
+    .profile-card .site-table tbody th{height:36px;padding:0 8px;border-bottom:1px solid var(--line);color:var(--text);font-size:13px;font-weight:700;letter-spacing:0;text-transform:none}
+    .profile-card .site-table tbody tr:last-child th{border-bottom:0}
+    .profile-card .site-table tbody tr:hover th{background:var(--hover)}
+
+    /* ---------- Ranked League ---------- */
+    .ranked-table{table-layout:fixed}
+    .ranked-col-season{width:16%}.ranked-col-rank{width:13%}.ranked-col-elo{width:18%}.ranked-col-wins{width:15%}.ranked-col-matches{width:19%}.ranked-col-win-rate{width:19%}
+    .ranked-table :is(th,td){overflow:hidden;text-overflow:ellipsis}
+    .ranked-table .ranked-cell-elo{font-weight:700}
+    .ranked-teamup-link{color:var(--text-2);font-size:12px;font-weight:600;text-decoration:none}
+    .ranked-teamup-link:hover{color:#fff;text-decoration:underline;text-underline-offset:3px}
+
+    /* ---------- Collapsible league and tournament panels ---------- */
+    .proleague-details{width:100%}
+    .proleague-summary{list-style:none;cursor:pointer;user-select:none}
+    .proleague-summary::-webkit-details-marker{display:none}
+    .proleague-details:not([open]) .proleague-summary{border-bottom:0}
+    .proleague-summary:hover{background:color-mix(in srgb,var(--theme) 14%,var(--surface))}
+    .proleague-summary-title{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%}
+    .proleague-summary-icon{flex:none;width:18px;height:18px;color:var(--text-3);transition:transform .16s ease}
+    .proleague-summary-icon svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+    .proleague-details[open] .proleague-summary-icon{transform:rotate(180deg)}
+    .proleague-content{min-width:0}
+    .proleague-loading,.proleague-error,.proleague-empty{margin:0;padding:20px 16px;color:var(--text-2);font-size:13px;font-weight:500;line-height:1.6}
+    .proleague-error{color:var(--bad)}
+
+    /* Pro League season performance: seasons separated by hairlines, chips flat. */
+    .proleague-history .season-title{padding:10px 16px;border-bottom:1px solid var(--line);color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+    .proleague-history .season-entry{padding:12px 16px 14px}
+    .proleague-history .season-entry+.season-entry{border-top:1px solid var(--line)}
+    .proleague-history .season-entry-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:4px}
+    .proleague-history .season-entry-name{color:var(--text);font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+    .proleague-history :is(.season-entry-name,.stage-header) a{color:inherit;text-decoration:none}
+    .proleague-history :is(.season-entry-name,.stage-header) a:hover{color:#fff;text-decoration:underline;text-underline-offset:3px}
+    .proleague-history .stage-block{padding-top:8px}
+    .proleague-history .stage-block+.stage-block{margin-top:10px;padding-top:12px;border-top:1px solid var(--line)}
+    .proleague-history .stage-header{margin-bottom:8px;color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+    .proleague-history .btn-row{display:flex;align-items:center;justify-content:flex-start;flex-wrap:nowrap;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+    .proleague-history .btn-row+.btn-row{margin-top:6px}
     .proleague-history .chip{
-      border: 1px solid rgba(255,255,255,0.12);
-      background: rgba(255,255,255,0.06);
-      color: rgba(255,255,255,0.92);
-      border-radius: 12px;
-      padding: 6px 8px;
-      font-size: 11px;
-      font-weight: 950;
-      text-transform: uppercase;
-      letter-spacing: .10em;
-      line-height: 1;
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      width: fit-content;
-      max-width: 100%;
-      min-width: 0;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      font-variant-numeric: tabular-nums;
-      flex: 0 0 auto;
+      display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:fit-content;max-width:100%;min-width:0;min-height:24px;padding:0 8px;
+      overflow:hidden;border:1px solid var(--line-strong);border-radius:4px;background:var(--surface-2);color:var(--text);
+      font-size:11px;font-weight:700;letter-spacing:.04em;line-height:1;text-overflow:ellipsis;text-transform:uppercase;white-space:nowrap;font-variant-numeric:tabular-nums
     }
-    .proleague-history .chip.rank{
-      background: rgba(255,255,255,0.04);
-      color: var(--title);
-      border-color: rgba(255,255,255,0.10);
-    }
-    .proleague-history .chip.rank.gold{
-      color: var(--gold);
-      border-color: rgba(250,204,21,0.65);
-    }
-    .proleague-history .chip.rank.silver{
-      color: var(--silver);
-      border-color: rgba(226,232,240,0.65);
-    }
-    .proleague-history .chip.rank.bronze{
-      color: var(--bronze);
-      border-color: rgba(251,146,60,0.6);
-    }
-    .proleague-history .chip.rank.blue{
-      color: rgba(186,230,253,0.95);
-      border-color: rgba(56,189,248,0.6);
-    }
-    .proleague-history .chip.team{
-      background: var(--team-bg, rgba(255,255,255,0.06));
-      color: var(--team-fg, rgba(255,255,255,0.92));
-      border-color: rgba(255,255,255,0.14);
-      justify-content: center;
-      text-align: center;
-    }
-    .proleague-history .chip.score{
-      background: #d9d9d9;
-      color: #000000;
-      border-color: rgba(0,0,0,0.08);
-      letter-spacing: .08em;
-    }
-    .proleague-history table.stage-rounds{
-      width: 100%;
-      border-collapse: separate;
-      border-spacing: 0 6px;
-      table-layout: fixed;
-      margin-top: 10px;
-    }
-    .proleague-history .stage-rounds thead th{
-      background: rgba(15,23,42,0.92);
-      padding: 6px;
-      color: var(--muted);
-      font-size: 9px;
-      font-weight: 900;
-      text-transform: uppercase;
-      letter-spacing: .12em;
-      white-space: nowrap;
-      text-align: center;
-    }
-    .proleague-history .stage-rounds td{
-      padding: 8px 6px;
-      font-size: 10px;
-      color: rgba(233,238,248,0.92);
-      text-align: center;
-      font-weight: 950;
-      background: var(--row-bg);
-      border-top: 1px solid rgba(255,255,255,0.02);
-      border-bottom: 1px solid rgba(255,255,255,0.02);
-      font-variant-numeric: tabular-nums;
-    }
-    .proleague-history .stage-rounds td.counted{
-      color: rgba(190,242,100,0.98);
-      background: rgba(132,204,22,0.14);
-    }
-    .proleague-history .stage-rounds tr:nth-child(even) td{ background: var(--row-bg-2); }
-    .proleague-history .stage-rounds td.sep-right{ border-right: 2px solid var(--sep); }
-    .tournament-history{
-      width: 100%;
-      min-width: 0;
-    }
-    .tournament-history + .tournament-history{
-      margin-top: 12px;
-      padding-top: 0;
-    }
-    .tournament-title{
-      margin: 0;
-      padding: 12px 0 14px;
-      color: rgba(255,255,255,0.92);
-      font-size: 11px;
-      font-weight: 950;
-      letter-spacing: .14em;
-      text-transform: uppercase;
-      line-height: 1.2;
-    }
-    .tournament-title a{
-      display: inline-flex;
-      align-items: center;
-      gap: .35em;
-      color: inherit;
-      text-decoration: none;
-    }
-    .tournament-title a:hover{
-      color: rgba(186,230,253,0.98);
-    }
-    .tournament-title .tournament-date{
-      color: rgba(156,163,199,0.62);
-      font-size: 10px;
-      letter-spacing: .12em;
-      text-shadow: none;
-    }
-    .lightningcup-history .tournament-title{
-      padding-top: 6px;
-    }
-    .lightningcup-results-wrap{
-      width: 100%;
-      border: 1px solid var(--event-lightning);
-      border-radius: 12px;
-      background: rgba(6,24,46,0.68);
-      overflow: hidden;
-    }
-    .lightningcup-card-head{
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-      padding: 10px;
-      background: rgba(2,8,24,0.30);
-      border-bottom: 1px solid rgba(148,163,184,0.14);
-    }
-    .lightningcup-region-chip,
-    .lightningcup-seed-chip{
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 26px;
-      border-radius: 10px;
-      padding: 5px 8px;
-      font-size: 10px;
-      font-weight: 950;
-      letter-spacing: .08em;
-      line-height: 1;
-      text-transform: uppercase;
-      white-space: nowrap;
-      text-decoration: none;
-      font-variant-numeric: tabular-nums;
+    .proleague-history .chip.rank{color:var(--text-2)}
+    .proleague-history .chip.rank.gold{border-color:color-mix(in srgb,var(--gold) 55%,var(--line-strong));background:color-mix(in srgb,var(--gold) 12%,var(--surface));color:var(--gold)}
+    .proleague-history .chip.rank.silver{border-color:color-mix(in srgb,var(--silver) 50%,var(--line-strong));background:color-mix(in srgb,var(--silver) 10%,var(--surface));color:var(--silver)}
+    .proleague-history .chip.rank.bronze{border-color:color-mix(in srgb,var(--bronze) 55%,var(--line-strong));background:color-mix(in srgb,var(--bronze) 12%,var(--surface));color:var(--bronze)}
+    .proleague-history .chip.rank.blue{border-color:color-mix(in srgb,var(--zone-blue) 55%,var(--line-strong));background:color-mix(in srgb,var(--zone-blue) 12%,var(--surface));color:#9cc8f2}
+    /* Team colours stay: they are each team's identity. */
+    .proleague-history .chip.team{border-color:transparent;background:var(--team-bg,var(--surface-2));color:var(--team-fg,var(--text));font-weight:800}
+    .proleague-history .chip.score{background:var(--surface);color:var(--text);font-weight:800}
+    .proleague-history table.stage-rounds{table-layout:fixed;margin-top:10px;border:1px solid var(--line);border-radius:0}
+    .proleague-history .stage-rounds th{height:28px;padding:0 4px;font-size:10px}
+    .proleague-history .stage-rounds td{height:32px;padding:0 4px;font-size:12px;font-weight:600}
+    .proleague-history .stage-rounds td.counted{background:color-mix(in srgb,var(--good) 12%,var(--surface));color:var(--good);font-weight:700}
+    .proleague-history .stage-rounds :is(th,td).sep-right{border-right:1px solid var(--line-strong)}
+
+    /* ---------- Tournaments (Noptational, Lightning Cup, World Open) ---------- */
+    .tournaments-section .proleague-content{display:grid;gap:0}
+    .tournament-history{min-width:0;width:100%}
+    .tournament-history+.tournament-history{border-top:1px solid var(--line-strong)}
+    .tournament-history+.tournament-history .tournament-title{padding-top:16px}
+    .tournament-title{--event:var(--c-neutral);margin:0;padding:12px 16px 10px;color:var(--text);font-size:12px;font-weight:800;letter-spacing:.06em;line-height:1.2;text-transform:uppercase}
+    .tournament-title a{display:inline-flex;align-items:center;gap:.5em;color:inherit;text-decoration:none}
+    .tournament-title a::before{content:"";width:3px;height:14px;border-radius:1px;background:var(--event)}
+    .tournament-title a:hover{color:#fff;text-decoration:underline;text-underline-offset:3px}
+    .tournament-title .tournament-date{color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.04em}
+    .tournaments-section .tournament-history:has(.noptational-player-table) .tournament-title{--event:var(--c-noptational)}
+    .lightningcup-history .tournament-title{--event:var(--c-lightning)}
+    .worldopen-history .tournament-title{--event:var(--c-worldopen)}
+    .worldcup-history .tournament-title{--event:var(--c-worldcup)}
+    :is(.tournament-table-wrap,.worldopen-results-wrap,.lightningcup-results-wrap,.lightningcup-table-scroll,.worldcup-results-wrap,.superleague-weekly-wrap){width:100%;min-width:0;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+    .lightningcup-results-wrap{overflow:hidden}
+    .tournament-table-wrap,.worldopen-results-wrap,.lightningcup-results-wrap{border-top:1px solid var(--line)}
+    .tournament-table{min-width:560px;table-layout:fixed}
+    .tournament-table th{height:28px;padding:0 4px}
+    .tournament-table thead tr+tr th{height:26px;font-size:10px}
+    .tournament-table thead th[colspan]{border-bottom-color:var(--line)}
+    .tournament-table td{padding:0 4px;font-weight:600}
+    .tournament-table tbody td:first-child{color:var(--text-2)}
+    .tournament-table tbody td:nth-child(2){font-weight:800}
+    .tournament-table tbody tr.is-cut td{background:color-mix(in srgb,var(--bad) 8%,var(--surface));color:var(--bad)}
+    .tournament-table tbody tr.is-no-scores td{color:var(--text-2)}
+    .lightningcup-card-head,.worldcup-card-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:10px 16px;border-bottom:1px solid var(--line)}
+    .lightningcup-region-chip,.lightningcup-seed-chip,
+    .worldcup-year-chip,.worldcup-team-chip,.worldcup-partner-chip,.worldcup-standing-chip{
+      display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:24px;padding:0 8px;border:1px solid var(--line-strong);border-radius:4px;
+      background:var(--surface-2);color:var(--text-2);font-size:11px;font-weight:700;letter-spacing:.04em;line-height:1;text-decoration:none;text-transform:uppercase;white-space:nowrap;font-variant-numeric:tabular-nums
     }
     .lightningcup-region-chip{
-      color: rgba(var(--lightningcup-region-rgb, 125,211,252), 0.98);
-      background: rgba(var(--lightningcup-region-rgb, 125,211,252), 0.12);
-      border: 1px solid rgba(var(--lightningcup-region-rgb, 125,211,252), 0.42);
-      transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
-    }
-    .lightningcup-region-chip:hover{
-      background: rgba(var(--lightningcup-region-rgb, 125,211,252), 0.20);
-      border-color: rgba(var(--lightningcup-region-rgb, 125,211,252), 0.62);
-    }
-    .lightningcup-seed-chip{
-      color: rgba(233,238,248,0.82);
-      background: rgba(148,163,184,0.10);
-      border: 1px solid rgba(148,163,184,0.22);
-    }
-    .worldopen-history .tournament-title{
-      padding-top: 6px;
-    }
-    .tournament-table-wrap{
-      width: 100%;
-      overflow-x: auto;
-      border: 1px solid var(--event-noptational);
-      border-radius: 12px;
-      background: rgba(6,24,46,0.68);
-      -webkit-overflow-scrolling: touch;
-    }
-    .tournament-table{
-      width: 100%;
-      min-width: 640px;
-      border-collapse: collapse;
-      table-layout: fixed;
-      background: rgba(15,23,42,0.86);
-      color: rgba(233,238,248,0.92);
-      font-size: 11px;
-      line-height: 1.05;
-      font-variant-numeric: tabular-nums;
-    }
-    .tournament-table th,
-    .tournament-table td{
-      border: 1px solid rgba(148,163,184,0.20);
-      padding: 8px 5px;
-      text-align: center;
-      white-space: nowrap;
-    }
-    .tournament-table thead tr:first-child > th{
-      border-top: 0;
-    }
-    .tournament-table thead tr:first-child > :first-child,
-    .tournament-table tbody tr > :first-child{
-      border-left: 0;
-    }
-    .tournament-table thead tr > :last-child,
-    .tournament-table tbody tr > :last-child{
-      border-right: 0;
-    }
-    .tournament-table tbody tr:last-child > td{
-      border-bottom: 0;
-    }
-    .tournament-table thead th{
-      background: rgba(15,23,42,0.95);
-      color: var(--muted);
-      font-size: 9px;
-      font-weight: 950;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-    }
-    .tournament-table tbody td{
-      background: rgba(255,255,255,0.045);
-      font-size: 15px;
-      font-weight: 950;
-    }
-    .tournament-table tbody tr.is-cut td{
-      color: rgba(252,165,165,0.98);
-      background: rgba(127,29,29,0.22);
-    }
-    .tournament-table tbody tr.is-no-scores td{
-      color: rgba(233,238,248,0.70);
-    }
-    .lightningcup-results-table{
-      min-width: 520px;
-    }
-    .lightningcup-result-score{
-      text-decoration: none;
-      cursor: pointer;
-      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
-    }
-    .lightningcup-result-score.is-win:hover{
-      background: rgba(34,197,94,0.18);
-      border-color: rgba(34,197,94,0.42);
-    }
-    .lightningcup-result-score.is-loss:hover{
-      background: rgba(239,68,68,0.18);
-      border-color: rgba(239,68,68,0.42);
-    }
-    .worldopen-results-wrap{
-      width: 100%;
-      overflow-x: auto;
-      border: 1px solid var(--event-worldopen);
-      border-radius: 12px;
-      background: rgba(6,24,46,0.68);
-      -webkit-overflow-scrolling: touch;
-    }
-    .lightningcup-table-scroll{
-      width: 100%;
-      overflow-x: auto;
-      -webkit-overflow-scrolling: touch;
-    }
-    .worldopen-results-table{
-      width: 100%;
-      min-width: 560px;
-      border-collapse: collapse;
-      table-layout: fixed;
-      color: rgba(233,238,248,0.94);
-      font-size: 12px;
-      line-height: 1.12;
-      font-variant-numeric: tabular-nums;
-    }
-    .worldopen-results-table th,
-    .worldopen-results-table td{
-      border-bottom: 1px solid rgba(148,163,184,0.16);
-      padding: 9px 10px;
-      text-align: left;
-      vertical-align: middle;
-      white-space: nowrap;
-    }
-    .worldopen-results-table th{
-      background: rgba(15,23,42,0.95);
-      color: rgba(156,163,199,0.86);
-      font-size: 9px;
-      font-weight: 950;
-      letter-spacing: .10em;
-      text-transform: uppercase;
-    }
-    .worldopen-results-table th:nth-child(1),
-    .worldopen-results-table td:nth-child(1){
-      width: 128px;
-    }
-    .worldopen-results-table th:nth-child(3),
-    .worldopen-results-table td:nth-child(3){
-      width: 124px;
-      text-align: center;
-    }
-    .worldopen-results-table tbody tr:last-child td{
-      border-bottom: 0;
-    }
-    .worldopen-results-table tbody tr{
-      background: rgba(255,255,255,0.045);
-    }
-    .worldopen-results-table tbody tr:nth-child(even){
-      background: rgba(255,255,255,0.032);
-    }
-    .worldopen-round-cell{
-      color: rgba(186,230,253,0.96);
-      font-size: 10px;
-      font-weight: 950;
-      letter-spacing: .06em;
-      text-transform: uppercase;
-    }
-    .worldopen-opponent-cell{
-      min-width: 0;
-    }
-    .tournament-opponent-link{
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      max-width: 100%;
-      color: rgba(233,238,248,0.96);
-      font-size: 13px;
-      font-weight: 900;
-      text-decoration: none;
-      border: 0;
-      background: transparent;
-      vertical-align: middle;
-    }
-    a.tournament-opponent-link:hover{
-      color: rgba(255,255,255,0.98);
-      text-decoration: none;
-    }
-    a.tournament-opponent-link:active{
-      color: rgba(186,230,253,0.96);
-    }
-    .tournament-opponent-seed{
-      color: rgba(156,163,199,0.72);
-      font-size: 10px;
-      font-weight: 950;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-      flex: 0 0 auto;
-    }
-    .tournament-opponent-avatar{
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      object-fit: cover;
-      flex: 0 0 auto;
-      background: rgba(255,255,255,0.08);
-    }
-    .tournament-opponent-name{
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .worldopen-score-cell{
-      color: rgba(233,238,248,0.92);
-      font-size: 13px;
-      font-weight: 950;
-    }
-    .worldopen-result-pill{
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 78px;
-      padding: 5px 7px;
-      border-radius: 9px;
-      font-size: 11px;
-      font-weight: 950;
-      text-transform: uppercase;
-      letter-spacing: .04em;
-    }
-    .worldopen-result-pill.is-win{
-      color: rgba(134,239,172,0.98);
-      background: rgba(34,197,94,0.12);
-      border: 1px solid rgba(34,197,94,0.28);
-    }
-    .worldopen-result-pill.is-loss{
-      color: rgba(252,165,165,0.98);
-      background: rgba(239,68,68,0.12);
-      border: 1px solid rgba(239,68,68,0.28);
-    }
-    .worldopen-result-pill.is-tie,
-    .worldopen-result-pill.is-pending{
-      color: rgba(229,231,235,0.88);
-      background: rgba(148,163,184,0.12);
-      border: 1px solid rgba(148,163,184,0.24);
-    }
-    .worldopen-result-pill.is-bye{
-      color: rgba(186,230,253,0.98);
-      background: rgba(14,165,233,0.12);
-      border: 1px solid rgba(14,165,233,0.26);
-    }
-    .worldcup-history .tournament-title{
-      padding-top: 6px;
-    }
-    .worldcup-entry + .worldcup-entry{
-      margin-top: 12px;
-    }
-    .worldcup-card-head{
-      display:flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      padding: 10px;
-      background: rgba(2,8,24,0.30);
-      border-bottom: 1px solid rgba(148,163,184,0.14);
-    }
-    .worldcup-year-chip,
-    .worldcup-team-chip,
-    .worldcup-partner-chip,
-    .worldcup-standing-chip{
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      min-height: 26px;
-      padding: 5px 8px;
-      border-radius: 10px;
-      font-size: 10px;
-      font-weight: 950;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-      white-space: nowrap;
-    }
-    .worldcup-year-chip{
-      color: rgba(186,230,253,0.98);
-      background: rgba(14,165,233,0.12);
-      border: 1px solid rgba(14,165,233,0.26);
-      text-decoration: none;
-      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-    }
-    a.worldcup-year-chip:hover{
-      color: rgba(224,242,254,1);
-      background: rgba(14,165,233,0.20);
-      border-color: rgba(125,211,252,0.48);
-    }
-    .worldcup-partner-chip{
-      color: rgba(233,238,248,0.90);
-      background: rgba(255,255,255,0.055);
-      border: 1px solid rgba(148,163,184,0.26);
-      gap: 6px;
-      text-decoration: none;
-      text-transform: none;
-      letter-spacing: 0;
-    }
-    a.worldcup-partner-chip:hover{
-      color: rgba(255,255,255,0.98);
-      border-color: rgba(96,165,250,0.42);
-      background: rgba(96,165,250,0.10);
-    }
-    .worldcup-partner-avatar{
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      object-fit: cover;
-      flex: 0 0 auto;
-      background: rgba(255,255,255,0.08);
-      border: 1px solid rgba(255,255,255,0.18);
-    }
-    .worldcup-partner-label{
-      color: rgba(156,163,199,0.78);
-      font-size: 9px;
-      font-weight: 950;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-    }
-    .worldcup-partner-name{
-      min-width: 0;
-      max-width: 180px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      font-size: 11px;
-      font-weight: 950;
-    }
-    .worldcup-team-chip{
-      color: rgba(219,234,254,0.98);
-      background: rgba(37,99,235,0.16);
-      border: 1px solid rgba(96,165,250,0.42);
-    }
-    .worldcup-standing-chip{
-      color: rgba(233,238,248,0.82);
-      background: rgba(148,163,184,0.10);
-      border: 1px solid rgba(148,163,184,0.22);
-    }
-    .worldcup-standing-chip.is-gold{
-      color: var(--gold);
-      background: rgba(250,204,21,0.12);
-      border-color: rgba(250,204,21,0.56);
-    }
-    .worldcup-standing-chip.is-silver{
-      color: var(--silver);
-      background: rgba(226,232,240,0.11);
-      border-color: rgba(226,232,240,0.52);
-    }
-    .worldcup-standing-chip.is-bronze{
-      color: var(--bronze);
-      background: rgba(251,146,60,0.12);
-      border-color: rgba(251,146,60,0.50);
-    }
-    .worldcup-results-wrap{
-      width: 100%;
-      overflow-x: auto;
-      border: 1px solid var(--event-worldcup);
-      border-radius: 12px;
-      background: rgba(6,24,46,0.68);
-      -webkit-overflow-scrolling: touch;
-    }
-    .worldcup-stage-label{
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 6px 10px;
-      color: rgba(186,230,253,0.95);
-      font-size: 9px;
-      font-weight: 950;
-      letter-spacing: .14em;
-      text-transform: uppercase;
-      background: rgba(2,8,24,0.36);
-      border-bottom: 1px solid rgba(148,163,184,0.14);
-    }
-    .worldcup-results-table + .worldcup-stage-label{
-      border-top: 1px solid rgba(148,163,184,0.20);
-    }
-    .worldcup-results-table{
-      width: 100%;
-      min-width: 560px;
-      border-collapse: collapse;
-      table-layout: fixed;
-      color: rgba(233,238,248,0.94);
-      font-size: 12px;
-      line-height: 1.12;
-      font-variant-numeric: tabular-nums;
-    }
-    .worldcup-results-table th,
-    .worldcup-results-table td{
-      border-bottom: 1px solid rgba(148,163,184,0.16);
-      padding: 9px 10px;
-      text-align: left;
-      vertical-align: middle;
-      white-space: nowrap;
-    }
-    .worldcup-results-table th{
-      background: rgba(15,23,42,0.95);
-      color: rgba(156,163,199,0.86);
-      font-size: 9px;
-      font-weight: 950;
-      letter-spacing: .10em;
-      text-transform: uppercase;
-    }
-    .worldcup-results-table th:nth-child(1),
-    .worldcup-results-table td:nth-child(1){
-      width: 126px;
-    }
-    .worldcup-results-table th:nth-child(3),
-    .worldcup-results-table td:nth-child(3){
-      width: 124px;
-      text-align: center;
-    }
-    .worldcup-results-table tbody tr:last-child td{
-      border-bottom: 0;
-    }
-    .worldcup-round-cell{
-      color: rgba(186,230,253,0.96);
-      font-size: 10px;
-      font-weight: 950;
-      letter-spacing: .06em;
-      text-transform: uppercase;
-    }
-    .worldcup-opponent-cell{
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      color: rgba(233,238,248,0.96);
-      font-size: 13px;
-      font-weight: 900;
-    }
-    .worldcup-result-pill{
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 78px;
-      padding: 5px 7px;
-      border-radius: 9px;
-      font-size: 11px;
-      font-weight: 950;
-      text-transform: uppercase;
-      letter-spacing: .04em;
-    }
-    .worldcup-results-table tr.is-bye .worldcup-result-cell::before{
-      content: "";
-      display: inline-flex;
-      min-width: 78px;
-      height: calc(1em + 12px);
-      box-sizing: border-box;
-      vertical-align: middle;
-    }
-    .worldcup-result-pill.is-win{
-      color: rgba(134,239,172,0.98);
-      background: rgba(34,197,94,0.12);
-      border: 1px solid rgba(34,197,94,0.28);
-    }
-    .worldcup-result-pill.is-loss{
-      color: rgba(252,165,165,0.98);
-      background: rgba(239,68,68,0.12);
-      border: 1px solid rgba(239,68,68,0.28);
-    }
-    .worldcup-result-pill.is-tie,
-    .worldcup-result-pill.is-pending{
-      color: rgba(229,231,235,0.88);
-      background: rgba(148,163,184,0.12);
-      border: 1px solid rgba(148,163,184,0.24);
-    }
-    .worldcup-empty-cell{
-      color: rgba(156,163,199,0.86);
-      text-align: center !important;
-      font-size: 11px;
-      font-weight: 850;
-      text-transform: uppercase;
-      letter-spacing: .08em;
-    }
-    .superleague-history{
-      width: 100%;
-      min-width: 0;
-    }
-    .superleague-player-panel{
-      width: 100%;
-      border: 1px solid var(--event-superleague);
-      border-radius: 14px;
-      background: rgba(15,23,42,0.82);
-      padding: 14px;
-      display: grid;
-      gap: 12px;
-    }
-    .superleague-player-head{
-      display:flex;
-      justify-content:center;
-      align-items:center;
-      gap: 8px;
-      flex-wrap: wrap;
-      text-align:center;
-    }
-    .superleague-player-name{
-      margin: 0;
-      font-size: 14px;
-      font-weight: 950;
-      letter-spacing: .06em;
-      text-transform: uppercase;
-      color: rgba(255,255,255,0.96);
-    }
-    .superleague-player-divider{
-      color: var(--muted);
-      font-weight: 900;
-    }
-    .superleague-player-division{
-      margin: 0;
-      font-size: 14px;
-      font-weight: 950;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-    }
-    .superleague-player-division.division-1{ color: #fcd34d; }
-    .superleague-player-division.division-2{ color: #e5e7eb; }
-    .superleague-player-division.division-3{ color: #fdba74; }
-    .superleague-player-meta{
-      display:grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 8px;
-    }
-    .superleague-player-meta-cell{
-      background: rgba(255,255,255,0.06);
-      border-radius: 10px;
-      padding: 8px 6px;
-      text-align:center;
-      min-width:0;
-    }
-    .superleague-player-meta-label{
-      margin:0;
-      color: var(--muted);
-      font-size: 10px;
-      font-weight: 900;
-      letter-spacing: .05em;
-      text-transform: uppercase;
-    }
-    .superleague-player-meta-value{
-      margin: 4px 0 0;
-      color: rgba(255,255,255,0.95);
-      font-size: 18px;
-      font-weight: 950;
-      font-variant-numeric: tabular-nums;
-    }
-    .superleague-weekly-wrap{
-      width:100%;
-      overflow-x:auto;
-      -webkit-overflow-scrolling: touch;
-    }
-    table.superleague-weekly{
-      width:100%;
-      min-width: 660px;
-      border-collapse: separate;
-      border-spacing: 0 7px;
-      table-layout: fixed;
-      font-size: 13px;
-      font-variant-numeric: tabular-nums;
-    }
-    .superleague-weekly th,
-    .superleague-weekly td{
-      padding: 8px 5px;
-      color: rgba(255,255,255,0.94);
-      background: rgba(255,255,255,0.06);
-      border:0;
-      vertical-align: middle;
-      text-align:center;
-    }
-    .superleague-weekly th{
-      background: rgba(148,163,184,0.12);
-      color: var(--muted);
-      font-size: 10px;
-      font-weight: 900;
-      letter-spacing: .07em;
-      text-transform: uppercase;
-    }
-    .superleague-weekly thead th:first-child,
-    .superleague-weekly tbody td:first-child{ border-radius: 10px 0 0 10px; }
-    .superleague-weekly thead th:last-child,
-    .superleague-weekly tbody td:last-child{ border-radius: 0 10px 10px 0; }
-    .superleague-weekly tbody tr.weekly-section-row td{
-      border-radius: 10px;
-      background: rgba(148,163,184,0.18);
-      color: rgba(231,238,255,0.95);
-      font-size: 11px;
-      font-weight: 950;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-      text-align:left;
-      padding: 9px 10px;
-    }
-    .superleague-weekly .weekly-col-week{ width: 64px; }
-    .superleague-weekly .weekly-col-opponent{ width: 148px; text-align:left; }
-    .superleague-weekly .weekly-col-result{ width: 118px; }
-    .superleague-weekly .weekly-col-round{ width: 78px; }
-    .superleague-weekly .superleague-opponent-link{
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      max-width: 100%;
-      color: rgba(233,238,248,0.96);
-      font-size: 13px;
-      font-weight: 900;
-      text-decoration:none;
-      border: 0;
-      background: transparent;
-      vertical-align: middle;
-    }
-    .superleague-weekly a.superleague-opponent-link:hover{
-      color: rgba(255,255,255,0.98);
-      text-decoration: none;
-    }
-    .superleague-weekly a.superleague-opponent-link:active{
-      color: rgba(186,230,253,0.96);
-    }
-    .superleague-weekly .superleague-opponent-avatar{
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      object-fit: cover;
-      flex: 0 0 auto;
-      background: rgba(255,255,255,0.08);
-    }
-    .superleague-weekly .superleague-opponent-name{
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .superleague-weekly .superleague-opponent-link.qf-player{
-      color: #9ca3af;
-    }
-    .superleague-weekly .round-pair{
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      gap: 4px;
-      white-space: nowrap;
-    }
-    .superleague-weekly .round-sep{
-      color: rgba(233,238,248,0.72);
-      font-weight: inherit;
-    }
-    .superleague-weekly .score-win{ color: #86efac; }
-    .superleague-weekly .score-loss{ color: #fca5a5; }
-    .superleague-weekly .score-dash,
-    .superleague-weekly .result-pending{
-      color: #fff;
-      font-weight: 900;
-    }
-    .superleague-result-pill{
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 78px;
-      padding: 5px 7px;
-      border-radius: 9px;
-      font-size: 11px;
-      font-weight: 950;
-      text-transform: uppercase;
-      letter-spacing: .04em;
-      white-space: nowrap;
-    }
-    .superleague-result-pill.is-win{
-      color: rgba(134,239,172,0.98);
-      background: rgba(34,197,94,0.12);
-      border: 1px solid rgba(34,197,94,0.28);
-    }
-    .superleague-result-pill.is-loss{
-      color: rgba(252,165,165,0.98);
-      background: rgba(239,68,68,0.12);
-      border: 1px solid rgba(239,68,68,0.28);
-    }
-    .superleague-result-pill.is-pending{
-      color: rgba(229,231,235,0.88);
-      background: rgba(148,163,184,0.12);
-      border: 1px solid rgba(148,163,184,0.24);
-    }
-    .status{
-      margin: 0 auto 18px;
-      min-height: 22px;
-      color: rgba(233,238,248,0.72);
-      font-size: 13px;
-      font-weight: 800;
-      text-align:center;
-    }
-    .status[hidden]{
-      display:none;
-    }
+      border-color:rgba(var(--lightningcup-region-rgb,125,211,252),.45);background:color-mix(in srgb,rgb(var(--lightningcup-region-rgb,125,211,252)) 10%,var(--surface));
+      color:rgb(var(--lightningcup-region-rgb,125,211,252))
+    }
+    a:is(.lightningcup-region-chip,.worldcup-year-chip,.worldcup-partner-chip):hover{background:var(--hover);color:#fff}
+    :is(.worldopen-results-table,.worldcup-results-table){min-width:460px;table-layout:fixed}
+    :is(.worldopen-results-table,.worldcup-results-table) :is(th,td){text-align:left}
+    :is(.worldopen-results-table,.worldcup-results-table) :is(th,td):first-child{width:128px;padding-left:16px}
+    :is(.worldopen-results-table,.worldcup-results-table) :is(th,td):nth-child(3){width:124px;padding-right:16px;text-align:center}
+    .site-table td:is(.worldopen-round-cell,.worldcup-round-cell){color:var(--text-2);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+    .worldopen-opponent-cell,.worldcup-opponent-cell{min-width:0;overflow:hidden;text-overflow:ellipsis}
+    .worldcup-opponent-cell{color:var(--text);font-size:13px;font-weight:600}
+    .tournament-opponent-link{display:inline-flex;align-items:center;gap:8px;max-width:100%;border:0;background:none;color:var(--text);font-size:13px;font-weight:600;text-decoration:none;vertical-align:middle}
+    a.tournament-opponent-link:hover .tournament-opponent-name{color:#fff;text-decoration:underline;text-underline-offset:3px}
+    .tournament-opponent-seed{flex:none;color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+    .tournament-opponent-avatar{flex:none;width:22px;height:22px;border-radius:50%;background:var(--surface-2);object-fit:cover}
+    .tournament-opponent-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    /* Win / loss results: a small flat badge with a faint wash of its colour. */
+    .worldopen-result-pill,.worldcup-result-pill,.superleague-result-pill{
+      display:inline-flex;align-items:center;justify-content:center;min-width:72px;min-height:22px;padding:0 7px;border:1px solid var(--line-strong);border-radius:4px;
+      background:var(--surface-2);color:var(--text-2);font-size:11px;font-weight:700;letter-spacing:.04em;line-height:1;text-decoration:none;text-transform:uppercase;white-space:nowrap;font-variant-numeric:tabular-nums
+    }
+    :is(.worldopen-result-pill,.worldcup-result-pill,.superleague-result-pill).is-win{border-color:color-mix(in srgb,var(--good) 40%,var(--line-strong));background:color-mix(in srgb,var(--good) 10%,var(--surface));color:var(--good)}
+    :is(.worldopen-result-pill,.worldcup-result-pill,.superleague-result-pill).is-loss{border-color:color-mix(in srgb,var(--bad) 40%,var(--line-strong));background:color-mix(in srgb,var(--bad) 10%,var(--surface));color:var(--bad)}
+    .worldopen-result-pill.is-bye{border-color:color-mix(in srgb,var(--zone-blue) 40%,var(--line-strong));background:color-mix(in srgb,var(--zone-blue) 10%,var(--surface));color:#9cc8f2}
+    .lightningcup-result-score{cursor:pointer}
+    .lightningcup-result-score:is(.is-win,.is-loss):hover{background:var(--hover)}
 
-    @media (max-width: 760px){
-      .container{ padding: 20px 12px 44px; }
-      .topbar-inner{ padding: 12px 12px; flex-wrap: nowrap; }
-      .brand{ flex: 1; min-width: 0; }
-      .brand > div{ min-width: 0; }
-      .page-nav-select{ width: min(100%, 420px); max-width: 100%; }
-      .discord-button{ padding: 8px 10px; font-size: 10px; letter-spacing: .06em; }
-      .headline{ font-size: 20px; }
-      .profile-card{ padding: 18px 14px; border-radius: 18px; }
-      .profile-header{ align-items:center; gap: 14px; }
-      .profile-avatar{ width: 72px; height: 72px; }
-      .player-name-title{ --player-name-max-size: 24px; --player-name-min-size: 12px; }
-      .profile-record-item{ min-height: 84px; padding: 16px 10px 18px; }
-      .profile-record-name{ font-size: 22px; }
-      .profile-record-group{ font-size: 10px; letter-spacing: .05em; }
-      .ranked-col-season{ width: 21%; }
-      .ranked-col-rank{ width: 12%; }
-      .ranked-col-elo{ width: 17%; }
-      .ranked-col-wins{ width: 13%; }
-      .ranked-col-matches{ width: 18%; }
-      .ranked-col-win-rate{ width: 17%; }
-      .ranked-table{ font-size: 10px; }
-      .ranked-table th,
-      .ranked-table td{ padding: 8px 4px; }
-      .ranked-table thead th{ font-size: 9px; letter-spacing: .04em; }
-      .ranked-table tbody td,
-      .ranked-table tbody th{ font-size: 10px; }
-      .proleague-section{
-        margin-top: 12px;
-        padding: 8px 0;
-      }
-      .proleague-section + .proleague-section{
-        margin-top: 0;
-      }
-      .proleague-summary{
-        min-height: 20px;
-      }
-      .proleague-summary-title{
-        font-size: 14px;
-      }
-      .proleague-history .btn-row{
-        justify-content: flex-start;
-      }
-      .proleague-history .chip{
-        font-size: 10px;
-        letter-spacing: .06em;
-      }
-      .proleague-history .stage-rounds thead th{
-        font-size: 8px;
-        letter-spacing: .04em;
-        padding: 5px 2px;
-      }
-      .proleague-history .stage-rounds td{
-        padding: 7px 3px;
-        font-size: 10px;
-      }
-      .tournament-table{
-        min-width: 540px;
-        font-size: 10px;
-      }
-      .tournament-table th,
-      .tournament-table td{
-        padding: 7px 3px;
-      }
-      .tournament-table thead th{
-        font-size: 8px;
-        letter-spacing: .04em;
-      }
-      .tournament-table tbody td{
-        font-size: 11px;
-      }
-      .lightningcup-results-table{
-        min-width: 500px;
-      }
-      .tournament-opponent-link,
-      .lightningcup-result-score{
-        font-size: 10px;
-      }
-      .tournament-opponent-link{
-        gap: 5px;
-      }
-      .lightningcup-result-score{
-        min-width: 44px;
-        padding: 5px 6px;
-      }
-      .superleague-player-panel{
-        padding: 10px;
-        border-radius: 12px;
-      }
-      .superleague-player-name,
-      .superleague-player-division{
-        font-size: 12px;
-      }
-      .superleague-player-meta{
-        gap: 5px;
-      }
-      .superleague-player-meta-cell{
-        padding: 7px 4px;
-        border-radius: 8px;
-      }
-      .superleague-player-meta-label{
-        font-size: 8px;
-        letter-spacing: .03em;
-      }
-      .superleague-player-meta-value{
-        font-size: 13px;
-      }
-      table.superleague-weekly{
-        min-width: 500px;
-        border-spacing: 0 5px;
-        font-size: 10px;
-      }
-      .superleague-weekly th,
-      .superleague-weekly td{
-        padding: 6px 3px;
-      }
-      .superleague-weekly th{
-        font-size: 8px;
-        letter-spacing: .03em;
-      }
-      .superleague-weekly .weekly-col-week{ width: 40px; }
-      .superleague-weekly .weekly-col-opponent{ width: 90px; }
-      .superleague-weekly .weekly-col-result{ width: 84px; }
-      .superleague-weekly .weekly-col-round{ width: 48px; }
-      .superleague-weekly tbody tr.weekly-section-row td{
-        font-size: 9px;
-        padding: 7px 8px;
-      }
-      .superleague-result-pill{
-        min-width: 54px;
-        padding: 4px 5px;
-        font-size: 8px;
-        letter-spacing: .02em;
-      }
+    /* ---------- World Cup ---------- */
+    .worldcup-entry+.worldcup-entry{border-top:1px solid var(--line-strong)}
+    .worldcup-partner-chip{text-transform:none;letter-spacing:0;color:var(--text)}
+    .worldcup-partner-avatar{flex:none;width:18px;height:18px;border-radius:50%;background:var(--surface);object-fit:cover}
+    .worldcup-partner-label{color:var(--text-3);font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+    .worldcup-partner-name{min-width:0;max-width:180px;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:700}
+    .worldcup-year-chip{color:var(--text)}
+    .worldcup-team-chip{color:var(--text)}
+    .worldcup-standing-chip.is-gold{border-color:color-mix(in srgb,var(--gold) 55%,var(--line-strong));background:color-mix(in srgb,var(--gold) 12%,var(--surface));color:var(--gold)}
+    .worldcup-standing-chip.is-silver{border-color:color-mix(in srgb,var(--silver) 50%,var(--line-strong));background:color-mix(in srgb,var(--silver) 10%,var(--surface));color:var(--silver)}
+    .worldcup-standing-chip.is-bronze{border-color:color-mix(in srgb,var(--bronze) 55%,var(--line-strong));background:color-mix(in srgb,var(--bronze) 12%,var(--surface));color:var(--bronze)}
+    .worldcup-stage-label{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:6px 16px;border-bottom:1px solid var(--line);background:var(--head-bg);color:var(--text-2);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+    .worldcup-results-table+.worldcup-stage-label{border-top:1px solid var(--line-strong)}
+    .worldcup-results-table tr.is-bye .worldcup-result-cell::before{content:"";display:inline-flex;min-width:72px;height:22px;vertical-align:middle}
+    .worldcup-empty-cell{color:var(--text-2);font-size:12px;font-weight:500;text-align:center !important}
+
+    /* ---------- Super League ---------- */
+    .superleague-history{min-width:0;width:100%}
+    .superleague-player-panel{display:grid;gap:0}
+    .superleague-player-head{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line)}
+    .superleague-player-name,.superleague-player-division{margin:0;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+    .superleague-player-name{color:var(--text)}
+    .superleague-player-divider{color:var(--text-3);font-weight:500}
+    .superleague-player-division.division-1{color:var(--gold)}
+    .superleague-player-division.division-2{color:var(--silver)}
+    .superleague-player-division.division-3{color:var(--bronze)}
+    .superleague-player-meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+    .superleague-player-meta-cell{min-width:0;padding:12px 6px 14px;text-align:center}
+    .superleague-player-meta-cell+.superleague-player-meta-cell{border-left:1px solid var(--line)}
+    .superleague-player-meta-label{margin:0;color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+    .superleague-player-meta-value{margin:4px 0 0;color:var(--text);font-size:22px;font-weight:800;letter-spacing:-.01em}
+    table.superleague-weekly{min-width:520px;table-layout:fixed}
+    .superleague-weekly :is(th,td):first-child{padding-left:16px}
+    .superleague-weekly :is(th,td):last-child{padding-right:16px}
+    .superleague-weekly .weekly-col-week{width:72px;color:var(--text-2);font-weight:600}
+    .superleague-weekly th.weekly-col-week{color:var(--text-3)}
+    .superleague-weekly .weekly-col-opponent{width:auto;text-align:left}
+    .superleague-weekly .weekly-col-result{width:104px}
+    .superleague-weekly .weekly-col-round{width:72px}
+    .superleague-weekly tbody tr.weekly-section-row td{height:30px;padding:0 16px;background:var(--head-bg);color:var(--text-2);font-size:11px;font-weight:700;letter-spacing:.06em;text-align:left;text-transform:uppercase}
+    .superleague-weekly .superleague-opponent-link{display:inline-flex;align-items:center;gap:8px;max-width:100%;border:0;background:none;color:var(--text);font-size:13px;font-weight:600;text-decoration:none;vertical-align:middle}
+    .superleague-weekly a.superleague-opponent-link:hover .superleague-opponent-name{color:#fff;text-decoration:underline;text-underline-offset:3px}
+    .superleague-weekly .superleague-opponent-avatar{flex:none;width:22px;height:22px;border-radius:50%;background:var(--surface-2);object-fit:cover}
+    .superleague-weekly .superleague-opponent-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .superleague-weekly .superleague-opponent-link.qf-player{color:var(--text-3)}
+    .superleague-weekly .round-pair{display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
+    .superleague-weekly .round-sep{color:var(--text-3)}
+    .superleague-weekly .score-win{color:var(--good);font-weight:700}
+    .superleague-weekly .score-loss{color:var(--bad);font-weight:700}
+    .superleague-weekly :is(.score-dash,.result-pending){color:var(--text-3);font-weight:600}
+
+    /* ---------- Responsive ---------- */
+    @media (max-width:760px){
+      .profile-banner{grid-template-columns:minmax(0,1fr)}
+      .profile-banner .site-banner-actions{grid-area:2/1;justify-self:start;justify-content:flex-start}
+      .profile-avatar{width:52px;height:52px}
+      .player-name-title{--player-name-max-size:22px;--player-name-min-size:12px}
+      .profile-record-item{min-height:78px;padding:12px 6px 14px}
+      .profile-record-name{font-size:20px}
+      .profile-record-group{font-size:10px}
+      .profile-record-item:has(.profile-rank-visibility-toggle,.profile-hidden-rank-indicator){padding:34px 6px 14px}
+      .ranked-col-season{width:20%}.ranked-col-rank{width:12%}.ranked-col-elo{width:17%}.ranked-col-wins{width:14%}.ranked-col-matches{width:19%}.ranked-col-win-rate{width:18%}
+      .ranked-table :is(th,td){padding:0 4px}
+      .ranked-table th{font-size:10px}
+      .superleague-player-meta-value{font-size:17px}
+      .superleague-player-meta-label{font-size:10px}
+      .superleague-result-pill,.worldopen-result-pill,.worldcup-result-pill{min-width:56px;padding:0 5px;font-size:10px}
+      :is(.worldopen-results-table,.worldcup-results-table) :is(th,td):first-child{width:104px;padding-left:12px}
+      :is(.worldopen-results-table,.worldcup-results-table) :is(th,td):nth-child(3){width:96px;padding-right:12px}
+      .worldcup-results-table tr.is-bye .worldcup-result-cell::before{min-width:56px}
     }
   </style>
-  <link rel="stylesheet" href="/site-topbar.css?v=1a744e6af25a" />
+  <link rel="stylesheet" href="/site-topbar.css?v=98b661283faa" />
 </head>
 
-<body>
+<body class="site-page player-page">
   <div class="topbar">
     <div class="topbar-inner">
       <div class="brand">
@@ -1754,13 +320,13 @@
     </div>
   </div>
 
-  <main class="container">
-    <div class="status" id="player-status" hidden></div>
+  <main class="player-main">
+    <div class="site-status status" id="player-status" role="status" hidden></div>
     <div id="player-root"></div>
   </main>
 
-  <script type="module" src="/player-profile.js?v=20260818-delirium"></script>
-  <script type="module" src="/site-topbar.js?v=d2e1e33e4105"></script>
+  <script type="module" src="/player-profile.js?v=5b22bb77a93a"></script>
+  <script type="module" src="/site-topbar.js?v=d30eb310e178"></script>
   <script>
     document.getElementById("playerBackButton")?.addEventListener("click", () => {
       if(window.history.length > 1){

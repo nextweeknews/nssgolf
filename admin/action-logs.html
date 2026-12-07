@@ -3,18 +3,19 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#020b18" />
+  <meta name="theme-color" content="#090e18" />
   <link rel="icon" href="/logos/golf.png" />
   <title>Admin Action Logs | NSS Golf</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;650;750;850;900;950&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/site-topbar.css?v=1a744e6af25a" />
-  <link rel="stylesheet" href="/admin/tournament-results.css?v=20260818-action-pagination" />
-  <link rel="stylesheet" href="/admin/dashboard-embed.css?v=20260817-admin-spinner" />
+  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
+  <link rel="stylesheet" href="/site-topbar.css?v=98b661283faa" />
+  <link rel="stylesheet" href="/admin/tournament-results.css?v=08f8be74d0bb" />
+  <link rel="stylesheet" href="/admin/dashboard-embed.css?v=e3aa6af21f67" />
   <script src="/admin/dashboard-embed.js?v=20260817-admin-scroll"></script>
 </head>
-<body>
+<body class="site-page admin-page">
   <header class="topbar">
     <div class="topbar-inner">
       <div class="editor-brand">
@@ -27,32 +28,50 @@
   </header>
 
   <main class="editor-main">
-    <section class="editor-card editor-access-panel is-loading" id="logsAccessPanel" aria-live="polite">
+    <header class="site-banner admin-banner">
+      <div class="site-banner-brand">
+        <div>
+          <p class="site-banner-kicker">Admin</p>
+          <h1 class="site-banner-title" id="logsTitle">Action Logs</h1>
+        </div>
+      </div>
+    </header>
+    <nav class="site-tabs admin-page-tabs" aria-label="Admin pages">
+      <a class="site-tab" href="/admin/">Dashboard</a>
+      <a class="site-tab" href="/admin/?section=results-editor">Tournament Results</a>
+      <a class="site-tab" href="/admin/season-configuration.html">Season Configuration</a>
+      <a class="site-tab" href="/admin/action-logs.html" aria-current="page">Action Logs</a>
+    </nav>
+
+    <section class="editor-access-panel is-loading" id="logsAccessPanel" aria-live="polite">
       <svg class="admin-loading-spinner" id="logsAccessSpinner" viewBox="0 0 24 24" role="status" aria-label="Loading action logs"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg>
       <p class="editor-status" id="logsAccessStatus" hidden></p>
       <button class="editor-button primary" id="logsLoginBtn" type="button" hidden>Sign in with Discord</button>
     </section>
 
-    <section class="editor-card" id="logsPanel" aria-labelledby="logsTitle" hidden>
-      <div class="editor-page-head">
-        <div>
-          <h1 class="editor-title" id="logsTitle">Admin action logs</h1>
-        </div>
-        <div class="editor-head-actions">
-          <a class="editor-button" href="/index.html">Home</a>
-        </div>
+    <section class="editor-panel" id="logsPanel" aria-labelledby="logsTitle" hidden>
+      <div class="action-log-controls">
+        <p class="editor-status" id="logsStatus" aria-live="polite"></p>
+        <nav class="action-log-pagination" id="actionLogPagination" aria-label="Admin action log pages" hidden>
+          <button class="editor-button" id="actionLogPrevious" type="button">Previous</button>
+          <span class="action-log-page" id="actionLogPage" aria-live="polite">Page 1</span>
+          <button class="editor-button" id="actionLogNext" type="button">Next</button>
+        </nav>
       </div>
-      <p class="editor-status" id="logsStatus" aria-live="polite"></p>
-      <div class="action-log-list" id="actionLogList"></div>
-      <nav class="action-log-pagination" id="actionLogPagination" aria-label="Admin action log pages" hidden>
-        <button class="editor-button" id="actionLogPrevious" type="button">Previous</button>
-        <span class="action-log-page" id="actionLogPage" aria-live="polite">Page 1</span>
-        <button class="editor-button" id="actionLogNext" type="button">Next</button>
-      </nav>
+      <div class="action-log-table site-band is-flush">
+        <div class="action-log-head" aria-hidden="true">
+          <span>Time</span>
+          <span>Admin</span>
+          <span>Event</span>
+          <span>Changes</span>
+          <span>Actions</span>
+        </div>
+        <div class="action-log-list" id="actionLogList"></div>
+      </div>
     </section>
   </main>
 
-  <script type="module" src="/site-topbar.js?v=d2e1e33e4105"></script>
-  <script type="module" src="/admin/action-logs.js?v=20260818-action-pagination"></script>
+  <script type="module" src="/site-topbar.js?v=d30eb310e178"></script>
+  <script type="module" src="/admin/action-logs.js?v=764549b86a6c"></script>
 </body>
 </html>

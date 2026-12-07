@@ -35,6 +35,7 @@ export const RESERVED_PLAYER_URL_SLUGS = [
   "players",
   "privacy",
   "proleague",
+  "ranked",
   "config",
   "records",
   "settings",

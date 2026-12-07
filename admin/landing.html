@@ -7,38 +7,92 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;650;750;850;900;950&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
   <style>
     :root{ color-scheme:dark; }
-    *{ box-sizing:border-box; }
-    body{
-      min-height:calc(100vh - 80px);
-      margin:0;
+    .admin-landing{ min-height:0; }
+    .admin-tiles{ grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); }
+    .admin-tile{
       display:grid;
-      place-items:center;
-      padding:24px;
-      font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-      color:#e9eef8;
-      background:transparent;
-      text-align:center;
+      gap:6px;
+      min-height:76px;
+      padding:14px 16px;
+      border-top:2px solid var(--tile-color,var(--line-strong));
+      color:var(--text);
+      text-decoration:none;
     }
-    main{ max-width:460px; }
-    img{ width:56px; height:56px; object-fit:contain; }
-    h1{
-      margin:16px 0 8px;
-      color:#c7d7ff;
-      font-size:28px;
-      font-weight:950;
-      letter-spacing:.045em;
-      text-transform:uppercase;
-    }
-    p{ margin:0; color:#9ca3b7; font-size:13px; line-height:1.55; }
+    .admin-tile:hover{ border-color:var(--line-strong); border-top-color:var(--tile-color,var(--text-3)); background:var(--hover); }
+    .admin-tile:focus-visible{ outline:2px solid var(--focus); outline-offset:2px; }
+    .admin-tile-title{ color:var(--text); font-size:15px; font-weight:700; line-height:1.25; }
+    .admin-tile-action{ align-self:end; color:var(--text-2); font-size:12px; font-weight:600; }
+    .admin-tile:hover .admin-tile-action{ color:#fff; }
+    .admin-landing .site-note{ margin:0 0 16px; max-width:75ch; }
   </style>
 </head>
-<body>
-  <main>
-    <img src="/logos/golf.png" alt="" />
-    <h1>Admin</h1>
-    <p>Choose a tool from the sidebar to get started.</p>
+<body class="site-page admin-landing">
+  <main class="site-main">
+    <header class="site-banner">
+      <div class="site-banner-brand">
+        <div>
+          <p class="site-banner-kicker">Admin</p>
+          <h1 class="site-banner-title">Admin Dashboard</h1>
+        </div>
+      </div>
+    </header>
+
+    <section class="site-band" aria-labelledby="adminResultsHeading">
+      <h2 class="site-section-title" id="adminResultsHeading">Results editor</h2>
+      <p class="site-note">Choose a tool below or from the sidebar to get started.</p>
+      <div class="site-grid admin-tiles" id="adminResultsTiles"></div>
+    </section>
+
+    <section class="site-band" aria-labelledby="adminToolsHeading">
+      <h2 class="site-section-title" id="adminToolsHeading">Tools</h2>
+      <div class="site-grid admin-tiles" id="adminToolTiles"></div>
+    </section>
   </main>
+
+  <script type="module">
+    import { ADMIN_SECTIONS, RESULT_EVENTS, adminUrl } from "/admin/dashboard-core.mjs?v=20260818-season-configuration";
+
+    // Event colours match the site sidebar (site-theme.css tokens), with the dashboard colour as a fallback.
+    const EVENT_THEME = {
+      proleague:"--c-pro",
+      superleague:"--c-super",
+      worldopen:"--c-worldopen",
+      lightningcup:"--c-lightning",
+      noptational:"--c-noptational",
+      championship:"--c-championship",
+      masters:"--c-masters",
+      worldcup:"--c-worldcup",
+    };
+
+    function tile({ href, title, action, color = "" }){
+      const link = document.createElement("a");
+      link.className = "site-panel admin-tile";
+      link.href = href;
+      link.target = "_top";
+      if(color) link.style.setProperty("--tile-color", color);
+      [["admin-tile-title", title], ["admin-tile-action", action]].forEach(([className, text]) => {
+        const part = document.createElement("span");
+        part.className = className;
+        part.textContent = text;
+        link.appendChild(part);
+      });
+      return link;
+    }
+
+    document.getElementById("adminResultsTiles").replaceChildren(...RESULT_EVENTS.map((event) => tile({
+      href:adminUrl("results-editor", { eventKey:event.key }),
+      title:event.label,
+      action:"Edit results →",
+      color:EVENT_THEME[event.key] ? `var(${EVENT_THEME[event.key]},${event.color})` : event.color,
+    })));
+    document.getElementById("adminToolTiles").replaceChildren(...ADMIN_SECTIONS.map((section) => tile({
+      href:adminUrl(section.key),
+      title:section.label,
+      action:"Open →",
+    })));
+  </script>
 </body>
 </html>

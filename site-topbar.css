@@ -1,3 +1,40 @@
+.site-events-sidebar{display:none}
+/* Solid site chrome: no translucent blur behind the top bar. */
+.topbar{background:#090e18;border-bottom-color:#222d42;-webkit-backdrop-filter:none;backdrop-filter:none}
+.events-sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+@media(min-width:1100px){
+  body:has(.topbar){padding-left:232px}
+  body:has(.topbar)>main{max-width:calc(100% - 32px)}
+  body>.topbar{margin-left:-232px;z-index:30}
+  .topbar .topbar-inner{max-width:none}
+  /* Sidebar: one 32px row rhythm with a shared 36px label column (season or month), sized to fit a desktop screen without scrolling. */
+  .site-events-sidebar{display:flex;flex-direction:column;position:fixed;inset:var(--site-topbar-height,69px) auto 0 0;width:232px;overflow-y:auto;overscroll-behavior:contain;z-index:25;background:#090e18;border-right:1px solid #222d42;color:#d4e2f3;font-family:Inter,system-ui,-apple-system,sans-serif;padding:12px 10px;box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#23415b transparent}
+  .site-events-sidebar *{box-sizing:border-box}
+  .site-events-sidebar nav{display:flex;flex-direction:column}
+  .events-home{display:flex;align-items:center;gap:10px;min-height:36px;padding:0 10px;border-radius:8px;text-decoration:none;color:#bccde0;font-size:14px;font-weight:700;margin-bottom:14px}
+  .events-home svg{width:18px;height:18px;flex:none}
+  .events-home[aria-current="page"]{color:#fff;background:#1a2335}
+  .site-events-sidebar h2{display:flex;align-items:center;gap:8px;min-height:24px;color:#6f7d93;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;margin:0 10px 2px}
+  .events-leagues,.events-tournaments{display:grid;gap:1px}
+  .events-leagues{margin-bottom:14px}
+  .events-league,.events-tournament,.events-utility{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 10px;border-radius:7px;text-decoration:none;color:#c6d5e7}
+  .events-label{width:36px;flex-shrink:0;color:var(--event-color);font-size:11px;font-weight:800;letter-spacing:.03em;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .events-link-copy{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600;line-height:1.25}
+  .events-tournament{color:#b3c5da}
+  .events-tournament .events-link-copy{font-weight:500}
+  .events-league[aria-current="page"],.events-tournament[aria-current="page"]{color:#fff;background:#1a2335}
+  .events-calendar-heading{display:flex;align-items:center;justify-content:space-between;margin:0 6px 2px 0}
+  .events-calendar-heading h2{margin-bottom:0}
+  .events-calendar-heading select{box-sizing:content-box;min-inline-size:4.5ch;background:#131b2a;color:#a3b0c4;border:1px solid #2e3b55;border-radius:5px;padding:0.25em 0.55em;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;font-variant-numeric:tabular-nums}
+  .site-events-sidebar a:hover{background:#131b2a;color:#fff}
+  .site-events-sidebar a:focus-visible,.site-events-sidebar select:focus-visible{outline:2px solid #71e6c0;outline-offset:2px}
+  .site-events-sidebar .events-explore-heading{margin-top:14px}
+  .events-utility{justify-content:space-between;color:#a9bed6;font-size:13px;font-weight:500}
+  .events-utility>span{color:#56728f}
+  .events-discord{display:flex;align-items:center;gap:9px;color:#9fb4cf;text-decoration:none;font-size:12px;font-weight:600;margin-top:auto;padding:12px 10px 2px}
+  .events-discord img{opacity:.7}.events-discord>span{margin-left:auto}
+}
+
 [hidden]{
   display: none !important;
 }
@@ -145,27 +182,7 @@
   min-width: 0;
 }
 
-.topbar .brand > div:has(.page-nav-select)::after{
-  content: "";
-  width: 4px;
-  height: 4px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  color: rgba(233,238,248,0.78);
-  position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-58%) rotate(45deg);
-  pointer-events: none;
-}
-
-.topbar .brand > div:has(.page-nav-select):has(.topbar-edit-link:not([hidden]))::after{
-  right: 45px;
-}
-
 .topbar .page-nav-select{
-  appearance: none;
-  -webkit-appearance: none;
   width: auto;
   min-width: 0;
   max-width: min(62vw, 420px);
@@ -174,7 +191,7 @@
   border-radius: 0;
   background: transparent;
   color: rgba(233,238,248,0.92);
-  padding: 6px 14px 6px 0;
+  padding: 0.5em 0;
   font-size: 12px;
   font-weight: 950;
   letter-spacing: .10em;
@@ -184,6 +201,27 @@
   cursor: pointer;
   text-align: left;
   font-family: inherit;
+}
+
+/* Size the trailing space from the control's own type, including room on both sides of the arrow. */
+@media (forced-colors: none){
+  select:not([multiple]):is(:not([size]), [size="0"], [size="1"]),
+  .topbar .page-nav-select{
+    --chevron-size: 0.85em;
+    --chevron-gap: 0.45em;
+    --chevron-inset: 0.6em;
+    appearance: none;
+    padding-inline-end: calc(var(--chevron-gap) + var(--chevron-size) + var(--chevron-inset));
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%23bdced4' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-size: var(--chevron-size) var(--chevron-size);
+    background-position: right var(--chevron-inset) center;
+  }
+}
+
+@media (forced-colors: active){
+  .topbar select.page-nav-select{ appearance: auto; }
+  .topbar button.page-nav-select::after{ content: " ▾" / ""; }
 }
 
 .topbar .page-nav-select:hover{

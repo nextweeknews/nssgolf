@@ -16,6 +16,10 @@ const appHost = "127.0.0.1";
 const appPort = 8080;
 const localPassword = "LocalNssgolf2026!";
 const productionSupabaseHost = "kwaprkwemtxizorpnrzq.supabase.co";
+// The deployed Worker rejects browser requests from the local origin, so public sheet reads go
+// through this server instead. Only the anonymous sheet-read route is relayed; nothing is written.
+const sheetWorkerOrigin = "https://small-mud-2771.nextweekmedia.workers.dev";
+const sheetRelayPath = "/__local/sheet";
 const users = [
   {
     id: "10000000-0000-4000-8000-000000000001",
@@ -296,12 +300,51 @@ function safeAssetPath(pathname) {
   if (path !== root && !path.startsWith(`${root}${sep}`)) return null;
   if (!existsSync(path) && !extname(path)) path = `${path}.html`;
   if (existsSync(path) && statSync(path).isDirectory()) path = join(path, "index.html");
+  // Mirror the Pages player shell for top-level custom URLs and Discord IDs.
+  if (!existsSync(path) && /^\/(?:[a-z0-9][a-z0-9-]{0,14}[a-z0-9]|\d{1,20})$/i.test(pathname)) {
+    return join(root, "404.html");
+  }
   if (!existsSync(path) || !statSync(path).isFile() || !mimeTypes.has(extname(path).toLowerCase())) return null;
   return path;
 }
 
 function browserConfig(status) {
-  return `window.NSSGOLF_SUPABASE_CONFIG=${JSON.stringify({ url: status.API_URL, publishableKey: status.PUBLISHABLE_KEY })};`;
+  const publicReads = process.env.NSSGOLF_DEV_PUBLIC_DATA || "production";
+  if(!["production", "local"].includes(publicReads)) throw new Error("NSSGOLF_DEV_PUBLIC_DATA must be production or local.");
+  let resortConfig = "";
+  if (process.env.NSSGOLF_DEV_RESORT_ORIGIN) {
+    const origin = new URL(process.env.NSSGOLF_DEV_RESORT_ORIGIN);
+    if (origin.protocol !== "http:" || origin.hostname !== "127.0.0.1") throw new Error("The local Resort Worker must use loopback HTTP.");
+    resortConfig = `window.NSSGOLF_LOCAL_RESORT_ORIGIN=${JSON.stringify(origin.origin)};`;
+  }
+  return `${resortConfig}window.NSSGOLF_SUPABASE_CONFIG=${JSON.stringify({ url: status.API_URL, publishableKey: status.PUBLISHABLE_KEY, publicReads })};${publicReads === "production" ? sheetRelayShim() : ""}`;
+}
+
+// Pages read public sheets from the Worker by URL or JSON body; both become one local GET.
+function sheetRelayShim() {
+  return `(()=>{const worker=${JSON.stringify(sheetWorkerOrigin)},nativeFetch=window.fetch;window.fetch=function(input,init){try{const request=typeof input==="string"||input instanceof URL?null:input;const url=new URL(request?request.url:String(input),location.href);const method=String(init?.method||request?.method||"GET").toUpperCase();if(url.origin===worker&&url.pathname==="/"&&(method==="GET"||method==="POST")){let sheetId=url.searchParams.get("sheetId"),range=url.searchParams.get("range");if(method==="POST"&&typeof init?.body==="string"){const body=JSON.parse(init.body);sheetId=sheetId||body?.sheetId;range=range||body?.range;}if(sheetId&&range)return nativeFetch.call(window,${JSON.stringify(sheetRelayPath)}+"?"+new URLSearchParams({sheetId,range}),{signal:init?.signal});}}catch{}return nativeFetch.apply(window,arguments);};})();`;
+}
+
+async function relaySheetRead(request, response) {
+  const query = new URL(`http://${appHost}:${appPort}${request.url}`).searchParams;
+  const sheetId = query.get("sheetId") || "";
+  const range = query.get("range") || "";
+  const headers = { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" };
+  if ((process.env.NSSGOLF_DEV_PUBLIC_DATA || "production") !== "production" || !/^[\w-]{20,80}$/.test(sheetId) || !range || range.length > 200) {
+    response.writeHead(400, headers).end(JSON.stringify({ error: "Invalid sheet read." }));
+    return;
+  }
+  try {
+    const target = new URL(sheetWorkerOrigin);
+    target.searchParams.set("sheetId", sheetId);
+    target.searchParams.set("range", range);
+    const upstream = await fetch(target, { signal: AbortSignal.timeout(15000) });
+    const body = await upstream.text();
+    response.writeHead(upstream.status, headers);
+    response.end(request.method === "HEAD" ? undefined : body);
+  } catch {
+    response.writeHead(502, headers).end(JSON.stringify({ error: "Sheet relay request failed." }));
+  }
 }
 
 function injectLocalConfig(html, status) {
@@ -343,6 +386,10 @@ function createAppServer(status) {
       response.end(request.method === "HEAD" ? undefined : body);
       return;
     }
+    if (pathname === sheetRelayPath) {
+      void relaySheetRead(request, response);
+      return;
+    }
     if (pathname.toLowerCase().startsWith("/__local/")) {
       response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("Not found\n");
       return;
@@ -366,6 +413,8 @@ function startApp() {
   server.listen(appPort, appHost, () => {
     console.log(`Local preview: http://${appHost}:${appPort}`);
     console.log(`Local accounts: http://${appHost}:${appPort}/__local/login`);
+    console.log(`Public data: ${process.env.NSSGOLF_DEV_PUBLIC_DATA || "production"}; authentication and edits: local`);
+    if ((process.env.NSSGOLF_DEV_PUBLIC_DATA || "production") === "production") console.log(`Public sheet reads: relayed through ${sheetRelayPath}`);
   });
 }
 
@@ -391,6 +440,9 @@ async function smoke() {
     const homepage = await (await fetch(`${previewUrl}/`)).text();
     if (!homepage.includes(status.API_URL) || homepage.includes(productionSupabaseHost)) {
       throw new Error("Local preview did not inject the isolated Supabase configuration.");
+    }
+    if (!homepage.includes(`"publicReads":"${process.env.NSSGOLF_DEV_PUBLIC_DATA || "production"}"`)) {
+      throw new Error("Local preview did not select the requested public-data source.");
     }
     for (const path of ["/AGENTS.md", "/package.json", "/supabase/config.toml", "/scripts/local-development.mjs", "/%2e%2e/supabase/config.toml"]) {
       if ((await fetch(`${previewUrl}${path}`)).status !== 404) throw new Error(`${path} exposed a protected repository file.`);
@@ -442,7 +494,7 @@ async function smoke() {
     server.closeAllConnections?.();
     await new Promise((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
   }
-  console.log("Verified local-only configuration, protected files, public fixtures, login, and admin isolation.");
+  console.log("Verified local authentication, public-data source selection, protected files, fixtures, and admin isolation.");
 }
 
 async function main() {

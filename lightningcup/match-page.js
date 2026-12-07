@@ -100,6 +100,7 @@ const els = {
   realtimePulse: document.getElementById("realtimePulse"),
   lastUpdatedText: document.getElementById("lastUpdatedText"),
   obsGraphicLink: document.getElementById("obsGraphicLink"),
+  matchHeadline: document.getElementById("matchHeadline"),
 };
 
 function setError(message){
@@ -1161,6 +1162,7 @@ function renderPage(){
 
   const roundLabel = formatRoundLabel(state.match.round);
   document.title = `${roundLabel} Match ${state.match.id} | Lightning Cup`;
+  if(els.matchHeadline) els.matchHeadline.textContent = `${roundLabel} · Match ${state.match.id}`;
 
   renderScoreboard();
   renderCourses();

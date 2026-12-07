@@ -1,4 +1,5 @@
-import { createBrowserSupabaseClient } from "/auth/supabase-auth.js";
+import { createBrowserSupabaseClient, createPublicReadSupabaseClient } from "/auth/supabase-auth.js";
+import { liveStandings, rankedLeague, RESORT_SEASON } from "/ranked/data.mjs?v=b1a07f7415ea";
 import { setAdminVisibility } from "/admin/admin-visibility.mjs?v=20260818-audited-hide";
 import {
   CURRENT_RANKED_LEAGUE_SEASON,
@@ -21,24 +22,30 @@ import {
   timeZoneOffsetLabel,
 } from "/settings-data.js?v=20260609-flags3";
 import {
-  buildActualMatchesFromSheet as buildLightningCupActualMatchesFromSheet,
   buildBracketContext as buildLightningCupBracketContext,
   buildMatchPageUrl as buildLightningCupMatchPageUrl,
   buildResolvedMatchMap as buildLightningCupResolvedMatchMap,
   formatRoundLabel as formatLightningCupRoundLabel,
-  parseSeedsNameDiscordMap as parseLightningCupSeedsNameDiscordMap,
 } from "/lightningcup/match-feature.js";
 import {
-  WORLD_CUP_SHEET_ID,
   WORLD_CUP_YEARS,
-  fetchWorldCupValues,
   findWorldCupTeamNamesForDiscordId,
   getWorldCupMatchOutcome,
-  parseWorldCupSheet,
   worldCupMatchesForTeam,
   worldCupFlagForTeam,
   worldCupTeamLabel,
 } from "/worldcup-data.js?v=20260818-no-store";
+// Every tournament and league result below comes from the published Supabase
+// results, through the same adapters the public pages use.
+import { readTournamentEdition } from "/tournament-results.mjs";
+import { readProLeagueRange } from "/proleague/published-results.mjs";
+import { readSuperLeagueSeason } from "/superleague/published-results.mjs";
+import { buildHeadToHeadByDivision, rankSeasonDivision } from "/superleague/standings.mjs?v=df92d09049c5";
+import { readNoptationalRows } from "/noptational-results.mjs";
+import { readLightningCup } from "/lightningcup/published-results.mjs";
+import { worldOpenResults } from "/worldopen/published-results.mjs";
+import { readPublishedWorldCup } from "/published-worldcup.mjs";
+import { archivedRankedSeasons } from "/ranked/archived-rankings.mjs";
 
 const RECORD_GROUPS = [
   {
@@ -77,27 +84,16 @@ const TRACKED_ROLE_IDS = RECORD_GROUPS.flatMap(group => group.roleIds);
 const VERIFIED_ROLE_ID = "1463770823277154569";
 const PLAYER_PROFILE_ROLE_IDS = [...new Set([...TRACKED_ROLE_IDS, VERIFIED_ROLE_ID])];
 const supabase = createBrowserSupabaseClient();
+let profileData = supabase;
 const rootEl = document.getElementById("player-root");
 const statusEl = document.getElementById("player-status");
 const RANKED_LEAGUE_RANKINGS_PAGE_LIMIT = 500;
-const PROLEAGUE_WORKER_URL = "https://small-mud-2771.nextweekmedia.workers.dev/";
-const PROLEAGUE_SHEET_ID = "1qIM0HKhx9Y-3eCJCFzBqrbATwiPrK3C1ynATwZzRC1o";
-const SUPERLEAGUE_SHEET_ID = "1BbT8t6erCVdx-Bdshv_hax9r9JSRzU1WygjWxW3vPkY";
 const SUPERLEAGUE_SHEET_NAME = SUPER_LEAGUE_SEASON;
-const SUPERLEAGUE_DISCORD_IDS_SHEET = "Discord IDs";
-const NOPTATIONAL_SHEET_ID = "1T7kmgUtimrOW3LaTw2hYLMFvO600SjmUDLTecL6gY00";
-const NOPTATIONAL_SHEET_NAME = "Round Scores (2026)";
-const NOPTATIONAL_SHEET_RANGE = `'${NOPTATIONAL_SHEET_NAME}'!A1:J250`;
-const ARCHIVED_RANKED_LEAGUE_SHEET_NAME = "Ranked Seasons 1-6";
-const ARCHIVED_RANKED_LEAGUE_RANGE = `'${ARCHIVED_RANKED_LEAGUE_SHEET_NAME}'!A:AC`;
-const ARCHIVED_RANKED_LEAGUE_SEASONS = [1, 2, 3, 4, 5, 6];
-const LIGHTNING_CUP_SHEET_ID = "1nqZpVdf8bRlNAS-a16HeW5Lp9za5bKT18GofnXI7FXQ";
-const LIGHTNING_CUP_BRACKET_RANGE = "Bracket!A:T";
-const LIGHTNING_CUP_SEEDS_RANGE = "Seeds!C:E";
-const WORLD_OPEN_SHEET_ID = "1WcRVGmEpQkRDTwe8aDfQgxuDoapvLxAdSjnqg4PHgXM";
-const WORLD_OPEN_SHEET_NAME = "2026 Results";
-const WORLD_OPEN_DISCORD_IDS_SHEET = "Discord IDs";
-const WORLD_OPEN_DISCORD_IDS_RANGE = `'${WORLD_OPEN_DISCORD_IDS_SHEET}'!A:B`;
+const NOPTATIONAL_EDITION = "2026";
+// Ranked Seasons 1-6 are archived snapshots; later seasons are read from the ranked table.
+const ARCHIVED_RANKED_LEAGUE_LAST_SEASON = 6;
+const LIGHTNING_CUP_EDITION = "2026";
+const WORLD_OPEN_EDITION = "2026";
 const PROLEAGUE_MANUAL_INITIAL_PERIOD = {
   enabled: true,
   season: SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON,
@@ -110,29 +106,12 @@ const PROLEAGUE_CH_SEMIS_BLOCK = "O3:P9";
 const PROLEAGUE_CH_FINALS_TOP = "R4:S4";
 const PROLEAGUE_CH_FINALS_BOTTOM = "R8:S8";
 const PROLEAGUE_CH_CHAMPION_CELL = "U6:U6";
-const SUPERLEAGUE_DIVISIONS = [
-  { title: "Division 1", range: "B3:G10" },
-  { title: "Division 2", range: "B13:G20" },
-  { title: "Division 3", range: "B23:G30" },
-];
-const SUPERLEAGUE_SCHEDULE_RANGE = "I2:AB85";
-const SUPERLEAGUE_PLAYOFF_RANGE = "I87:AB92";
-const SUPERLEAGUE_SEASON_7_DIVISIONS = [
-  { title: "Division 1", range: "B3:G12" },
-  { title: "Division 2", range: "B14:G23" },
-  { title: "Division 3", range: "B25:G34" },
-];
+const SUPERLEAGUE_DIVISION_TITLES = ["Division 1", "Division 2", "Division 3"];
 const SUPERLEAGUE_SEASON_LAYOUTS = {
   7: {
-    divisions: SUPERLEAGUE_SEASON_7_DIVISIONS,
-    scheduleRange: "I2:AB136",
-    playoffRange: "I138:AB143",
     regularSeasonWeeks: 9,
   },
   default: {
-    divisions: SUPERLEAGUE_DIVISIONS,
-    scheduleRange: SUPERLEAGUE_SCHEDULE_RANGE,
-    playoffRange: SUPERLEAGUE_PLAYOFF_RANGE,
     regularSeasonWeeks: 7,
   },
 };
@@ -201,18 +180,19 @@ const LIGHTNING_CUP_REGION_QUERY_VALUE_BY_NAME = {
   "Spocco Square": "spocco-square",
 };
 const WORLD_OPEN_ROUNDS = [
-  { key: "r1", title: "First Round", matchups: "C2:F33", matchSize: 32, showFlag: "F1:F1" },
-  { key: "r2", title: "Second Round", matchups: "J2:M17", matchSize: 16, showFlag: "M1:M1" },
-  { key: "r3", title: "Round of 32", matchups: "Q2:T17", matchSize: 16 },
-  { key: "r4", title: "Round of 16", matchups: "X2:AA9", matchSize: 8 },
-  { key: "r5", title: "Quarterfinals", matchups: "AE2:AH5", matchSize: 4 },
-  { key: "r6", title: "Semi-finals", matchups: "AL2:AO3", matchSize: 2 },
-  { key: "r7", title: "Finals", matchups: "AS2:AV2", matchSize: 1 },
+  { key: "r1", title: "First Round" },
+  { key: "r2", title: "Second Round" },
+  { key: "r3", title: "Round of 32" },
+  { key: "r4", title: "Round of 16" },
+  { key: "r5", title: "Quarterfinals" },
+  { key: "r6", title: "Semi-finals" },
+  { key: "r7", title: "Finals" },
 ];
 const proLeaguePeriodCache = new Map();
 const proLeagueChampCache = new Map();
+let superLeagueSeasonPromise = null;
 let superLeagueDiscordIdMapPromise = null;
-let worldOpenDiscordMapsPromise = null;
+let worldOpenResultsPromise = null;
 const worldCupDataPromises = new Map();
 const discordMemberCache = new Map();
 let proLeagueCurrentSeason = SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON;
@@ -271,7 +251,7 @@ async function loadApprovedCustomUrlByDiscordId(discordId){
   if(!cleanDiscordId) return null;
 
   try{
-    const { data, error } = await supabase
+    const { data, error } = await profileData
       .from("player_custom_urls")
       .select("slug,discord_user_id,status")
       .eq("discord_user_id", cleanDiscordId)
@@ -289,7 +269,7 @@ async function loadApprovedCustomUrlBySlug(slug){
   if(!cleanSlug) return null;
 
   try{
-    const { data, error } = await supabase
+    const { data, error } = await profileData
       .from("player_custom_urls")
       .select("slug,discord_user_id,status")
       .eq("slug", cleanSlug)
@@ -300,6 +280,19 @@ async function loadApprovedCustomUrlBySlug(slug){
   }catch{
     return null;
   }
+}
+
+async function profileReadClient(){
+  if(globalThis.NSSGOLF_SUPABASE_CONFIG?.publicReads !== "production") return supabase;
+  // Synthetic profiles stay local even when the preview displays live standings.
+  const slug = getSlugFromLocation();
+  const id = getDiscordIdFromLocation();
+  if(!slug && !id) return supabase;
+  const query = slug
+    ? supabase.from("player_custom_urls").select("discord_user_id").eq("slug", slug).eq("status", "approved")
+    : supabase.from("discord_guild_members").select("discord_user_id").eq("discord_user_id", id);
+  const { data } = await query.limit(1);
+  return data?.length ? supabase : createPublicReadSupabaseClient();
 }
 
 async function resolvePlayerRoute(){
@@ -351,6 +344,7 @@ function getDiscordIdFromUser(user){
 async function loadPlayerProfileViewerContext(viewedDiscordId){
   const cleanViewedDiscordId = normalizeDiscordPlayerId(viewedDiscordId);
   const emptyContext = { isAdmin: false, isOwner: false };
+  if(profileData !== supabase) return emptyContext;
   try{
     const { data: sessionData } = await supabase.auth.getSession();
     if(!sessionData?.session?.user) return emptyContext;
@@ -393,7 +387,7 @@ function parseCurrentRankedLeagueSeasonNumber(){
 
 function currentRankedLeagueLeaderboardName(){
   const season = parseCurrentRankedLeagueSeasonNumber();
-  return season ? `Season_${season}` : "";
+  return season ? rankedLeague("nss", season).leaderboard : "";
 }
 
 function rankedSeasonLabel(season){
@@ -487,7 +481,7 @@ async function loadPlayerSettings(discordId){
   if(!cleanDiscordId) return null;
 
   try{
-    const { data, error } = await supabase
+    const { data, error } = await profileData
       .from("player_settings")
       .select("discord_user_id,country_1,country_2,time_zone,current_global_rank,max_global_rank_no_cs,max_global_rank_cs")
       .eq("discord_user_id", cleanDiscordId)
@@ -510,7 +504,7 @@ async function loadGlobalRankModerationForPlayer(discordId){
   if(!cleanDiscordId) return new Set();
 
   try{
-    const { data, error } = await supabase
+    const { data, error } = await profileData
       .from("player_global_rank_moderation")
       .select("discord_user_id,rank_key")
       .eq("discord_user_id", cleanDiscordId);
@@ -658,6 +652,7 @@ function normalizeRankedPlayerEntry(row, season){
   return {
     season,
     seasonLabel: rankedSeasonLabel(season),
+    playerName: row?.display_name || "",
     rank: asWholeNumber(row?.rank),
     elo: asWholeNumber(row?.elo),
     wins,
@@ -687,6 +682,7 @@ function rankedLeagueRankingsUrl(leaderboardName, cursor = ""){
     TEAMUP_API_BASE_URL
   );
   url.searchParams.set("leaderboard", leaderboardName);
+  url.searchParams.set("include", "profiles");
   url.searchParams.set("format", "");
   url.searchParams.set("limit", String(RANKED_LEAGUE_RANKINGS_PAGE_LIMIT));
   if(cursor) url.searchParams.set("cursor", cursor);
@@ -725,42 +721,39 @@ async function fetchCurrentRankedLeaguePayload(){
   return { entries };
 }
 
-function parseArchivedRankedLeagueRows(values, discordId){
+// The archived snapshots record rank and Elo only, so wins, matches and win rate stay blank.
+function parseArchivedRankedLeagueRows(seasons, discordId){
   const normalizedDiscordId = normalizeDiscordPlayerId(discordId);
   if(!normalizedDiscordId) return [];
 
-  const rows = Array.isArray(values) ? values : [];
-  return ARCHIVED_RANKED_LEAGUE_SEASONS.map((season, seasonIndex) => {
-    const startColumn = seasonIndex * 5;
-    for(const row of rows.slice(1)){
-      const playerId = normalizeDiscordPlayerId(row?.[startColumn + 1]);
-      if(playerId !== normalizedDiscordId) continue;
-
-      return {
-        season,
-        seasonLabel: rankedSeasonLabel(season),
-        rank: asWholeNumber(row?.[startColumn]),
-        elo: asWholeNumber(row?.[startColumn + 3]),
-        wins: null,
-        matches: null,
-        winRate: null,
-        playerName: String(row?.[startColumn + 2] ?? "").trim(),
-      };
-    }
-    return null;
+  return (Array.isArray(seasons) ? seasons : []).map(({ season, payload }) => {
+    const seasonNumber = Number(season);
+    if(!Number.isInteger(seasonNumber) || seasonNumber < 1 || seasonNumber > ARCHIVED_RANKED_LEAGUE_LAST_SEASON) return null;
+    const entry = (payload?.entries || [])
+      .find(row => normalizeDiscordPlayerId(row?.player_id) === normalizedDiscordId);
+    if(!entry) return null;
+    return {
+      season: seasonNumber,
+      seasonLabel: rankedSeasonLabel(seasonNumber),
+      rank: asWholeNumber(entry.rank),
+      elo: asWholeNumber(entry.elo),
+      wins: null,
+      matches: null,
+      winRate: null,
+      playerName: String(entry.display_name ?? "").trim(),
+    };
   }).filter(Boolean);
 }
 
-async function loadArchivedRankedLeagueRowsFromSheet(discordId){
-  const values = await fetchSheetRange(WORLD_CUP_SHEET_ID, ARCHIVED_RANKED_LEAGUE_RANGE);
-  return parseArchivedRankedLeagueRows(values, discordId);
+async function loadArchivedRankedLeagueRows(discordId){
+  return parseArchivedRankedLeagueRows(await archivedRankedSeasons(), discordId);
 }
 
 async function loadStandardArchivedRankedLeagueRows(discordId){
   const currentSeasonNumber = parseCurrentRankedLeagueSeasonNumber();
   if(!currentSeasonNumber || currentSeasonNumber <= 7) return [];
 
-  const { data, error } = await supabase
+  const { data, error } = await profileData
     .from("ranked")
     .select("season,payload")
     .gte("season", 7)
@@ -787,14 +780,15 @@ async function loadCurrentRankedLeagueRow(discordId){
 }
 
 async function loadRankedLeagueRows(discordId){
-  const [sheetArchivedResult, standardArchivedResult, currentResult] = await Promise.allSettled([
-    loadArchivedRankedLeagueRowsFromSheet(discordId),
+  const [snapshotArchivedResult, standardArchivedResult, currentResult] = await Promise.allSettled([
+    loadArchivedRankedLeagueRows(discordId),
     loadStandardArchivedRankedLeagueRows(discordId),
     loadCurrentRankedLeagueRow(discordId),
   ]);
 
-  if(sheetArchivedResult.status === "rejected"){
-    console.error("Unable to load archived Ranked League sheet data", sheetArchivedResult.reason);
+  // Seasons 1-6 are optional: without them the table still lists every later season.
+  if(snapshotArchivedResult.status === "rejected"){
+    console.warn("Archived Ranked League seasons 1-6 are unavailable", snapshotArchivedResult.reason);
   }
   if(standardArchivedResult.status === "rejected"){
     console.error("Unable to load standard archived Ranked League data", standardArchivedResult.reason);
@@ -803,10 +797,10 @@ async function loadRankedLeagueRows(discordId){
     console.error("Unable to load current Ranked League data", currentResult.reason);
   }
 
-  const sheetArchivedRows = sheetArchivedResult.status === "fulfilled" ? sheetArchivedResult.value : [];
+  const snapshotArchivedRows = snapshotArchivedResult.status === "fulfilled" ? snapshotArchivedResult.value : [];
   const standardArchivedRows = standardArchivedResult.status === "fulfilled" ? standardArchivedResult.value : [];
   const currentRow = currentResult.status === "fulfilled" ? currentResult.value : null;
-  return [...sheetArchivedRows, ...standardArchivedRows, currentRow]
+  return [...snapshotArchivedRows, ...standardArchivedRows, currentRow]
     .filter(Boolean)
     .sort((left, right) => left.season - right.season);
 }
@@ -836,19 +830,19 @@ function renderRankedLeagueSection(rankedRows){
   if(!rankedRows.length) return null;
 
   const section = document.createElement("section");
-  section.className = "profile-section ranked-league-section";
+  section.className = "profile-section site-panel profile-league-panel ranked-league-section";
   section.setAttribute("aria-labelledby", "ranked-league-title");
 
   const title = document.createElement("h2");
-  title.className = "profile-section-title ranked-league-title";
+  title.className = "profile-section-title site-panel-heading ranked-league-title";
   title.id = "ranked-league-title";
   title.textContent = "Ranked League";
 
   const tableWrap = document.createElement("div");
-  tableWrap.className = "ranked-table-wrap";
+  tableWrap.className = "ranked-table-wrap site-table-scroll";
 
   const table = document.createElement("table");
-  table.className = "ranked-table";
+  table.className = "ranked-table site-table";
 
   const colgroup = document.createElement("colgroup");
   [
@@ -909,7 +903,11 @@ function renderRankedLeagueSection(rankedRows){
   link.rel = "noopener noreferrer";
   link.textContent = "Detailed data available at TeamUp →";
 
-  section.append(title, tableWrap, link);
+  const footer = document.createElement("div");
+  footer.className = "site-panel-footer ranked-teamup-footer";
+  footer.appendChild(link);
+
+  section.append(title, tableWrap, footer);
   return section;
 }
 
@@ -945,53 +943,6 @@ function proLeagueTeamStyle(name){
   return PROLEAGUE_TEAM_STYLES[key] || null;
 }
 
-function normalizeProLeagueValues(resp){
-  if(!resp) return [];
-  if(resp.error){
-    throw new Error(resp.error.message || "Google Sheets request failed.");
-  }
-  if(Array.isArray(resp)) return resp;
-  if(Array.isArray(resp.values)) return resp.values;
-  if(Array.isArray(resp.data?.values)) return resp.data.values;
-  if(Array.isArray(resp.result?.values)) return resp.result.values;
-  return [];
-}
-
-async function fetchSheetRange(sheetId, range){
-  const payload = { sheetId, range };
-
-  try{
-    const response = await fetch(PROLEAGUE_WORKER_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if(response.ok) return normalizeProLeagueValues(await response.json());
-  }catch(error){
-    if(error?.message && !/Failed to fetch|NetworkError|Load failed/i.test(error.message)){
-      throw error;
-    }
-  }
-
-  const url = new URL(PROLEAGUE_WORKER_URL);
-  url.searchParams.set("sheetId", sheetId);
-  url.searchParams.set("range", range);
-  const response = await fetch(url.toString());
-  if(!response.ok){
-    const text = await response.text().catch(() => "");
-    throw new Error(`Sheet request failed (${response.status}). ${text}`.trim());
-  }
-  return normalizeProLeagueValues(await response.json());
-}
-
-async function fetchProLeagueRange(range){
-  return fetchSheetRange(PROLEAGUE_SHEET_ID, range);
-}
-
-async function fetchSuperLeagueRange(a1, sheetName = SUPERLEAGUE_SHEET_NAME){
-  return fetchSheetRange(SUPERLEAGUE_SHEET_ID, `'${sheetName}'!${a1}`);
-}
-
 function normalizeSuperLeagueNameKey(value){
   return String(value ?? "").trim().toUpperCase();
 }
@@ -999,13 +950,6 @@ function normalizeSuperLeagueNameKey(value){
 function superLeagueNumOrZero(value){
   const number = Number(String(value ?? "").trim());
   return Number.isFinite(number) ? number : 0;
-}
-
-function formatSuperLeagueDiff(value){
-  const number = superLeagueNumOrZero(value);
-  if(number > 0) return `+${number}`;
-  if(number < 0) return `${number}`;
-  return "0";
 }
 
 function superLeagueSeasonLabel(){
@@ -1022,12 +966,6 @@ function getSuperLeagueSeasonLayout(){
   return SUPERLEAGUE_SEASON_LAYOUTS[superLeagueSeasonNumber()] || SUPERLEAGUE_SEASON_LAYOUTS.default;
 }
 
-function normalizeSuperLeagueDivisionValue(value){
-  const text = String(value ?? "").trim();
-  const match = text.match(/(\d+)/);
-  return match ? match[1] : text;
-}
-
 function superLeagueDivisionClassFromLabel(label){
   const normalized = String(label ?? "").toLowerCase();
   if(normalized.includes("1")) return "division-1";
@@ -1036,358 +974,18 @@ function superLeagueDivisionClassFromLabel(label){
   return "";
 }
 
-function compareSuperLeaguePctDesc(aWins, aLosses, bWins, bLosses){
-  const aTotal = aWins + aLosses;
-  const bTotal = bWins + bLosses;
-  if(aTotal === 0 && bTotal === 0) return 0;
-  if(aTotal === 0) return bWins > 0 ? 1 : -1;
-  if(bTotal === 0) return aWins > 0 ? -1 : 1;
-
-  const left = aWins * bTotal;
-  const right = bWins * aTotal;
-  if(left === right) return 0;
-  return left > right ? -1 : 1;
-}
-
-function compareSuperLeagueRoundDiffDesc(aWins, aLosses, bWins, bLosses){
-  const aDiff = aWins - aLosses;
-  const bDiff = bWins - bLosses;
-  return aDiff !== bDiff ? bDiff - aDiff : 0;
-}
-
-function getSuperLeagueHeadToHeadOutcome(headToHeadMap, playerA, playerB){
-  const aKey = normalizeSuperLeagueNameKey(playerA);
-  const bKey = normalizeSuperLeagueNameKey(playerB);
-  if(!aKey || !bKey) return null;
-
-  const aVs = headToHeadMap.get(aKey);
-  if(aVs?.has(bKey)) return aVs.get(bKey);
-
-  const bVs = headToHeadMap.get(bKey);
-  if(bVs?.has(aKey)) return bVs.get(aKey) === 1 ? -1 : 1;
-  return null;
-}
-
-function buildSuperLeagueHeadToHeadByDivision(scheduleRows){
-  const byDivision = new Map();
-
-  (scheduleRows || []).forEach((row = []) => {
-    const division = normalizeSuperLeagueDivisionValue(row[1]);
-    const p1Name = String(row[3] ?? "").trim();
-    const p2Name = String(row[12] ?? "").trim();
-    const p1Result = String(row[10] ?? "").trim().toUpperCase();
-    const p2Result = String(row[19] ?? "").trim().toUpperCase();
-
-    if(!division || !p1Name || !p2Name) return;
-    if(!((p1Result === "W" && p2Result === "L") || (p1Result === "L" && p2Result === "W"))) return;
-
-    if(!byDivision.has(division)) byDivision.set(division, new Map());
-    const divisionMap = byDivision.get(division);
-
-    const p1Key = normalizeSuperLeagueNameKey(p1Name);
-    const p2Key = normalizeSuperLeagueNameKey(p2Name);
-    if(!divisionMap.has(p1Key)) divisionMap.set(p1Key, new Map());
-    if(!divisionMap.has(p2Key)) divisionMap.set(p2Key, new Map());
-
-    const p1Won = p1Result === "W";
-    divisionMap.get(p1Key).set(p2Key, p1Won ? 1 : -1);
-    divisionMap.get(p2Key).set(p1Key, p1Won ? -1 : 1);
-  });
-
-  return byDivision;
-}
-
-function computeSuperLeagueHeadToHeadPct(row, group, headToHeadMap){
-  let wins = 0;
-  let losses = 0;
-
-  group.forEach((other) => {
-    if(other.playerKey === row.playerKey) return;
-    const outcome = getSuperLeagueHeadToHeadOutcome(headToHeadMap, row.playerKey, other.playerKey);
-    if(outcome === 1) wins += 1;
-    if(outcome === -1) losses += 1;
-  });
-
-  const played = wins + losses;
-  return played === 0 ? null : wins / played;
-}
-
-function rankSuperLeagueDivisionRows(rows, divisionTitle, headToHeadByDivision){
-  const divisionKey = normalizeSuperLeagueDivisionValue(divisionTitle);
-  const headToHeadMap = headToHeadByDivision.get(divisionKey) || new Map();
-  const withKeys = rows.map((row) => ({ ...row, playerKey: normalizeSuperLeagueNameKey(row.player) }));
-
-  withKeys.sort((a, b) => compareSuperLeaguePctDesc(a.matchesWon, a.matchesLost, b.matchesWon, b.matchesLost));
-
-  const ranked = [];
-  for(let i = 0; i < withKeys.length;){
-    const group = [withKeys[i]];
-    let j = i + 1;
-    while(
-      j < withKeys.length &&
-      compareSuperLeaguePctDesc(
-        withKeys[i].matchesWon,
-        withKeys[i].matchesLost,
-        withKeys[j].matchesWon,
-        withKeys[j].matchesLost,
-      ) === 0
-    ){
-      group.push(withKeys[j]);
-      j += 1;
-    }
-
-    if(group.length === 2){
-      const h2h = getSuperLeagueHeadToHeadOutcome(headToHeadMap, group[0].playerKey, group[1].playerKey);
-      if(h2h === -1){
-        group.reverse();
-        group[0].tied = false;
-        group[1].tied = false;
-      }else if(h2h === 1){
-        group[0].tied = false;
-        group[1].tied = false;
-      }else{
-        const gamesCmp = compareSuperLeagueRoundDiffDesc(group[0].gamesWon, group[0].gamesLost, group[1].gamesWon, group[1].gamesLost);
-        if(gamesCmp > 0) group.reverse();
-        if(gamesCmp !== 0){
-          group[0].tied = false;
-          group[1].tied = false;
-        }else if(group[0].diff !== group[1].diff){
-          if(group[0].diff > group[1].diff) group.reverse();
-          group[0].tied = false;
-          group[1].tied = false;
-        }else{
-          group[0].tied = true;
-          group[1].tied = true;
-        }
-      }
-    }else if(group.length > 2){
-      const withHeadToHead = group.map((row) => ({
-        ...row,
-        headToHeadPct: computeSuperLeagueHeadToHeadPct(row, group, headToHeadMap),
-      }));
-      const uniqueHeadToHeadPcts = new Set(withHeadToHead.map((row) => row.headToHeadPct));
-      const canUseHeadToHead = !(uniqueHeadToHeadPcts.size === 1 && uniqueHeadToHeadPcts.has(null));
-
-      withHeadToHead.sort((a, b) => {
-        if(canUseHeadToHead){
-          const aPct = a.headToHeadPct;
-          const bPct = b.headToHeadPct;
-          if(aPct !== bPct){
-            if(aPct === null) return 1;
-            if(bPct === null) return -1;
-            return bPct - aPct;
-          }
-        }
-        const gamesCmp = compareSuperLeagueRoundDiffDesc(a.gamesWon, a.gamesLost, b.gamesWon, b.gamesLost);
-        if(gamesCmp !== 0) return gamesCmp;
-        if(a.diff !== b.diff) return a.diff - b.diff;
-        return a.sourceOrder - b.sourceOrder;
-      });
-
-      for(let k = 0; k < withHeadToHead.length; k += 1){
-        const current = withHeadToHead[k];
-        const prev = withHeadToHead[k - 1];
-        if(!prev){
-          current.tied = false;
-          continue;
-        }
-        const sameHeadToHead = current.headToHeadPct === prev.headToHeadPct;
-        const sameGames = compareSuperLeagueRoundDiffDesc(current.gamesWon, current.gamesLost, prev.gamesWon, prev.gamesLost) === 0;
-        const sameDiff = current.diff === prev.diff;
-        current.tied = sameHeadToHead && sameGames && sameDiff;
-        if(current.tied) prev.tied = true;
-      }
-      group.splice(0, group.length, ...withHeadToHead);
-    }else{
-      group[0].tied = false;
-    }
-
-    ranked.push(...group);
-    i = j;
-  }
-
-  let displayRank = 1;
-  ranked.forEach((row, index) => {
-    if(index > 0){
-      const prev = ranked[index - 1];
-      const samePrimary = compareSuperLeaguePctDesc(row.matchesWon, row.matchesLost, prev.matchesWon, prev.matchesLost) === 0;
-      const sameGames = compareSuperLeagueRoundDiffDesc(row.gamesWon, row.gamesLost, prev.gamesWon, prev.gamesLost) === 0;
-      if(!(row.tied && prev.tied && samePrimary && sameGames && row.diff === prev.diff)){
-        displayRank = index + 1;
-      }
-    }
-    row.rank = row.tied ? `T${displayRank}` : String(displayRank);
-  });
-
-  const rankCounts = new Map();
-  ranked.forEach((row) => {
-    const rankValue = String(row.rank ?? "").trim();
-    const rankNumber = rankValue.startsWith("T") ? rankValue.slice(1) : rankValue;
-    if(!rankNumber) return;
-    rankCounts.set(rankNumber, (rankCounts.get(rankNumber) || 0) + 1);
-  });
-  ranked.forEach((row) => {
-    const rankValue = String(row.rank ?? "").trim();
-    if(!rankValue.startsWith("T")) return;
-    const rankNumber = rankValue.slice(1);
-    if(rankCounts.get(rankNumber) === 1) row.rank = rankNumber;
-  });
-
-  return ranked;
-}
-
-function mapSuperLeagueRows(values){
-  return (values || []).map((row = [], index) => {
-    const player = String(row[0] ?? "").trim();
-    const matchesWon = superLeagueNumOrZero(row[1]);
-    const matchesLost = superLeagueNumOrZero(row[2]);
-    const gamesWon = superLeagueNumOrZero(row[3]);
-    const gamesLost = superLeagueNumOrZero(row[4]);
-    const diff = superLeagueNumOrZero(row[5]);
-    return {
-      player,
-      matchesWon,
-      matchesLost,
-      gamesWon,
-      gamesLost,
-      diff,
-      sourceOrder: index,
-      matches: `${matchesWon}-${matchesLost}`,
-      games: `${gamesWon}-${gamesLost}`,
-      diffText: formatSuperLeagueDiff(diff),
-    };
-  }).filter((row) => row.player !== "");
-}
-
-function isSuperLeagueMatchComplete(matchup){
-  if(!matchup) return false;
-  return matchup.p1.result === "W" || matchup.p2.result === "W";
-}
-
-function getSuperLeagueMatchWinnerKey(matchup){
-  if(!isSuperLeagueMatchComplete(matchup)) return "";
-  if(matchup.p1.result === "W") return normalizeSuperLeagueNameKey(matchup.p1.name);
-  if(matchup.p2.result === "W") return normalizeSuperLeagueNameKey(matchup.p2.name);
-  if(matchup.p1.result === "L") return normalizeSuperLeagueNameKey(matchup.p2.name);
-  if(matchup.p2.result === "L") return normalizeSuperLeagueNameKey(matchup.p1.name);
-  return "";
-}
-
-function getSuperLeagueMatchLoserKey(matchup){
-  if(!isSuperLeagueMatchComplete(matchup)) return "";
-  if(matchup.p1.result === "L") return normalizeSuperLeagueNameKey(matchup.p1.name);
-  if(matchup.p2.result === "L") return normalizeSuperLeagueNameKey(matchup.p2.name);
-  if(matchup.p1.result === "W") return normalizeSuperLeagueNameKey(matchup.p2.name);
-  if(matchup.p2.result === "W") return normalizeSuperLeagueNameKey(matchup.p1.name);
-  return "";
-}
-
+// The profile lists the player's own playoff matches; the division rank comes
+// from the regular-season standings, exactly as the Super League page ranks them.
 function deriveSuperLeaguePlayoffMetadata(matchups){
   if(!Array.isArray(matchups) || matchups.length < 6) return null;
-  const championship = matchups[2];
-  const thirdPlace = matchups[3];
-  const oneOffs = [
-    { matchup: matchups[4], label: "Division 1/2 Playoff" },
-    { matchup: matchups[5], label: "Division 2/3 Playoff" },
-  ];
-  const championshipComplete = isSuperLeagueMatchComplete(championship);
-  const thirdPlaceComplete = isSuperLeagueMatchComplete(thirdPlace);
-  const d1FinalRanks = new Map();
-
-  if(championshipComplete && thirdPlaceComplete){
-    const topFour = [
-      getSuperLeagueMatchWinnerKey(championship),
-      getSuperLeagueMatchLoserKey(championship),
-      getSuperLeagueMatchWinnerKey(thirdPlace),
-      getSuperLeagueMatchLoserKey(thirdPlace),
-    ].filter(Boolean);
-    if(topFour.length === 4 && new Set(topFour).size === 4){
-      d1FinalRanks.set(topFour[0], 1);
-      d1FinalRanks.set(topFour[1], 2);
-      d1FinalRanks.set(topFour[2], 3);
-      d1FinalRanks.set(topFour[3], 4);
-    }
-  }
-
-  return { championship, thirdPlace, oneOffs, championshipComplete, thirdPlaceComplete, d1FinalRanks };
-}
-
-function applySuperLeagueDivisionOnePlayoffOverrides(rows, metadata){
-  if(!metadata || !(metadata.championshipComplete && metadata.thirdPlaceComplete)) return;
-  if(metadata.d1FinalRanks.size !== 4) return;
-
-  const rankOrder = [];
-  rows.forEach((row, index) => {
-    const playoffRank = metadata.d1FinalRanks.get(row.playerKey);
-    if(!playoffRank) return;
-    row._forcedRank = playoffRank;
-    rankOrder.push({ row, playoffRank, index });
-  });
-  if(!rankOrder.length) return;
-
-  rankOrder.sort((a, b) => a.playoffRank - b.playoffRank || a.index - b.index);
-  const orderedRows = rankOrder.map((entry) => entry.row);
-  const remainingRows = rows.filter((row) => !row._forcedRank);
-  rows.splice(0, rows.length, ...orderedRows, ...remainingRows);
-  rows.forEach((row, index) => {
-    if(row._forcedRank){
-      row.rank = String(row._forcedRank);
-      row.tied = false;
-    }else{
-      row.rank = String(index + 1);
-      row.tied = false;
-    }
-  });
-}
-
-function applySuperLeaguePlayoffStatTotals(baseRows, metadata){
-  const rows = baseRows.map((row) => ({ ...row }));
-  if(!metadata) return rows;
-
-  const statDeltas = new Map();
-  const addResult = (playerKey, matchWon, matchLost, gamesWon, gamesLost) => {
-    if(!playerKey) return;
-    if(!statDeltas.has(playerKey)){
-      statDeltas.set(playerKey, { matchesWon: 0, matchesLost: 0, gamesWon: 0, gamesLost: 0, diff: 0 });
-    }
-    const totals = statDeltas.get(playerKey);
-    totals.matchesWon += matchWon;
-    totals.matchesLost += matchLost;
-    totals.gamesWon += gamesWon;
-    totals.gamesLost += gamesLost;
-    totals.diff += gamesWon - gamesLost;
+  return {
+    championship: matchups[2],
+    thirdPlace: matchups[3],
+    oneOffs: [
+      { matchup: matchups[4], label: "Division 1/2 Playoff" },
+      { matchup: matchups[5], label: "Division 2/3 Playoff" },
+    ],
   };
-
-  const addMatch = (matchup) => {
-    if(!isSuperLeagueMatchComplete(matchup)) return;
-    const p1Key = normalizeSuperLeagueNameKey(matchup.p1.name);
-    const p2Key = normalizeSuperLeagueNameKey(matchup.p2.name);
-    const p1Games = superLeagueNumOrZero(matchup.p1.gamesWon);
-    const p2Games = superLeagueNumOrZero(matchup.p2.gamesWon);
-    const p1Win = matchup.p1.result === "W";
-    const p2Win = matchup.p2.result === "W";
-    addResult(p1Key, p1Win ? 1 : 0, p1Win ? 0 : 1, p1Games, p2Games);
-    addResult(p2Key, p2Win ? 1 : 0, p2Win ? 0 : 1, p2Games, p1Games);
-  };
-
-  addMatch(metadata.championship);
-  addMatch(metadata.thirdPlace);
-  metadata.oneOffs.forEach((entry) => addMatch(entry.matchup));
-
-  rows.forEach((row) => {
-    const delta = statDeltas.get(normalizeSuperLeagueNameKey(row.player));
-    if(!delta) return;
-    row.matchesWon += delta.matchesWon;
-    row.matchesLost += delta.matchesLost;
-    row.gamesWon += delta.gamesWon;
-    row.gamesLost += delta.gamesLost;
-    row.diff += delta.diff;
-    row.matches = `${row.matchesWon}-${row.matchesLost}`;
-    row.games = `${row.gamesWon}-${row.gamesLost}`;
-    row.diffText = formatSuperLeagueDiff(row.diff);
-  });
-
-  return rows;
 }
 
 function parseSuperLeaguePlayoffRows(values){
@@ -1420,6 +1018,8 @@ function parseSuperLeagueScheduleRows(values){
 
     const matchup = {
       division,
+      // Published results void a match when a player withdraws.
+      isVoid: row[20] === true,
       p1: {
         name: p1Name,
         rounds: [row[4], row[5], row[6]],
@@ -1520,7 +1120,9 @@ function getSuperLeaguePlayerWeekResult(playerName, weekData){
     (superLeagueNumOrZero(playerSide.gamesWon) === 2 || superLeagueNumOrZero(opponentSide.gamesWon) === 2);
 
   const gamesRecord = `${formatSuperLeagueStatValue(playerSide.gamesWon, "-")}-${formatSuperLeagueStatValue(opponentSide.gamesWon, "-")}`;
-  const resultHtml = hasRecordedResult
+  const resultHtml = matchup.isVoid
+    ? '<span class="superleague-result-pill is-pending">Void</span>'
+    : hasRecordedResult
     ? formatSuperLeagueResultChip(formatMatchResultChipText(isWin ? "win" : "loss", isWin ? "W" : "L", gamesRecord), isWin)
     : '<span class="superleague-result-pill is-pending">-</span>';
 
@@ -1539,22 +1141,39 @@ function getSuperLeaguePlayerWeekResult(playerName, weekData){
   };
 }
 
+function loadSuperLeagueSeason(){
+  if(!superLeagueSeasonPromise){
+    superLeagueSeasonPromise = readSuperLeagueSeason(superLeagueSeasonNumber()).catch((error) => {
+      superLeagueSeasonPromise = null;
+      throw error;
+    });
+  }
+  return superLeagueSeasonPromise;
+}
+
+// The season's published entrants replace the sheet's "Discord IDs" tab. A player
+// can appear under more than one name, so every name maps back to the same ID.
 async function loadSuperLeagueDiscordIdMaps(){
   if(superLeagueDiscordIdMapPromise) return superLeagueDiscordIdMapPromise;
 
-  superLeagueDiscordIdMapPromise = (async () => {
-    const rows = await fetchSuperLeagueRange("A:B", SUPERLEAGUE_DISCORD_IDS_SHEET);
+  superLeagueDiscordIdMapPromise = loadSuperLeagueSeason().then(({ identities }) => {
     const nameByDiscordId = new Map();
+    const namesByDiscordId = new Map();
     const discordIdByName = new Map();
-    (rows || []).forEach((row = []) => {
-      const discordId = normalizeDiscordPlayerId(row[0]);
-      const playerName = String(row[1] ?? "").trim();
+    (identities || []).forEach(([id, name] = []) => {
+      const discordId = normalizeDiscordPlayerId(id);
+      const playerName = String(name ?? "").trim();
       if(!discordId || !playerName) return;
-      nameByDiscordId.set(discordId, playerName);
+      if(!nameByDiscordId.has(discordId)) nameByDiscordId.set(discordId, playerName);
+      if(!namesByDiscordId.has(discordId)) namesByDiscordId.set(discordId, new Set());
+      namesByDiscordId.get(discordId).add(normalizeSuperLeagueNameKey(playerName));
       discordIdByName.set(normalizeSuperLeagueNameKey(playerName), discordId);
     });
-    return { nameByDiscordId, discordIdByName };
-  })();
+    return { nameByDiscordId, namesByDiscordId, discordIdByName };
+  }).catch((error) => {
+    superLeagueDiscordIdMapPromise = null;
+    throw error;
+  });
 
   return superLeagueDiscordIdMapPromise;
 }
@@ -1564,43 +1183,33 @@ async function loadSuperLeaguePlayerName(discordId){
     const maps = await loadSuperLeagueDiscordIdMaps();
     return maps.nameByDiscordId.get(normalizeDiscordPlayerId(discordId)) || "";
   }catch(error){
-    console.error("Unable to load Super League Discord ID map", error);
+    console.error("Unable to load Super League player identities", error);
     return "";
   }
 }
 
-async function loadSuperLeaguePlayerData(playerName){
+async function loadSuperLeaguePlayerData(requestedPlayerName){
   const seasonLayout = getSuperLeagueSeasonLayout();
-  const loaded = await Promise.all([
-    ...seasonLayout.divisions.map((division) => fetchSuperLeagueRange(division.range)),
-    fetchSuperLeagueRange(seasonLayout.scheduleRange),
-    seasonLayout.playoffRange ? fetchSuperLeagueRange(seasonLayout.playoffRange) : Promise.resolve([]),
-    loadSuperLeagueDiscordIdMaps(),
-  ]);
-
-  const divisionRows = loaded.slice(0, seasonLayout.divisions.length);
-  const scheduleRows = loaded[seasonLayout.divisions.length] || [];
-  const playoffRows = loaded[seasonLayout.divisions.length + 1] || [];
-  const idMaps = loaded[seasonLayout.divisions.length + 2] || { discordIdByName: new Map() };
-  const headToHeadByDivision = buildSuperLeagueHeadToHeadByDivision(scheduleRows);
-  const playoffMatchups = parseSuperLeaguePlayoffRows(playoffRows);
+  const [season, idMaps] = await Promise.all([loadSuperLeagueSeason(), loadSuperLeagueDiscordIdMaps()]);
+  const scheduleRows = season.schedule || [];
+  const headToHeadByDivision = buildHeadToHeadByDivision(scheduleRows);
+  const playoffMatchups = parseSuperLeaguePlayoffRows(season.playoffs || []);
   const playoffMetadata = deriveSuperLeaguePlayoffMetadata(playoffMatchups);
-  const targetKey = normalizeSuperLeagueNameKey(playerName);
+  const requestedKey = normalizeSuperLeagueNameKey(requestedPlayerName);
+  const requestedDiscordId = idMaps.discordIdByName.get(requestedKey);
+  const targetKeys = new Set([requestedKey, ...(idMaps.namesByDiscordId.get(requestedDiscordId) || [])]);
+  const withdrawnKeys = new Set();
 
   let profile = null;
-  seasonLayout.divisions.forEach((division, index) => {
-    const baseRows = mapSuperLeagueRows(divisionRows[index] || []);
-    const rowsWithPlayoffs = applySuperLeaguePlayoffStatTotals(baseRows, playoffMetadata);
-    const rows = rankSuperLeagueDivisionRows(rowsWithPlayoffs, division.title, headToHeadByDivision);
-    if(normalizeSuperLeagueDivisionValue(division.title) === "1"){
-      applySuperLeagueDivisionOnePlayoffOverrides(rows, playoffMetadata);
-    }
-    const row = rows.find((candidate) => normalizeSuperLeagueNameKey(candidate.player) === targetKey);
+  SUPERLEAGUE_DIVISION_TITLES.forEach((divisionTitle, index) => {
+    const rows = rankSeasonDivision(season.divisions?.[index] || [], divisionTitle, headToHeadByDivision, superLeagueSeasonNumber());
+    rows.filter(row => row.withdrawn).forEach(row => withdrawnKeys.add(normalizeSuperLeagueNameKey(row.player)));
+    const row = profile ? null : rows.find((candidate) => targetKeys.has(normalizeSuperLeagueNameKey(candidate.player)));
     if(!row) return;
     profile = {
       name: row.player,
-      divisionTitle: division.title,
-      divisionClass: superLeagueDivisionClassFromLabel(division.title),
+      divisionTitle,
+      divisionClass: superLeagueDivisionClassFromLabel(divisionTitle),
       stats: {
         rank: row.rank || "-",
         matches: row.matches || "-",
@@ -1612,7 +1221,14 @@ async function loadSuperLeaguePlayerData(playerName){
 
   if(!profile) return null;
 
+  const playerName = profile.name;
   const scheduleWeeks = parseSuperLeagueScheduleRows(scheduleRows);
+  // As on the Super League page, matches against a withdrawn player do not count.
+  scheduleWeeks.forEach(({ matchups }) => matchups.forEach((matchup) => {
+    if([matchup.p1.name, matchup.p2.name].some(name => withdrawnKeys.has(normalizeSuperLeagueNameKey(name)))){
+      matchup.isVoid = true;
+    }
+  }));
   const rows = [];
   for(let week = 1; week <= seasonLayout.regularSeasonWeeks; week += 1){
     const weekData = scheduleWeeks.find((entry) => Number(entry.week) === week);
@@ -1790,7 +1406,7 @@ function rankNoptationalContenders(players){
 }
 
 async function loadNoptationalPlayer(member){
-  const values = await fetchSheetRange(NOPTATIONAL_SHEET_ID, NOPTATIONAL_SHEET_RANGE);
+  const values = await readNoptationalRows(NOPTATIONAL_EDITION);
   const players = buildNoptationalPlayers(values);
   const playersWithScores = players.filter(player => player.countedCount > 0);
   rankNoptationalContenders(playersWithScores.filter(player => !player.cutCourse));
@@ -1938,13 +1554,9 @@ async function loadLightningCupPlayerResults(member){
   const discordId = normalizeDiscordPlayerId(member?.discord_user_id);
   if(!discordId) return [];
 
-  const [bracketValues, seedValues] = await Promise.all([
-    fetchSheetRange(LIGHTNING_CUP_SHEET_ID, LIGHTNING_CUP_BRACKET_RANGE),
-    fetchSheetRange(LIGHTNING_CUP_SHEET_ID, LIGHTNING_CUP_SEEDS_RANGE),
-  ]);
-
-  const actualMatches = buildLightningCupActualMatchesFromSheet({ values: bracketValues });
-  const seedMaps = parseLightningCupSeedsNameDiscordMap({ values: seedValues });
+  const published = await readLightningCup(LIGHTNING_CUP_EDITION);
+  const actualMatches = published.actualMatches;
+  const seedMaps = { exact: published.seedDiscordMap, lower: published.seedDiscordMapLower };
   const playerSummary = buildLightningCupPlayerSummary(actualMatches, seedMaps, discordId);
   const context = buildLightningCupBracketContext(actualMatches);
   const resolvedMatches = buildLightningCupResolvedMatchMap(actualMatches, context);
@@ -1990,10 +1602,6 @@ function isWorldOpenByeName(value){
   return /^bye$/i.test(String(value ?? "").trim());
 }
 
-function allowWorldOpenMatchupsFromFlag(flagText){
-  return String(flagText ?? "").trim().toLowerCase() === "yes";
-}
-
 function parseWorldOpenScore(value){
   const text = String(value ?? "").trim();
   if(!text) return null;
@@ -2006,62 +1614,49 @@ function formatWorldOpenScore(playerScore, opponentScore){
   return `${playerScore}-${opponentScore}`;
 }
 
-function extractWorldOpenMatchups(values, expectedCount){
-  const rows = Array.isArray(values) ? values : [];
-  return Array.from({ length: expectedCount }, (_, index) => {
-    const row = Array.isArray(rows[index]) ? rows[index] : [];
-    return {
-      index,
-      p1: String(row[0] ?? "").trim(),
-      s1: String(row[1] ?? "").trim(),
-      p2: String(row[2] ?? "").trim(),
-      s2: String(row[3] ?? "").trim(),
-    };
-  });
-}
+// The published World Open edition: its bracket rounds, plus every name a
+// player appears under, mapped to their Discord ID (in place of the sheet's
+// "Discord IDs" tab).
+function loadWorldOpenResults(){
+  if(worldOpenResultsPromise) return worldOpenResultsPromise;
 
-async function fetchWorldOpenRange(a1){
-  return fetchSheetRange(WORLD_OPEN_SHEET_ID, `'${WORLD_OPEN_SHEET_NAME}'!${a1}`);
-}
-
-async function loadWorldOpenDiscordMaps(){
-  if(worldOpenDiscordMapsPromise) return worldOpenDiscordMapsPromise;
-
-  worldOpenDiscordMapsPromise = fetchSheetRange(WORLD_OPEN_SHEET_ID, WORLD_OPEN_DISCORD_IDS_RANGE)
-    .then((rows) => {
-      const nameByDiscordId = new Map();
+  worldOpenResultsPromise = readTournamentEdition("worldopen", WORLD_OPEN_EDITION)
+    .then((data) => {
+      if(!data) return { rounds: [], namesByDiscordId: new Map(), discordIdByName: new Map() };
+      const discordIdByEntrantId = new Map();
+      const namesByDiscordId = new Map();
       const discordIdByName = new Map();
-      (Array.isArray(rows) ? rows : []).forEach((row) => {
-        const playerName = String(row?.[0] ?? "").trim();
-        const discordId = normalizeDiscordPlayerId(row?.[1]);
-        if(!playerName || !discordId) return;
-        nameByDiscordId.set(discordId, playerName);
-        discordIdByName.set(normalizeWorldOpenName(playerName), discordId);
+      const addName = (discordId, name) => {
+        const key = normalizeWorldOpenName(name);
+        if(!discordId || !key) return;
+        if(!namesByDiscordId.has(discordId)) namesByDiscordId.set(discordId, new Set());
+        namesByDiscordId.get(discordId).add(key);
+        discordIdByName.set(key, discordId);
+      };
+      (data.entrants || []).forEach((entrant) => {
+        const discordId = normalizeDiscordPlayerId(entrant?.discord_user_id);
+        if(!discordId) return;
+        discordIdByEntrantId.set(entrant.id, discordId);
+        addName(discordId, entrant.display_name);
       });
-      return { nameByDiscordId, discordIdByName };
+      (data.stage_entries || []).forEach((entry) => {
+        addName(discordIdByEntrantId.get(entry?.entrant_id), entry?.display_name);
+      });
+      return { rounds: worldOpenResults(data).rounds, namesByDiscordId, discordIdByName };
+    })
+    .catch((error) => {
+      worldOpenResultsPromise = null;
+      throw error;
     });
 
-  return worldOpenDiscordMapsPromise;
+  return worldOpenResultsPromise;
 }
 
-async function loadWorldOpenRoundMatchups(round){
-  const [matchups, flagRows] = await Promise.all([
-    fetchWorldOpenRange(round.matchups),
-    round.showFlag ? fetchWorldOpenRange(round.showFlag) : Promise.resolve([["yes"]]),
-  ]);
-  const allowMatchups = round.showFlag
-    ? allowWorldOpenMatchupsFromFlag(flagRows?.[0]?.[0])
-    : true;
-  if(!allowMatchups) return [];
-  return extractWorldOpenMatchups(matchups, round.matchSize);
-}
-
-function buildWorldOpenPlayerResult(round, matchup, playerName, discordIdByName){
-  const playerKey = normalizeWorldOpenName(playerName);
+function buildWorldOpenPlayerResult(round, matchup, playerKeys, discordIdByName){
   const p1Key = normalizeWorldOpenName(matchup?.p1);
   const p2Key = normalizeWorldOpenName(matchup?.p2);
-  const playerIsP1 = playerKey && p1Key === playerKey;
-  const playerIsP2 = playerKey && p2Key === playerKey;
+  const playerIsP1 = Boolean(p1Key) && playerKeys.has(p1Key);
+  const playerIsP2 = !playerIsP1 && Boolean(p2Key) && playerKeys.has(p2Key);
   if(!playerIsP1 && !playerIsP2) return null;
 
   const opponentName = playerIsP1 ? matchup.p2 : matchup.p1;
@@ -2103,17 +1698,19 @@ async function loadWorldOpenPlayerResults(member){
   const discordId = normalizeDiscordPlayerId(member?.discord_user_id);
   if(!discordId) return [];
 
-  const maps = await loadWorldOpenDiscordMaps();
-  const worldOpenPlayerName = maps.nameByDiscordId.get(discordId);
-  if(!worldOpenPlayerName) return [];
+  const published = await loadWorldOpenResults();
+  const playerKeys = published.namesByDiscordId.get(discordId);
+  if(!playerKeys?.size) return [];
 
-  const roundResults = await Promise.all(WORLD_OPEN_ROUNDS.map(async (round, roundIndex) => {
-    const matchups = await loadWorldOpenRoundMatchups(round);
-    return matchups
-      .map(matchup => buildWorldOpenPlayerResult(round, matchup, worldOpenPlayerName, maps.discordIdByName))
+  // Rounds whose draw has not been released yet (allowMatchups) stay hidden.
+  const roundResults = WORLD_OPEN_ROUNDS.map((round, roundIndex) => {
+    const publishedRound = published.rounds.find(entry => entry.round.key === round.key);
+    if(!publishedRound?.allowMatchups) return [];
+    return publishedRound.matchups
+      .map((matchup, index) => buildWorldOpenPlayerResult(round, { ...matchup, index }, playerKeys, published.discordIdByName))
       .filter(Boolean)
       .map(result => ({ ...result, roundIndex }));
-  }));
+  });
 
   const results = roundResults
     .flat()
@@ -2137,7 +1734,10 @@ async function loadWorldOpenPlayerResults(member){
 async function loadWorldCupData(year){
   const normalizedYear = Number(year);
   if(worldCupDataPromises.has(normalizedYear)) return worldCupDataPromises.get(normalizedYear);
-  const promise = fetchWorldCupValues(normalizedYear).then(values => parseWorldCupSheet(values, { year: normalizedYear }));
+  const promise = readPublishedWorldCup(normalizedYear).catch((error) => {
+    worldCupDataPromises.delete(normalizedYear);
+    throw error;
+  });
   worldCupDataPromises.set(normalizedYear, promise);
   return promise;
 }
@@ -2147,7 +1747,7 @@ async function loadDiscordMembersByIds(discordIds){
   const missing = ids.filter(id => !discordMemberCache.has(id));
   for(let index = 0; index < missing.length; index += 100){
     const chunk = missing.slice(index, index + 100);
-    const { data, error } = await supabase
+    const { data, error } = await profileData
       .from("discord_guild_members")
       .select("discord_user_id,username,display_name,avatar_url,server_avatar_url")
       .in("discord_user_id", chunk);
@@ -2394,7 +1994,7 @@ function renderNoptationalPlayerTable(player){
   table.innerHTML = `
     <h3 class="tournament-title"><a href="${escapeHtml(tournamentPageUrl("noptational"))}">Noptational <span class="tournament-date">(JUN 2026)</span></a></h3>
     <div class="tournament-table-wrap">
-      <table class="tournament-table noptational-player-table">
+      <table class="tournament-table site-table noptational-player-table">
         <thead>
           <tr>
             <th rowspan="2">Rank</th>
@@ -2484,7 +2084,7 @@ function renderLightningCupResults(results){
   tableScroll.className = "lightningcup-table-scroll";
 
   const table = document.createElement("table");
-  table.className = "worldopen-results-table lightningcup-results-table";
+  table.className = "worldopen-results-table site-table lightningcup-results-table";
 
   const thead = document.createElement("thead");
   const headRow = document.createElement("tr");
@@ -2555,7 +2155,7 @@ function renderWorldOpenResults(results){
   tableWrap.className = "worldopen-results-wrap";
 
   const table = document.createElement("table");
-  table.className = "worldopen-results-table";
+  table.className = "worldopen-results-table site-table";
 
   const thead = document.createElement("thead");
   const headRow = document.createElement("tr");
@@ -2672,7 +2272,7 @@ function renderWorldCupResults(entries){
           <span>Group Stage</span>
           ${standingText ? `<span class="worldcup-standing-chip">${escapeHtml(standingText)}</span>` : ""}
         </div>
-        <table class="worldcup-results-table">
+        <table class="worldcup-results-table site-table">
           <thead>
             <tr><th>Round</th><th>Opponent</th><th>Result</th></tr>
           </thead>
@@ -2682,7 +2282,7 @@ function renderWorldCupResults(entries){
           <span>Bracket Stage</span>
           ${placementText ? `<span class="worldcup-standing-chip${placementClass}">${escapeHtml(placementText)}</span>` : ""}
         </div>
-        <table class="worldcup-results-table">
+        <table class="worldcup-results-table site-table">
           <thead>
             <tr><th>Round</th><th>Opponent</th><th>Result</th></tr>
           </thead>
@@ -2772,7 +2372,7 @@ function renderSuperLeaguePlayerPanel(data){
         </div>
       </div>
       <div class="superleague-weekly-wrap">
-        <table class="superleague-weekly">
+        <table class="superleague-weekly site-table">
           <thead>
             <tr>
               <th class="weekly-col-week">Week</th>
@@ -2795,7 +2395,7 @@ function renderSuperLeaguePlayerPanel(data){
 
 function createProfileSummary(label){
   const summary = document.createElement("summary");
-  summary.className = "proleague-summary";
+  summary.className = "proleague-summary site-panel-heading is-split";
   summary.innerHTML = `
     <span class="proleague-summary-title">
       <span>${escapeHtml(label)}</span>
@@ -2971,10 +2571,10 @@ async function getProLeaguePeriodHistoryData(season, stage){
   const sheet = config.sheet;
 
   const [teamRows, rosterRows, lookupRows, playerRows] = await Promise.all([
-    fetchProLeagueRange(`'${sheet}'!${config.teamRank}`),
-    fetchProLeagueRange(`'${sheet}'!${config.rosters}`),
-    fetchProLeagueRange(`'${sheet}'!${PROLEAGUE_LOOKUP_RANGE_A1}`),
-    fetchProLeagueRange(`'${sheet}'!${PROLEAGUE_PLAYER_STANDINGS_A1}`),
+    readProLeagueRange(`'${sheet}'!${config.teamRank}`),
+    readProLeagueRange(`'${sheet}'!${config.rosters}`),
+    readProLeagueRange(`'${sheet}'!${PROLEAGUE_LOOKUP_RANGE_A1}`),
+    readProLeagueRange(`'${sheet}'!${PROLEAGUE_PLAYER_STANDINGS_A1}`),
   ]);
 
   const teamList = proLeagueNormalizeStandings(teamRows);
@@ -3002,11 +2602,11 @@ async function getProLeagueChampionshipData(season){
 
   const sheet = proLeagueSheetNameForPeriod(seasonNumber, "championship");
   const [rosterRows, semisBlock, finalsTopRows, finalsBottomRows, championCell] = await Promise.all([
-    fetchProLeagueRange(`'${sheet}'!${PROLEAGUE_CH_ROSTER}`).catch(() => []),
-    fetchProLeagueRange(`'${sheet}'!${PROLEAGUE_CH_SEMIS_BLOCK}`).catch(() => []),
-    fetchProLeagueRange(`'${sheet}'!${PROLEAGUE_CH_FINALS_TOP}`).catch(() => []),
-    fetchProLeagueRange(`'${sheet}'!${PROLEAGUE_CH_FINALS_BOTTOM}`).catch(() => []),
-    fetchProLeagueRange(`'${sheet}'!${PROLEAGUE_CH_CHAMPION_CELL}`).catch(() => []),
+    readProLeagueRange(`'${sheet}'!${PROLEAGUE_CH_ROSTER}`).catch(() => []),
+    readProLeagueRange(`'${sheet}'!${PROLEAGUE_CH_SEMIS_BLOCK}`).catch(() => []),
+    readProLeagueRange(`'${sheet}'!${PROLEAGUE_CH_FINALS_TOP}`).catch(() => []),
+    readProLeagueRange(`'${sheet}'!${PROLEAGUE_CH_FINALS_BOTTOM}`).catch(() => []),
+    readProLeagueRange(`'${sheet}'!${PROLEAGUE_CH_CHAMPION_CELL}`).catch(() => []),
   ]);
 
   const data = {
@@ -3097,7 +2697,7 @@ function findProLeagueChampionshipRosterTeam(championshipData, aliasKeys){
 }
 
 async function loadProLeagueAliases(discordId){
-  const { data, error } = await supabase
+  const { data, error } = await profileData
     .from("player_league_aliases")
     .select("league_player_name")
     .eq("league_key", "shotgun_pro_league")
@@ -3202,7 +2802,7 @@ function renderProLeagueRoundsTable(stats){
   const rounds = stats?.rounds || [];
   const highlightIdx = pickProLeagueTop3RoundIndices(rounds);
   const table = document.createElement("table");
-  table.className = "stage-rounds";
+  table.className = "stage-rounds site-table";
   table.innerHTML = `
     <thead>
       <tr>
@@ -3335,7 +2935,7 @@ function renderProLeagueSection(aliasNames){
   if(!aliasNames.length) return null;
 
   const section = document.createElement("section");
-  section.className = "profile-section proleague-section";
+  section.className = "profile-section site-panel profile-league-panel proleague-section";
 
   const details = document.createElement("details");
   details.className = "proleague-details";
@@ -3374,7 +2974,7 @@ function renderSuperLeagueSection(playerName){
   if(!playerName) return null;
 
   const section = document.createElement("section");
-  section.className = "profile-section proleague-section superleague-section";
+  section.className = "profile-section site-panel profile-league-panel proleague-section superleague-section";
 
   const details = document.createElement("details");
   details.className = "proleague-details";
@@ -3414,7 +3014,7 @@ function renderWorldCupSection(member){
   if(!discordId) return null;
 
   const section = document.createElement("section");
-  section.className = "profile-section proleague-section worldcup-section";
+  section.className = "profile-section site-panel profile-league-panel proleague-section worldcup-section";
   section.hidden = true;
 
   const details = document.createElement("details");
@@ -3449,7 +3049,7 @@ function renderWorldCupSection(member){
 
 function renderTournamentsSection(member){
   const section = document.createElement("section");
-  section.className = "profile-section proleague-section tournaments-section";
+  section.className = "profile-section site-panel profile-league-panel proleague-section tournaments-section";
 
   const details = document.createElement("details");
   details.className = "proleague-details";
@@ -3551,31 +3151,45 @@ function renderNotFound(){
   rootEl.innerHTML = "";
 
   const card = document.createElement("section");
-  card.className = "profile-card";
+  card.className = "profile-card profile-not-found";
+  card.setAttribute("aria-labelledby", "player-not-found-title");
+
+  const banner = document.createElement("header");
+  banner.className = "site-banner profile-banner";
+
+  const brand = document.createElement("div");
+  brand.className = "site-banner-brand";
 
   const title = document.createElement("h1");
-  title.className = "headline";
+  title.className = "site-banner-title headline";
+  title.id = "player-not-found-title";
   title.textContent = "Page Not Found";
+  brand.appendChild(title);
+  banner.appendChild(brand);
+
+  const band = document.createElement("div");
+  band.className = "site-band profile-band";
 
   const copy = document.createElement("p");
-  copy.className = "profile-muted";
+  copy.className = "site-note profile-muted";
   copy.textContent = "That page could not be found.";
 
   const actions = document.createElement("div");
   actions.className = "profile-actions";
 
   const home = document.createElement("a");
-  home.className = "btn";
+  home.className = "site-button is-primary";
   home.href = "/index.html";
   home.textContent = "Home";
 
   const records = document.createElement("a");
-  records.className = "btn";
+  records.className = "site-button";
   records.href = "/records.html";
   records.textContent = "Records";
 
   actions.append(home, records);
-  card.append(title, copy, actions);
+  band.append(copy, actions);
+  card.append(banner, band);
   rootEl.appendChild(card);
   setStatus("");
 }
@@ -3726,8 +3340,11 @@ function renderProfile(member, trackedRoles, rankedRows = [], proLeagueAliases =
   card.className = "profile-card";
   card.setAttribute("aria-labelledby", "player-name");
 
-  const header = document.createElement("div");
-  header.className = "profile-header";
+  const header = document.createElement("header");
+  header.className = "site-banner profile-banner profile-header";
+
+  const brand = document.createElement("div");
+  brand.className = "site-banner-brand profile-identity";
 
   const avatar = document.createElement("img");
   avatar.className = "profile-avatar";
@@ -3752,7 +3369,7 @@ function renderProfile(member, trackedRoles, rankedRows = [], proLeagueAliases =
 
   const sinceDate = formatLongDate(member.joined_at);
   const memberSince = document.createElement("p");
-  memberSince.className = "profile-muted";
+  memberSince.className = "profile-muted profile-joined";
   memberSince.textContent = sinceDate ? `Joined ${sinceDate}` : "Joined date unavailable";
 
   const settingsText = playerSettingsLineHtml(playerSettings);
@@ -3761,20 +3378,43 @@ function renderProfile(member, trackedRoles, rankedRows = [], proLeagueAliases =
   settingsLine.innerHTML = settingsText;
   settingsLine.hidden = !settingsText;
 
-  headingWrap.append(name, memberSince);
+  headingWrap.appendChild(name);
   if(settingsText){
     headingWrap.appendChild(settingsLine);
   }
-  header.append(avatar, headingWrap);
+  brand.append(avatar, headingWrap);
+
+  const bannerActions = document.createElement("div");
+  bannerActions.className = "site-banner-actions profile-banner-actions";
+  bannerActions.appendChild(memberSince);
+
+  header.append(brand, bannerActions);
   card.appendChild(header);
+
+  // Overview band: personal bests, global ranks and the Ranked League table side by side on wide screens.
+  const overviewBand = document.createElement("div");
+  overviewBand.className = "site-band profile-band profile-overview-band";
+  const overviewGrid = document.createElement("div");
+  overviewGrid.className = "site-grid profile-grid profile-overview-grid";
+  overviewBand.appendChild(overviewGrid);
+
+  // History band: league and tournament results, each a collapsible panel.
+  const historyBand = document.createElement("div");
+  historyBand.className = "site-band profile-band profile-history-band";
+  const historyTitle = document.createElement("h2");
+  historyTitle.className = "site-section-title profile-band-title";
+  historyTitle.textContent = "League & Tournament History";
+  const historyGrid = document.createElement("div");
+  historyGrid.className = "site-grid profile-grid profile-history-grid";
+  historyBand.append(historyTitle, historyGrid);
 
   const bestRoles = getTopRoleByGroup(trackedRoles);
   if(bestRoles.length){
     const recordsSection = document.createElement("section");
-    recordsSection.className = "profile-section";
+    recordsSection.className = "profile-section site-panel profile-stat-panel";
 
     const recordsTitle = document.createElement("h2");
-    recordsTitle.className = "profile-section-title";
+    recordsTitle.className = "profile-section-title site-panel-heading";
     recordsTitle.textContent = "Qualified Personal Bests";
     recordsSection.appendChild(recordsTitle);
 
@@ -3816,7 +3456,7 @@ function renderProfile(member, trackedRoles, rankedRows = [], proLeagueAliases =
       recordsSection.appendChild(recordKey);
     }
 
-    card.appendChild(recordsSection);
+    overviewGrid.appendChild(recordsSection);
   }
 
   const unofficialRanks = getUnofficialRankItems(playerSettings, globalRankModeration, viewerContext);
@@ -3833,10 +3473,10 @@ function renderProfile(member, trackedRoles, rankedRows = [], proLeagueAliases =
     };
 
     const ranksSection = document.createElement("section");
-    ranksSection.className = "profile-section";
+    ranksSection.className = "profile-section site-panel profile-stat-panel";
 
     const ranksTitle = document.createElement("h2");
-    ranksTitle.className = "profile-section-title";
+    ranksTitle.className = "profile-section-title site-panel-heading";
     ranksTitle.textContent = "(Unofficial) Global Ranks";
     ranksSection.appendChild(ranksTitle);
 
@@ -3869,30 +3509,34 @@ function renderProfile(member, trackedRoles, rankedRows = [], proLeagueAliases =
     }
 
     ranksSection.appendChild(list);
-    card.appendChild(ranksSection);
+    overviewGrid.appendChild(ranksSection);
   }
 
   const rankedSection = renderRankedLeagueSection(rankedRows);
   if(rankedSection){
-    card.appendChild(rankedSection);
+    overviewGrid.appendChild(rankedSection);
+  }
+  if(overviewGrid.children.length){
+    card.appendChild(overviewBand);
   }
 
   const proLeagueSection = renderProLeagueSection(proLeagueAliases);
   if(proLeagueSection){
-    card.appendChild(proLeagueSection);
+    historyGrid.appendChild(proLeagueSection);
   }
 
   const superLeagueSection = renderSuperLeagueSection(superLeaguePlayerName);
   if(superLeagueSection){
-    card.appendChild(superLeagueSection);
+    historyGrid.appendChild(superLeagueSection);
   }
 
   const worldCupSection = renderWorldCupSection(member);
   if(worldCupSection){
-    card.appendChild(worldCupSection);
+    historyGrid.appendChild(worldCupSection);
   }
 
-  card.appendChild(renderTournamentsSection(member));
+  historyGrid.appendChild(renderTournamentsSection(member));
+  card.appendChild(historyBand);
 
   rootEl.appendChild(card);
   fitPlayerNameTitle(name);
@@ -3900,6 +3544,7 @@ function renderProfile(member, trackedRoles, rankedRows = [], proLeagueAliases =
 }
 
 async function loadPlayerProfile(){
+  profileData = await profileReadClient();
   const route = await resolvePlayerRoute();
   if(route.shouldRedirect){
     return;
@@ -3916,13 +3561,13 @@ async function loadPlayerProfile(){
   setStatus("Loading player...");
 
   const [membersRes, linksRes, rankedRows, proLeagueAliases, superLeaguePlayerName, playerSettings, globalRankModeration, viewerContext] = await Promise.all([
-    supabase
+    profileData
       .from("discord_guild_members")
       .select("discord_user_id,username,display_name,avatar_url,server_avatar_url,joined_at,is_current_member")
       .eq("discord_user_id", discordId)
       .order("is_current_member", { ascending: false })
       .limit(1),
-    supabase
+    profileData
       .from("discord_member_roles")
       .select("role_id,discord_user_id")
       .eq("discord_user_id", discordId)
@@ -3939,7 +3584,14 @@ async function loadPlayerProfile(){
   if(linksRes.error) throw linksRes.error;
 
   const member = (membersRes.data || [])[0] || null;
-  const fallbackName = rankedFallbackName(rankedRows);
+  let fallbackName = rankedFallbackName(rankedRows) || (rankedRows.length ? `Player ${discordId}` : "");
+  let fallbackAvatar = "";
+  if(!member && !fallbackName){
+    const resortPlayers = await liveStandings(rankedLeague("resort", RESORT_SEASON));
+    const player = resortPlayers.find(row => row.id === discordId);
+    fallbackName = player?.name || "";
+    fallbackAvatar = player?.avatar || "";
+  }
   if(!member && !fallbackName){
     renderNotFound();
     return;
@@ -3954,7 +3606,7 @@ async function loadPlayerProfile(){
       discord_user_id: discordId,
       username: fallbackName,
       display_name: fallbackName,
-      avatar_url: "",
+      avatar_url: fallbackAvatar,
       server_avatar_url: "",
       joined_at: null,
       is_current_member: false,
@@ -3964,7 +3616,7 @@ async function loadPlayerProfile(){
   let rolesById = new Map();
 
   if(heldRoleIds.size){
-    const rolesRes = await supabase
+    const rolesRes = await profileData
       .from("discord_roles")
       .select("role_id,name")
       .in("role_id", [...heldRoleIds]);

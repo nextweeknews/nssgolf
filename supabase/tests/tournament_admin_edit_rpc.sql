@@ -3,6 +3,14 @@
 
 BEGIN;
 
+-- Own the baseline within this rolled-back test; keep active preview seasons intact.
+UPDATE public.season_configuration
+SET ranked_league_season = 13,
+    shotgun_pro_league_season = 7,
+    shotgun_pro_league_stage = 3,
+    super_league_season = 6
+WHERE id = 'current';
+
 INSERT INTO auth.users (id)
 VALUES
   ('11111111-1111-1111-1111-111111111111'),

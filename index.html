@@ -8,6 +8,37 @@
   <link rel="icon" href="/logos/golf.png" />
   <title>NSS Golf Community</title>
 
+  <script id="discordInviteBootstrap">
+    // Presentation hint only; authorization continues to use the live Supabase session.
+    (() => {
+      const root = document.documentElement;
+      const cacheKey = "nssgolf.home.discordInvite.v1";
+      let userId = "";
+      let expiresAt = 0;
+      let hint = null;
+      try{
+        const projectId = window.NSSGOLF_SUPABASE_CONFIG?.url ? new URL(window.NSSGOLF_SUPABASE_CONFIG.url).hostname.split(".")[0] : "kwaprkwemtxizorpnrzq";
+        const session = JSON.parse(localStorage.getItem(`sb-${projectId}-auth-token`) || "null");
+        userId = session?.user?.id || "";
+        expiresAt = Number(session?.expires_at) * 1000;
+        hint = JSON.parse(localStorage.getItem(cacheKey) || "null");
+      }catch{}
+      const cached = hint?.userId === userId && typeof hint?.visible === "boolean" && hint.expiresAt > Date.now() && expiresAt > Date.now();
+      const state = window.homeDiscordInviteState = {
+        cacheKey, userId, visible:userId ? (cached ? hint.visible : false) : true,
+        decided:!userId || cached, timedOut:false,
+      };
+      root.dataset.discordInvite = state.visible ? "visible" : "hidden";
+      let timer;
+      state.release = () => { state.released = true; clearTimeout(timer); root.classList.remove("discord-invite-pending"); };
+      if(state.decided){ state.release(); return; }
+      // Only an uncached signed-in visit needs the initial membership decision.
+      // Keep the header visible while the main content gets its final banner height.
+      root.classList.add("discord-invite-pending");
+      timer = setTimeout(() => { state.timedOut = true; state.release(); }, 1500);
+    })();
+  </script>
+
   <style>
     :root{
       --bg1:#061C3B; --bg2:#04142E; --bg3:#020B18;
@@ -104,7 +135,7 @@
 
 
     .container{
-      --home-divider-offset: 48px;
+      --home-divider-offset: 0px;
       width: min(var(--page-width), 100%);
       margin:0 auto;
       padding: 0 18px 48px;
@@ -118,9 +149,11 @@
       background-position: calc(100% - 18px - 320px) var(--home-divider-offset);
     }
 
-    .container:has(.home-discord-invite.is-visible){
+    html[data-discord-invite="visible"] .container{
       --home-divider-offset: 48px;
     }
+    html[data-discord-invite="hidden"] .home-discord-invite{ display:none; }
+    html.discord-invite-pending .container{ visibility:hidden; }
 
     .card{
       width: 100%;
@@ -1446,10 +1479,12 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/site-topbar.css?v=1a744e6af25a" />
+  <link rel="stylesheet" href="/site-topbar.css?v=98b661283faa" />
+  <link rel="stylesheet" href="/home-leagues.css?v=9ac1493c5c32" />
+  <link rel="stylesheet" href="/ranked/rankings.css?v=32e52a875c2f">
 </head>
 
-<body>
+<body class="home-dashboard-page">
   <div class="topbar">
     <div class="topbar-inner">
       <div class="brand">
@@ -1467,7 +1502,6 @@
             <option value="/proleague/index.html">Shotgun Pro League</option>
             <option value="/superleague/index.html">Super League</option>
             <option value="/lightningcup/index.html">Lightning Cup</option>
-            <option value="/beataidan/index.html">Beat Aidan</option>
             <option value="/records.html">Records</option>
           </select>
         </div>
@@ -1489,7 +1523,35 @@
 	    <div class="home-primary-tabs" id="homePrimaryTabs"><div class="home-league-tabs-root"><div class="home-league-tabs-list" role="tablist" aria-label="Homepage sections"><button type="button" class="home-league-tabs-trigger" role="tab" id="home-tab-leagues" data-value="leagues" data-state="active" aria-selected="true" aria-controls="homeLeaguesPanel" tabindex="0"><span class="home-league-tabs-trigger-label">Leagues &amp; Events</span></button><button type="button" class="home-league-tabs-trigger" role="tab" id="home-tab-records" data-value="records" data-state="inactive" aria-selected="false" aria-controls="homeRecordsPanel" tabindex="-1"><span class="home-league-tabs-trigger-label">Records &amp; Data</span></button></div></div></div>
 
 	    <main class="home-main-column card leagues-card" id="homeLeaguesPanel" aria-labelledby="home-tab-leagues">
-	      <h1 class="headline league-headline">Leagues &amp; Events</h1>
+	      <div class="league-dashboard">
+          <section class="league-preview" id="ranked-league" aria-labelledby="rankedPreviewTitle">
+            <header class="league-preview-header"><div class="league-preview-title"><h2 id="rankedPreviewTitle"><img class="league-header-logo" src="/logos/ranked-league.svg" alt="Ranked League" width="1382" height="660"></h2></div><a class="teamup-credit" href="https://teamupgg.com/l/1069003073311211601/season-14" target="_blank" rel="noopener noreferrer"><img src="/logos/teamup.png" alt="" width="19" height="19">Powered by Team Up</a></header>
+            <div class="ranked-preview-grid">
+              <article class="league-panel ranked-current-card" data-preview="resort">
+                <header class="ranking-card-heading"><div><div class="ranking-eyebrow"><span class="ranking-season">Season 1</span><span class="qualifier-note">Top 16 qualify for Resort World Trophy tournament</span></div><h3>Nintendo Switch Sports Resort Golf</h3></div><a class="view-rankings" href="/ranked/resort/" aria-label="View all NSSR Golf rankings">View all <span aria-hidden="true">→</span></a></header>
+                <div class="ranking-preview-body" aria-label="NSSR Golf top 25"><div class="rank-loading" aria-label="Loading standings"></div></div>
+              </article>
+              <article class="league-panel ranked-current-card" data-preview="nss">
+                <header class="ranking-card-heading"><div><div class="ranking-eyebrow"><span class="ranking-season">Season 14</span></div><h3>Nintendo Switch Sports Golf</h3></div><a class="view-rankings" href="/ranked/" aria-label="View all NSS Golf rankings">View all <span aria-hidden="true">→</span></a></header>
+                <div class="ranking-preview-body" aria-label="NSS Golf top 25"><div class="rank-loading" aria-label="Loading standings"></div></div>
+              </article>
+            </div>
+            <section class="ranked-ticker league-panel" aria-labelledby="ticker-title">
+              <header class="league-panel-heading"><h3 id="ticker-title">Ranked matches</h3><button type="button" id="ticker-pause" aria-pressed="false" hidden>Pause</button></header>
+              <div id="ticker-status" role="status"></div>
+              <div id="match-ticker" tabindex="0" role="region" aria-label="Recent match results, scroll horizontally"><div class="ticker-loading" aria-label="Loading matches"></div></div>
+            </section>
+          </section>
+          <section class="league-preview" id="shotgun-pro-league" aria-labelledby="proPreviewTitle">
+            <header class="league-preview-header"><div class="league-preview-title"><h2 id="proPreviewTitle"><img class="league-header-logo" src="/logos/pro-league.svg" alt="Shotgun Pro League" width="1382" height="644"></h2><span class="league-season" id="proLeaguePreviewSeason">Current season</span></div><a class="league-more" href="/proleague/index.html">Full standings <span aria-hidden="true">↗</span></a></header>
+            <div class="shotgun-preview-grid"><div class="league-panel"><header class="league-panel-heading"><h3>Team rankings</h3></header><div id="proTeamPreview" aria-live="polite"><div class="league-loading">Loading team standings…</div></div></div><div class="league-panel"><header class="league-panel-heading"><h3>Individual rankings</h3></header><div id="proPlayerPreview" aria-live="polite"><div class="league-loading">Loading player standings…</div></div></div></div>
+          </section>
+          <section class="league-preview" id="super-league" aria-labelledby="superPreviewTitle">
+            <header class="league-preview-header"><div class="league-preview-title"><h2 id="superPreviewTitle"><img class="league-header-logo" src="/logos/super-league.svg" alt="Super League" width="1858" height="1040"></h2><span class="league-season" id="superPreviewSeason">Season 7</span></div><a class="league-more" href="/superleague/index.html?season=7&page=season">Full standings <span aria-hidden="true">↗</span></a></header>
+            <div class="super-preview-grid" id="superLeaguePreview" aria-live="polite"><div class="league-panel super-preview-card"><div class="league-loading">Loading Division 1…</div></div><div class="league-panel super-preview-card"><div class="league-loading">Loading Division 2…</div></div><div class="league-panel super-preview-card"><div class="league-loading">Loading Division 3…</div></div></div>
+            <div class="standings-legend" id="superLeagueLegend" aria-label="Standings legend" hidden></div>
+          </section>
+        </div>
 	      <div class="league-tabs" id="leagueTabs"><div class="home-league-tabs-root"><div class="home-league-tabs-list" role="tablist" aria-label="Event years"><button type="button" class="home-league-tabs-trigger" role="tab" id="year-tab-2024" data-value="2024" data-state="inactive" aria-selected="false" aria-controls="calendar-section" tabindex="-1"><span class="home-league-tabs-trigger-label">2024</span></button><button type="button" class="home-league-tabs-trigger" role="tab" id="year-tab-2025" data-value="2025" data-state="inactive" aria-selected="false" aria-controls="calendar-section" tabindex="-1"><span class="home-league-tabs-trigger-label">2025</span></button><button type="button" class="home-league-tabs-trigger" role="tab" id="year-tab-2026" data-value="2026" data-state="active" aria-selected="true" aria-controls="calendar-section" tabindex="0"><span class="home-league-tabs-trigger-label">2026</span></button></div></div></div>
 
       <div class="league-section calendar-section" id="calendar-section" role="tabpanel" aria-labelledby="year-tab-2026">
@@ -1627,24 +1689,24 @@
 
 	    </main>
 	    <aside class="home-rail card archive-card" id="homeRecordsPanel" aria-labelledby="home-tab-records" aria-label="Records and data">
-	      <section class="rail-block">
-	        <h2 class="rail-heading">Records &amp; Data</h2>
-	        <div class="rail-search">
-	          <div class="player-search" id="playerSearch" role="search">
-	            <input
-	              class="player-search-input"
-	              id="playerSearchInput"
-	              type="search"
-	              placeholder="Search players"
-	              autocomplete="off"
-	              spellcheck="false"
-	              aria-label="Search players by display name or username"
-	              aria-controls="playerSearchResults"
-	              aria-expanded="false"
-	            />
-	            <div class="player-search-results" id="playerSearchResults" hidden></div>
-	          </div>
+	      <header class="rail-banner"><h2 class="rail-heading">Records &amp; Data</h2></header>
+	      <div class="rail-search">
+	        <div class="player-search" id="playerSearch" role="search">
+	          <input
+	            class="player-search-input"
+	            id="playerSearchInput"
+	            type="search"
+	            placeholder="Search players"
+	            autocomplete="off"
+	            spellcheck="false"
+	            aria-label="Search players by display name or username"
+	            aria-controls="playerSearchResults"
+	            aria-expanded="false"
+	          />
+	          <div class="player-search-results" id="playerSearchResults" hidden></div>
 	        </div>
+	      </div>
+	      <section class="rail-block rail-records">
 	        <a class="rail-band" href="/records.html" aria-label="Go to NSS Golf Records">
 	          NSS Golf Records
 	        </a>
@@ -1665,7 +1727,7 @@
 	          </tbody>
 	        </table>
 	      </section>
-	      <section class="rail-block">
+	      <section class="rail-block rail-gpi">
 	        <a class="rail-band gpi-band" href="/gpi.html" aria-label="Go to NSS Golf Power Index">
 	          Golf Power Index
 	        </a>
@@ -1697,7 +1759,7 @@
           <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">24</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
           <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">25</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
 	        </ol>
-	        <a class="home-gpi-view-all" href="/gpi.html" aria-label="View all Golf Power Index rankings">VIEW ALL</a>
+	        <a class="home-gpi-view-all" href="/gpi.html" aria-label="View all Golf Power Index rankings">View all →</a>
 	      </section>
 	    </aside>
 	  </div>
@@ -1788,15 +1850,15 @@
   </script>
 
   <script type="module">
-    import { createBrowserSupabaseClient } from "/auth/supabase-auth.js";
+    import { createBrowserSupabaseClient, createPublicReadSupabaseClient } from "/auth/supabase-auth.js";
     import {
-      fetchWorldCupValues,
-      parseWorldCupSheet,
       getWorldCupMatchOutcome,
       worldCupFlagForTeam,
     } from "/worldcup-data.js?v=20260818-no-store";
+    import { readPublishedWorldCup } from "/published-worldcup.mjs";
 
     const supabase = createBrowserSupabaseClient();
+    const publicSupabase = createPublicReadSupabaseClient();
     const calendarSection = document.getElementById("calendar-section");
     const calendarView = document.getElementById("calendarView");
     const rankedLeagueButton = document.getElementById("rankedLeagueButton");
@@ -2078,7 +2140,7 @@
       const missingIds = ids.filter(id => !discordMemberCache.has(id));
       if(missingIds.length){
         try{
-          const { data, error } = await supabase
+          const { data, error } = await publicSupabase
             .from("discord_guild_members")
             .select("discord_user_id,username,display_name,server_avatar_url,avatar_url")
             .in("discord_user_id", missingIds);
@@ -2330,7 +2392,7 @@
     }
 
     async function loadWorldCupWinner(year){
-      const data = parseWorldCupSheet(await fetchWorldCupValues(year), { year });
+      const data = await readPublishedWorldCup(year);
       const finalMatch = (data.bracket || []).find(match => {
         const round = normalizeSearchText(match.round);
         return round === "F" || /^final$/i.test(round);
@@ -2359,7 +2421,7 @@
     async function loadHomeRecordsSummary(){
       const roleIds = RECORD_GROUPS.flatMap(group => group.roleIds);
       try{
-        const { data, error } = await supabase
+        const { data, error } = await publicSupabase
           .from("discord_roles")
           .select("role_id,name,position")
           .in("role_id", roleIds);
@@ -2376,7 +2438,7 @@
     }
 
     async function loadGpiSnapshotMarkers(){
-      const { data, error } = await supabase
+      const { data, error } = await publicSupabase
         .from("internal_ranked_elo_runs")
         .select("id,created_at")
         .order("created_at", { ascending:false })
@@ -2386,7 +2448,7 @@
     }
 
     async function loadLatestGpiRun({ table, model, select }, snapshotCreatedAt = "", fallbackToLatest = true){
-      let query = supabase
+      let query = publicSupabase
         .from(table)
         .select(select)
         .eq("model", model);
@@ -2406,7 +2468,7 @@
       const rows = [];
       const pageSize = 1000;
       for(let from = 0;; from += pageSize){
-        const { data, error } = await supabase
+        const { data, error } = await publicSupabase
           .from(table)
           .select(select)
           .eq("run_id", runId)
@@ -2423,7 +2485,7 @@
       const rows = [];
       const pageSize = 1000;
       for(let from = 0;; from += pageSize){
-        let query = supabase
+        let query = publicSupabase
           .from("internal_tournament_matches")
           .select("match_hash,event_order,match_order,timestamp_ms,player_a_discord_user_id,player_b_discord_user_id,winner_discord_user_id");
         const cutoffMs = Date.parse(latestMatchAt);
@@ -2442,7 +2504,7 @@
 
     async function loadHiddenGpiPlayerIds(){
       try{
-        const { data, error } = await supabase
+        const { data, error } = await publicSupabase
           .from(GPI_HIDDEN_PLAYERS_TABLE)
           .select("discord_user_id");
         if(error) throw error;
@@ -2711,7 +2773,7 @@
     }
 
     async function loadHomeGpiRows(){
-      const { data:runs, error:runsError } = await supabase
+      const { data:runs, error:runsError } = await publicSupabase
         .from("internal_ranked_gpi_runs")
         .select("id,created_at,config")
         .eq("model", "combined")
@@ -2727,7 +2789,7 @@
 
       const loadPreview = async (runId) => {
         if(!runId) return [];
-        const { data, error } = await supabase
+        const { data, error } = await publicSupabase
           .from("internal_ranked_gpi_ratings")
           .select("discord_user_id,display_name,rating,rank")
           .eq("run_id", runId)
@@ -2848,6 +2910,7 @@
 
     function setDiscordInviteVisible(isVisible){
       if(!homeDiscordInviteEl) return;
+      document.documentElement.dataset.discordInvite = isVisible ? "visible" : "hidden";
       homeDiscordInviteEl.classList.toggle("is-visible", isVisible);
       homeDiscordInviteEl.toggleAttribute("inert", !isVisible);
       homeDiscordInviteEl.setAttribute("aria-hidden", isVisible ? "false" : "true");
@@ -2887,28 +2950,42 @@
       }
     }
 
+    const discordInviteState = window.homeDiscordInviteState;
+    let discordInviteRequest = 0;
+    setDiscordInviteVisible(discordInviteState.visible);
+
     async function updateDiscordInviteVisibility(){
-      setDiscordInviteVisible(false);
+      const request = ++discordInviteRequest;
       try{
         const { data: sessionData } = await supabase.auth.getSession();
-        if(!sessionData?.session?.user){
-          setDiscordInviteVisible(true);
-          return;
-        }
-
-        let user = sessionData.session.user;
-        try{
-          const { data: userData, error } = await supabase.auth.getUser();
-          if(!error && userData?.user?.id === user.id){
-            user = userData.user;
+        let user = sessionData?.session?.user;
+        const userId = user?.id || "";
+        if(discordInviteState.decided && discordInviteState.userId === userId) return;
+        const userChanged = discordInviteState.userId !== userId;
+        let visible = true;
+        if(user){
+          try{
+            const { data: userData, error } = await supabase.auth.getUser();
+            if(!error && userData?.user?.id === user.id) user = userData.user;
+          }catch{
+            // Session user is enough for the membership check fallback.
           }
-        }catch{
-          // Session user is enough for the membership check fallback.
+          const isMember = await userHasDiscordMemberRecord(user);
+          if(isMember === null) return;
+          visible = !isMember;
         }
-
-        const isMember = await userHasDiscordMemberRecord(user);
-        if(isMember !== null) setDiscordInviteVisible(!isMember);
-      }catch{}
+        if(request !== discordInviteRequest) return;
+        try{
+          localStorage.setItem(discordInviteState.cacheKey, JSON.stringify({ userId, visible, expiresAt:Date.now() + 5 * 60 * 1000 }));
+        }catch{}
+        // A slow/failed first lookup must not move already-painted content.
+        // Save its result for the next visit; explicit account changes still update now.
+        if(!discordInviteState.released || userChanged) setDiscordInviteVisible(visible);
+        discordInviteState.userId = userId;
+        discordInviteState.decided = true;
+      }catch{}finally{
+        if(request === discordInviteRequest) discordInviteState.release();
+      }
     }
 
     async function loadMemberSearchRows(){
@@ -2919,7 +2996,7 @@
         const rows = [];
         for(let from = 0;; from += MEMBER_PAGE_SIZE){
           const to = from + MEMBER_PAGE_SIZE - 1;
-          const { data, error } = await supabase
+          const { data, error } = await publicSupabase
             .from("discord_guild_members")
             .select("discord_user_id,username,display_name,server_avatar_url,avatar_url")
             .eq("is_current_member", true)
@@ -3074,6 +3151,8 @@
       void updateDiscordInviteVisibility();
     });
   </script>
-  <script type="module" src="/site-topbar.js?v=d2e1e33e4105"></script>
+  <script type="module" src="/ranked/home.mjs?v=6fb5ea88f77e"></script>
+  <script type="module" src="/home-leagues.js?v=581f4791a97d"></script>
+  <script type="module" src="/site-topbar.js?v=d30eb310e178"></script>
 </body>
 </html>

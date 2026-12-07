@@ -3,6 +3,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 const DEFAULT_SUPABASE_URL = "https://kwaprkwemtxizorpnrzq.supabase.co";
 const DEFAULT_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_gJ6-wdgZYpDBF1YxxNrlLg_BrtYUeL_";
 const BROWSER_CLIENT_KEY = Symbol.for("nssgolf.supabase.browserClient");
+const PUBLIC_READ_CLIENT_KEY = Symbol.for("nssgolf.supabase.publicReadClient");
 
 export const AUTH_CALLBACK_PATH = "/auth/callback";
 export const DEFAULT_POST_AUTH_PATH = "/lightningcup/index.html";
@@ -89,4 +90,36 @@ export function createBrowserSupabaseClient({ detectSessionInUrl = false } = {})
     },
   });
   return globalThis[BROWSER_CLIENT_KEY];
+}
+
+export function createPublicReadSupabaseClient(){
+  if(globalThis[PUBLIC_READ_CLIENT_KEY]) return globalThis[PUBLIC_READ_CLIENT_KEY];
+  const config = runtimeConfig.publicReads === "production" ? {} : runtimeConfig;
+  const url = asTrimmedString(config.url) || DEFAULT_SUPABASE_URL;
+  const key = asTrimmedString(config.publishableKey) || DEFAULT_SUPABASE_PUBLISHABLE_KEY;
+  if(/service[_-]?role/i.test(key)) throw new Error("Public reads require a publishable key.");
+  const base = new URL(url);
+  // Table reads under the configured URL, which may itself sit below a path (such as the dev production view).
+  const tablePath = new RegExp(`^${base.pathname.replace(/\/+$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/rest/v1/[a-zA-Z_][\\w]*$`);
+
+  globalThis[PUBLIC_READ_CLIENT_KEY] = createClient(url, key, {
+    auth: {
+      persistSession:false, autoRefreshToken:false, detectSessionInUrl:false,
+      storageKey:"nssgolf.supabase.publicRead",
+    },
+    global: {
+      fetch(input, options){
+        const request = new Request(input, options);
+        const target = new URL(request.url);
+        if(!["GET", "HEAD"].includes(request.method) || target.origin !== base.origin || !tablePath.test(target.pathname)){
+          throw new Error("Public data client permits table reads only.");
+        }
+        // Public presentation data never receives a signed-in user's token.
+        request.headers.delete("Authorization");
+        request.headers.set("apikey", key);
+        return fetch(request);
+      },
+    },
+  });
+  return globalThis[PUBLIC_READ_CLIENT_KEY];
 }
