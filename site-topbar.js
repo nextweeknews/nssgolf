@@ -448,8 +448,8 @@ async function lookUpAccount(session, shown, saved){
   const sessionUser = session.user;
   // Passing the token keeps this request out of the client's session queue, so the others do not wait behind it.
   const userLookup = supabase.auth.getUser(session.access_token)
-    .then(({ data, error }) => (!error && data?.user?.id === sessionUser.id ? data.user : sessionUser))
-    .catch(() => sessionUser);
+    .then(({ data, error }) => (!error && data?.user?.id === sessionUser.id ? data.user : undefined))
+    .catch(() => undefined);
   const shownUrlLookup = shown.discordId ? getApprovedPlayerUrl(shown.discordId) : null;
   const [user, profile, isAdmin] = await Promise.all([
     userLookup,
@@ -457,8 +457,12 @@ async function lookUpAccount(session, shown, saved){
     getAdminFlag(),
   ]);
 
-  const account = accountFromUser(user, profile);
-  if(profile === undefined && saved){
+  const account = accountFromUser(user || sessionUser, profile);
+  if(!user && saved){
+    account.avatarUrl = saved.avatarUrl;
+    account.displayName = normalizeText(profile?.username) || saved.displayName;
+    account.discordId = normalizeDiscordId(profile?.discord_user_id) || saved.discordId;
+  }else if(profile === undefined && saved){
     account.displayName = saved.displayName;
     account.discordId = saved.discordId || account.discordId;
   }
@@ -468,7 +472,7 @@ async function lookUpAccount(session, shown, saved){
     : await getApprovedPlayerUrl(account.discordId);
   account.playerUrl = playerUrl ?? (saved?.discordId === account.discordId ? saved.playerUrl : "");
   account.isAdmin = isAdmin ?? saved?.isAdmin ?? false;
-  return { account, complete: profile !== undefined && playerUrl !== undefined && isAdmin !== undefined };
+  return { account, complete: user !== undefined && profile !== undefined && playerUrl !== undefined && isAdmin !== undefined };
 }
 
 function paintSignedOut(menu, signInButton, tournamentEditLink){

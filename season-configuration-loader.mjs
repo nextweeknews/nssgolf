@@ -4,6 +4,7 @@ import { SEASON_CONFIGURATION_URL, SEASON_CONFIGURATION_KEY } from "./supabase-p
 
 const CONFIG_PROMISE_KEY = Symbol.for("nssgolf.seasonConfiguration");
 export const SAVED_SEASON_CONFIGURATION_KEY = "nssgolf.seasonConfiguration.v1";
+const SEASON_CACHE_GENERATION_KEY = "nssgolf.seasonConfiguration.generation";
 // A saved copy this recent is used without waiting for the network; an older one only as a fallback.
 export const SAVED_SEASON_CONFIGURATION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
@@ -15,10 +16,20 @@ function browserStorage(){
   }
 }
 
+// Each invalidation switches the storage slot, including for other tabs with requests in flight.
+function activeSeasonCacheKey(storage){
+  try{
+    const generation = storage?.getItem(SEASON_CACHE_GENERATION_KEY);
+    return generation ? `${SAVED_SEASON_CONFIGURATION_KEY}.${generation}` : SAVED_SEASON_CONFIGURATION_KEY;
+  }catch{
+    return null;
+  }
+}
+
 // Returns the copy saved for this data source, or null. Storage may be missing, blocked or hold anything.
 export function readSavedSeasonConfiguration(storage, source, now = Date.now()){
   try{
-    const entry = JSON.parse(storage?.getItem(SAVED_SEASON_CONFIGURATION_KEY) || "null");
+    const entry = JSON.parse(storage?.getItem(activeSeasonCacheKey(storage)) || "null");
     if(!entry || entry.source !== source || !entry.configuration || typeof entry.configuration !== "object") return null;
     const age = now - Number(entry.savedAt);
     return {
@@ -30,9 +41,10 @@ export function readSavedSeasonConfiguration(storage, source, now = Date.now()){
   }
 }
 
-export function saveSeasonConfiguration(storage, source, configuration, now = Date.now()){
+export function saveSeasonConfiguration(storage, source, configuration, now = Date.now(), cacheKey = activeSeasonCacheKey(storage)){
   try{
-    storage?.setItem(SAVED_SEASON_CONFIGURATION_KEY, JSON.stringify({
+    if(!cacheKey || cacheKey !== activeSeasonCacheKey(storage)) return;
+    storage?.setItem(cacheKey, JSON.stringify({
       source,
       savedAt:now,
       configuration:normalizeSeasonConfiguration(configuration),
@@ -45,7 +57,9 @@ export function saveSeasonConfiguration(storage, source, configuration, now = Da
 // After an admin changes the seasons, drop the saved copy so their next page reads the new values.
 export function forgetSavedSeasonConfiguration(storage = browserStorage()){
   try{
-    storage?.removeItem(SAVED_SEASON_CONFIGURATION_KEY);
+    const previousKey = activeSeasonCacheKey(storage);
+    storage?.removeItem(previousKey);
+    storage?.setItem(SEASON_CACHE_GENERATION_KEY, crypto.getRandomValues(new Uint32Array(4)).join("-"));
   }catch{
     // Nothing to forget.
   }
@@ -73,9 +87,10 @@ async function fetchSeasonConfiguration(){
 
 async function resolveSeasonConfiguration(){
   const storage = browserStorage();
+  const cacheKey = activeSeasonCacheKey(storage);
   const saved = readSavedSeasonConfiguration(storage, SEASON_CONFIGURATION_URL);
   const latest = fetchSeasonConfiguration().then((configuration) => {
-    saveSeasonConfiguration(storage, SEASON_CONFIGURATION_URL, configuration);
+    saveSeasonConfiguration(storage, SEASON_CONFIGURATION_URL, configuration, Date.now(), cacheKey);
     return configuration;
   });
 
