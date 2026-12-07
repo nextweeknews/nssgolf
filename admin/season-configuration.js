@@ -1,6 +1,7 @@
 import { buildAuthRedirectTo, createBrowserSupabaseClient } from "/auth/supabase-auth.js?v=20260817-singleton";
 import { getTournamentAdminFlag } from "/admin/tournament-results-core.mjs?v=20260818-mobile-sticky-headers";
 import { normalizeSeasonConfiguration, seasonConfigurationRpcParams } from "/season-configuration-core.mjs?v=20260818-season-configuration";
+import { forgetSavedSeasonConfiguration } from "/season-configuration-loader.mjs";
 
 const supabase = createBrowserSupabaseClient();
 const accessPanel = document.getElementById("configurationAccessPanel");
@@ -129,6 +130,7 @@ form.addEventListener("submit", async (event) => {
       seasonConfigurationRpcParams(configuration, initialConfiguration),
     );
     if(error) throw error;
+    forgetSavedSeasonConfiguration();
     render(Array.isArray(data) ? data[0] : data);
     setMessage("Season configuration saved and logged.", "success");
   }catch(error){

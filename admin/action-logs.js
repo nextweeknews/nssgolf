@@ -10,6 +10,7 @@ import {
   adminActionUndo,
   describeAdminAction,
 } from "/admin/action-logs-core.mjs?v=20261207-results-editor-log";
+import { forgetSavedSeasonConfiguration } from "/season-configuration-loader.mjs";
 import { RESULT_EVENTS } from "/admin/dashboard-core.mjs?v=20260818-season-configuration";
 
 // Every admin action is read from, and undone in, Supabase: the Results
@@ -325,6 +326,7 @@ logsList.addEventListener("click", async (event) => {
     await requireSession();
     const { error } = await supabase.rpc(undo.rpc, { p_action_id:button.dataset.undoActionId });
     if(error) throw new Error(adminActionErrorMessage(error, "Unable to undo this admin action."));
+    if(undo.rpc === "undo_season_configuration_action") forgetSavedSeasonConfiguration();
     await loadLogs(pageCursors[pageIndex], pageIndex);
     setStatus(logsStatus, undo.done, "success");
   }catch(error){

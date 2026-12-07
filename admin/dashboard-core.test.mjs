@@ -5,6 +5,14 @@ import { readFile } from "node:fs/promises";
 import { ADMIN_SECTIONS, RESULT_EVENTS, adminUrl, parseAdminRoute, routeFromEmbeddedPage, tournamentPublicUrl } from "./dashboard-core.mjs";
 import { actionLogCellCount, actionLogChangeRows, actionLogTimestamp, addUndoChangeContext } from "./action-logs-core.mjs";
 import { normalizeSeasonConfiguration, seasonConfigurationRpcParams } from "../season-configuration-core.mjs";
+import {
+  SAVED_SEASON_CONFIGURATION_KEY,
+  SAVED_SEASON_CONFIGURATION_MAX_AGE_MS,
+  forgetSavedSeasonConfiguration,
+  loadSeasonConfiguration,
+  readSavedSeasonConfiguration,
+  saveSeasonConfiguration,
+} from "../season-configuration-loader.mjs";
 
 test("matches the sidebar event order and colors", () => {
   assert.deepEqual(
@@ -84,15 +92,145 @@ test("normalizes public season configuration rows for existing config consumers"
 
 test("uses the public configuration row while preserving config.js exports", async () => {
   const source = await readFile(new URL("../config.js", import.meta.url), "utf8");
-  assert.match(source, /\/rest\/v1\/season_configuration/);
-  assert.match(source, /cache:"no-store"/);
-  assert.match(source, /from "\.\/supabase-public-config\.mjs"/);
+  const loader = await readFile(new URL("../season-configuration-loader.mjs", import.meta.url), "utf8");
+  assert.match(source, /from "\.\/season-configuration-loader\.mjs"/);
+  assert.match(loader, /\/rest\/v1\/season_configuration/);
+  assert.match(loader, /cache:"no-store"/);
+  assert.match(loader, /from "\.\/supabase-public-config\.mjs"/);
   const connection = await readFile(new URL("../supabase-public-config.mjs", import.meta.url), "utf8");
   assert.match(connection, /NSSGOLF_SUPABASE_CONFIG/);
   assert.match(source, /export const CURRENT_RANKED_LEAGUE_SEASON/);
   assert.match(source, /export const SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON/);
   assert.match(source, /export const SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE/);
   assert.match(source, /export const SUPER_LEAGUE_SEASON/);
+});
+
+function memoryStorage(initial = {}){
+  const items = new Map(Object.entries(initial));
+  return {
+    getItem:(key) => items.has(key) ? items.get(key) : null,
+    setItem:(key, value) => { items.set(key, String(value)); },
+    removeItem:(key) => { items.delete(key); },
+  };
+}
+
+const SEASON_SOURCE = "https://kwaprkwemtxizorpnrzq.supabase.co";
+const SAVED_SEASONS = { rankedLeagueSeason:14, shotgunProLeagueSeason:8, shotgunProLeagueStage:2, superLeagueSeason:7 };
+const LIVE_SEASON_ROW = { ranked_league_season:15, shotgun_pro_league_season:9, shotgun_pro_league_stage:1, super_league_season:8 };
+const LIVE_SEASONS = { rankedLeagueSeason:15, shotgunProLeagueSeason:9, shotgunProLeagueStage:1, superLeagueSeason:8 };
+
+test("keeps a saved copy of the seasons per data source and for one day", () => {
+  const storage = memoryStorage();
+  assert.equal(readSavedSeasonConfiguration(storage, SEASON_SOURCE), null);
+  saveSeasonConfiguration(storage, SEASON_SOURCE, SAVED_SEASONS, 1000);
+  assert.deepEqual(readSavedSeasonConfiguration(storage, SEASON_SOURCE, 2000), { configuration:SAVED_SEASONS, fresh:true });
+  assert.equal(readSavedSeasonConfiguration(storage, SEASON_SOURCE, 1000 + SAVED_SEASON_CONFIGURATION_MAX_AGE_MS).fresh, false);
+  // A clock that moved backwards must not make an old copy look new.
+  assert.equal(readSavedSeasonConfiguration(storage, SEASON_SOURCE, 500).fresh, false);
+  assert.equal(readSavedSeasonConfiguration(storage, "http://127.0.0.1:54521", 2000), null);
+
+  forgetSavedSeasonConfiguration(storage);
+  assert.equal(readSavedSeasonConfiguration(storage, SEASON_SOURCE, 2000), null);
+});
+
+test("ignores a damaged saved copy and bounds its values", () => {
+  for(const value of ["not json", "[]", "7", JSON.stringify({ source:SEASON_SOURCE, savedAt:1000 })]){
+    assert.equal(readSavedSeasonConfiguration(memoryStorage({ [SAVED_SEASON_CONFIGURATION_KEY]:value }), SEASON_SOURCE, 2000), null);
+  }
+  const edited = memoryStorage({ [SAVED_SEASON_CONFIGURATION_KEY]:JSON.stringify({
+    source:SEASON_SOURCE,
+    savedAt:"soon",
+    configuration:{ rankedLeagueSeason:2, shotgunProLeagueStage:9, superLeagueSeason:7 },
+  }) });
+  assert.deepEqual(readSavedSeasonConfiguration(edited, SEASON_SOURCE, 2000), {
+    configuration:{ rankedLeagueSeason:13, shotgunProLeagueSeason:7, shotgunProLeagueStage:3, superLeagueSeason:7 },
+    fresh:false,
+  });
+  const blocked = { getItem(){ throw new Error("blocked"); }, setItem(){ throw new Error("blocked"); }, removeItem(){ throw new Error("blocked"); } };
+  assert.equal(readSavedSeasonConfiguration(blocked, SEASON_SOURCE), null);
+  saveSeasonConfiguration(blocked, SEASON_SOURCE, SAVED_SEASONS);
+  forgetSavedSeasonConfiguration(blocked);
+});
+
+test("loads the seasons from the saved copy first and from the network when it is missing or old", async (t) => {
+  const promiseKey = Symbol.for("nssgolf.seasonConfiguration");
+  const original = {
+    fetch:Object.getOwnPropertyDescriptor(globalThis, "fetch"),
+    localStorage:Object.getOwnPropertyDescriptor(globalThis, "localStorage"),
+    warn:console.warn,
+  };
+  t.after(() => {
+    for(const name of ["fetch", "localStorage"]){
+      if(original[name]) Object.defineProperty(globalThis, name, original[name]);
+      else delete globalThis[name];
+    }
+    console.warn = original.warn;
+    delete globalThis[promiseKey];
+  });
+  console.warn = () => {};
+
+  async function load({ saved, savedAt = Date.now(), respond }){
+    const storage = memoryStorage();
+    if(saved) saveSeasonConfiguration(storage, SEASON_SOURCE, saved, savedAt);
+    let release;
+    const requested = new Promise((resolve) => { release = resolve; });
+    const requests = [];
+    Object.defineProperty(globalThis, "localStorage", { value:storage, configurable:true, writable:true });
+    Object.defineProperty(globalThis, "fetch", { configurable:true, writable:true, value:async (url, options) => {
+      requests.push({ url:String(url), options });
+      await requested;
+      return respond();
+    } });
+    delete globalThis[promiseKey];
+    return { storage, requests, release, configuration:loadSeasonConfiguration() };
+  }
+  const live = () => ({ ok:true, json:async () => [LIVE_SEASON_ROW] });
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  // A recent saved copy answers before the request returns; the request then updates it for the next page.
+  const recent = await load({ saved:SAVED_SEASONS, respond:live });
+  assert.deepEqual(await recent.configuration, SAVED_SEASONS);
+  assert.equal(recent.requests.length, 1);
+  assert.equal(new URL(recent.requests[0].url).origin, SEASON_SOURCE);
+  assert.equal(recent.requests[0].options.cache, "no-store");
+  assert.equal(loadSeasonConfiguration(), recent.configuration);
+  recent.release();
+  await settled();
+  assert.deepEqual(readSavedSeasonConfiguration(recent.storage, SEASON_SOURCE).configuration, LIVE_SEASONS);
+
+  // A failed update keeps the saved copy.
+  const offline = await load({ saved:SAVED_SEASONS, respond:() => ({ ok:false, status:503 }) });
+  assert.deepEqual(await offline.configuration, SAVED_SEASONS);
+  offline.release();
+  await settled();
+  assert.deepEqual(readSavedSeasonConfiguration(offline.storage, SEASON_SOURCE).configuration, SAVED_SEASONS);
+
+  // No saved copy: wait for the network, then save it.
+  const first = await load({ respond:live });
+  first.release();
+  assert.deepEqual(await first.configuration, LIVE_SEASONS);
+  assert.deepEqual(readSavedSeasonConfiguration(first.storage, SEASON_SOURCE), { configuration:LIVE_SEASONS, fresh:true });
+
+  // An old saved copy: wait for the network, and fall back to the old copy before the bundled values.
+  const old = Date.now() - SAVED_SEASON_CONFIGURATION_MAX_AGE_MS - 1;
+  const stale = await load({ saved:SAVED_SEASONS, savedAt:old, respond:live });
+  stale.release();
+  assert.deepEqual(await stale.configuration, LIVE_SEASONS);
+  const staleOffline = await load({ saved:SAVED_SEASONS, savedAt:old, respond:() => { throw new Error("offline"); } });
+  staleOffline.release();
+  assert.deepEqual(await staleOffline.configuration, SAVED_SEASONS);
+  const nothing = await load({ respond:() => { throw new Error("offline"); } });
+  nothing.release();
+  assert.deepEqual(await nothing.configuration, normalizeSeasonConfiguration({}));
+});
+
+test("admin season changes drop the saved copy", async () => {
+  const [editor, logs] = await Promise.all([
+    readFile(new URL("./season-configuration.js", import.meta.url), "utf8"),
+    readFile(new URL("./action-logs.js", import.meta.url), "utf8"),
+  ]);
+  assert.match(editor, /if\(error\) throw error;\s*forgetSavedSeasonConfiguration\(\);/);
+  assert.match(logs, /undo\.rpc === "undo_season_configuration_action"\) forgetSavedSeasonConfiguration\(\);/);
 });
 
 test("renders the season editor in the requested order and saves only through its RPC", async () => {

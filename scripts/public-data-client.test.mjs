@@ -60,8 +60,9 @@ test("fixture mode routes public reads locally without changing local Auth", asy
 
 test("public season configuration follows the selected data source", async () => {
   const connectionSource = readFileSync(new URL("../supabase-public-config.mjs", import.meta.url), "utf8").replace(/^export /gm, "");
-  const configSource = readFileSync(new URL("../config.js", import.meta.url), "utf8")
-    .replace(/^import .*\n/gm, "").replace(/^export /gm, "");
+  const configSource = ["../season-configuration-loader.mjs", "../config.js"]
+    .map(path => readFileSync(new URL(path, import.meta.url), "utf8").replace(/^import .*\n/gm, "").replace(/^export /gm, ""))
+    .join("\n");
   for (const publicReads of ["production","local"]) {
     let target;
     const context = vm.createContext({
