@@ -25,6 +25,7 @@ import {
   parseScoreInput,
   parseStrokeScore,
   planMatchSave,
+  saveResultCalls,
   rpcErrorMessage,
   settledConfirmPrompt,
   settledEditionNotice,
@@ -632,7 +633,7 @@ async function saveMatches(){
       state.rowErrors.set(matchId, edit.values.errors.join(" "));
       continue;
     }
-    plans.push({ key:matchId, edits:state.matchEdits, version:edit.version, calls:planMatchSave({ ...row, version:edit.version }, state.model, edit.values) });
+    plans.push({ key:matchId, edits:state.matchEdits, edit, calls:planMatchSave({ ...row, version:edit.version }, state.model, edit.values) });
   }
   for(const [entryId, edit] of state.standingEdits){
     const player = players.get(entryId);
@@ -645,18 +646,14 @@ async function saveMatches(){
       state.rowErrors.set(`entry:${entryId}`, standing.errors.join(" "));
       continue;
     }
-    plans.push({ key:entryId, errorKey:`entry:${entryId}`, edits:state.standingEdits, version:edit.version, calls:[{ fn:"results_admin_set_entry_standings", args:standing.args }] });
+    plans.push({ key:entryId, errorKey:`entry:${entryId}`, edits:state.standingEdits, edit, calls:[{ fn:"results_admin_set_entry_standings", args:standing.args }] });
   }
   if(state.rowErrors.size) return { saved:0, failed:state.rowErrors.size };
 
   let saved = 0;
   for(const plan of plans){
     try{
-      let version = plan.version;
-      for(const call of plan.calls){
-        const args = { ...call.args, p_expected_version:call.args.p_expected_version === "previous" ? version : call.args.p_expected_version };
-        version = (await rpc(call.fn, args))?.row_version ?? version;
-      }
+      await saveResultCalls(plan.calls, plan.edit, rpc);
       plan.edits.delete(plan.key);
       saved += 1;
     }catch(error){

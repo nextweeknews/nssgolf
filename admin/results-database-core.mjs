@@ -446,6 +446,16 @@ export function planMatchSave(row, model, edit){
   return calls;
 }
 
+// Each successful RPC commits separately. Keep its acknowledged version on
+// the draft so a retry can save any remaining changes against that revision.
+export async function saveResultCalls(calls, draft, rpc){
+  for(const { fn, args } of calls){
+    const expected = args.p_expected_version === "previous" ? draft.version : args.p_expected_version;
+    const result = await rpc(fn, { ...args, p_expected_version:expected });
+    draft.version = result.row_version;
+  }
+}
+
 // Typed standings (World Cup groups): points and difference are whole numbers,
 // the record is the text shown on the page. Returns the RPC arguments, the
 // errors, and whether anything differs from what was loaded.

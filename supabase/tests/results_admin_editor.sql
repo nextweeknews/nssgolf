@@ -234,6 +234,7 @@ BEGIN
     'private.results_match_summary(public.results_matches)',
     'private.results_match_has_withdrawn_side(public.results_matches)',
     'private.results_validate_undo_match_state()',
+    'private.results_touch_bracket_dependents()',
     'private.results_admin_log(text,public.results_editions,text,uuid,text,text,jsonb,uuid)',
     'private.results_change(text,bigint,jsonb,jsonb)',
     'private.results_edition_completion(bigint)'
@@ -605,6 +606,56 @@ BEGIN
 END;
 $$;
 ROLLBACK TO SAVEPOINT undo_match_state;
+
+SAVEPOINT bracket_edit_versions;
+DO $$
+DECLARE
+  qualifier bigint := pg_temp.tid('match-q1');
+  game_feeder bigint := pg_temp.tid('match-ab');
+  semifinal bigint;
+  final_match bigint;
+  first_version bigint;
+  final_version bigint;
+  unrelated_version bigint := pg_temp.version('results_matches', pg_temp.tid('match-cd'));
+BEGIN
+  PERFORM pg_temp.call(format($q$SELECT public.results_admin_set_match_result(%s, %s, 'normal', 3, 1)$q$,
+    qualifier, pg_temp.version('results_matches', qualifier)));
+  INSERT INTO public.results_matches (edition_id, stage_id, match_key, sort_order,
+    a_from_match_id, a_from_outcome, b_from_match_id, b_from_outcome, score_a, score_b)
+  VALUES (pg_temp.tid('edition-1'), pg_temp.tid('stage-qualifier'), 'semi', 2,
+    qualifier, 'winner', game_feeder, 'loser', 3, 1)
+  RETURNING id, row_version INTO semifinal, first_version;
+  INSERT INTO public.results_matches (edition_id, stage_id, match_key, sort_order,
+    a_from_match_id, a_from_outcome, b_from_match_id, b_from_outcome)
+  VALUES (pg_temp.tid('edition-1'), pg_temp.tid('stage-qualifier'), 'final', 3,
+    semifinal, 'winner', qualifier, 'loser')
+  RETURNING id, row_version INTO final_match, final_version;
+  IF (SELECT a_entrant_id FROM public.results_bracket_state(pg_temp.tid('edition-1')) WHERE match_id = final_match)
+    IS DISTINCT FROM pg_temp.tid('ava') THEN RAISE EXCEPTION 'expected Ava in the final'; END IF;
+
+  PERFORM pg_temp.call(format($q$SELECT public.results_admin_set_match_result(%s, %s, 'normal', 1, 3)$q$,
+    qualifier, pg_temp.version('results_matches', qualifier)));
+  IF (SELECT a_entrant_id FROM public.results_bracket_state(pg_temp.tid('edition-1')) WHERE match_id = final_match)
+    IS DISTINCT FROM pg_temp.tid('blake') THEN RAISE EXCEPTION 'feeder did not change the finalist'; END IF;
+  PERFORM pg_temp.refused(format($q$SELECT public.results_admin_set_match_result(%s, %s, 'normal', 3, 0)$q$,
+    semifinal, first_version), 'PT409', 'stale semifinal score after a feeder change');
+  PERFORM pg_temp.refused(format($q$SELECT public.results_admin_set_match_games(%s, %s, '[{"game_number":1,"score_a":1,"score_b":2}]')$q$,
+    final_match, final_version), 'PT409', 'stale final games after an indirect feeder change');
+  PERFORM pg_temp.call(format($q$SELECT public.results_admin_set_match_result(%s, %s, 'normal', 3, 0)$q$,
+    final_match, pg_temp.version('results_matches', final_match)));
+
+  -- Game edits also change a feeder version even without writing its outcome.
+  first_version := pg_temp.version('results_matches', semifinal);
+  final_version := pg_temp.version('results_matches', final_match);
+  PERFORM pg_temp.call(format($q$SELECT public.results_admin_set_match_games(%s, %s, '[]')$q$,
+    game_feeder, pg_temp.version('results_matches', game_feeder)));
+  IF pg_temp.version('results_matches', semifinal) = first_version
+    OR pg_temp.version('results_matches', final_match) = final_version
+    OR pg_temp.version('results_matches', pg_temp.tid('match-cd')) <> unrelated_version
+  THEN RAISE EXCEPTION 'game edit did not invalidate exactly its dependent bracket'; END IF;
+END;
+$$;
+ROLLBACK TO SAVEPOINT bracket_edit_versions;
 \echo ok 5 - match results validate, decide the bracket, refuse a stale version, and void removes games undoably
 
 -- ---------------------------------------------------------------------------

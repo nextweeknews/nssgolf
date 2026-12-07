@@ -24,6 +24,7 @@ import {
   parseScoreInput,
   parseStrokeScore,
   planMatchSave,
+  saveResultCalls,
   resultCellText,
   rpcErrorMessage,
   settledConfirmPrompt,
@@ -628,4 +629,23 @@ test("offers the first format-specific score even when the bracket has no stored
   assert.ok(matchStageModel(payload, 13).columns.some(column => column.kind === "sudden_death"));
   payload.edition.competition_key = "lightningcup";
   assert.deepEqual(matchStageModel(payload, 13, { extraGames:1 }).columns.map(column => column.kind), ["set", "set"]);
+});
+
+test("retains the acknowledged match version when the game save has to be retried", async () => {
+  const draft = { version:50 };
+  const match = { fn:"results_admin_set_match_result", args:{ p_expected_version:50 } };
+  const games = { fn:"results_admin_set_match_games", args:{ p_expected_version:"previous" } };
+  const requests = [];
+  await assert.rejects(saveResultCalls([match, games], draft, async (fn, args) => {
+    requests.push([fn, args.p_expected_version]);
+    if(fn === games.fn) throw new Error("temporarily unavailable");
+    return { row_version:51 };
+  }), /temporarily unavailable/);
+  assert.equal(draft.version, 51);
+  await saveResultCalls([{ ...games, args:{ p_expected_version:draft.version } }], draft, async (fn, args) => {
+    requests.push([fn, args.p_expected_version]);
+    return { row_version:52 };
+  });
+  assert.deepEqual(requests, [[match.fn, 50], [games.fn, 51], [games.fn, 51]]);
+  assert.equal(draft.version, 52);
 });
