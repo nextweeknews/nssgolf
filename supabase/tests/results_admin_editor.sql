@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
-\echo 1..16
+\echo 1..18
 
 -- Results database admin editor: authorization, validation, concurrent-change
 -- refusal, audit rows and undo. Every results row here is invented. The
@@ -46,7 +46,7 @@ END;
 $$;
 
 -- Runs one statement as authenticated and requires it to fail with p_state.
-CREATE FUNCTION pg_temp.refused(p_sql text, p_state text, p_label text) RETURNS void LANGUAGE plpgsql AS $$
+CREATE FUNCTION pg_temp.refused(p_sql text, p_state text, p_label text, p_message text DEFAULT NULL) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
   got text := 'no error';
   message text;
@@ -61,6 +61,9 @@ BEGIN
   RESET ROLE;
   IF got IS DISTINCT FROM p_state THEN
     RAISE EXCEPTION '%: expected SQLSTATE %, got % (%)', p_label, p_state, got, message;
+  END IF;
+  IF p_message IS NOT NULL AND strpos(message, p_message) = 0 THEN
+    RAISE EXCEPTION '%: expected message containing %, got %', p_label, p_message, message;
   END IF;
 END;
 $$;
@@ -235,6 +238,13 @@ BEGIN
     'private.results_match_has_withdrawn_side(public.results_matches)',
     'private.results_validate_undo_match_state()',
     'private.results_guard_bracket_undo()',
+    'private.results_scored_bracket_pairings(bigint)',
+    'private.results_lock_bracket_pairings(bigint,bigint)',
+    'private.results_check_scored_bracket_pairings(bigint,jsonb)',
+    'private.results_admin_set_match_result(bigint,bigint,text,integer,integer,text,text,text,text)',
+    'private.results_admin_set_match_games(bigint,bigint,jsonb)',
+    'private.results_admin_set_entry_withdrawn(bigint,bigint,boolean)',
+    'private.results_admin_undo(uuid)',
     'private.results_touch_bracket_dependents()',
     'private.results_admin_log(text,public.results_editions,text,uuid,text,text,jsonb,uuid)',
     'private.results_change(text,bigint,jsonb,jsonb)',
@@ -622,22 +632,22 @@ BEGIN
   PERFORM pg_temp.call(format($q$SELECT public.results_admin_set_match_result(%s, %s, 'normal', 3, 1)$q$,
     qualifier, pg_temp.version('results_matches', qualifier)));
   INSERT INTO public.results_matches (edition_id, stage_id, match_key, sort_order,
-    a_from_match_id, a_from_outcome, b_from_match_id, b_from_outcome, score_a, score_b)
+    a_from_match_id, a_from_outcome, b_from_match_id, b_from_outcome)
   VALUES (pg_temp.tid('edition-1'), pg_temp.tid('stage-qualifier'), 'semi', 2,
-    qualifier, 'winner', game_feeder, 'loser', 3, 1)
+    qualifier, 'winner', game_feeder, 'loser')
   RETURNING id, row_version INTO semifinal, first_version;
   INSERT INTO public.results_matches (edition_id, stage_id, match_key, sort_order,
     a_from_match_id, a_from_outcome, b_from_match_id, b_from_outcome)
   VALUES (pg_temp.tid('edition-1'), pg_temp.tid('stage-qualifier'), 'final', 3,
     semifinal, 'winner', qualifier, 'loser')
   RETURNING id, row_version INTO final_match, final_version;
-  IF (SELECT a_entrant_id FROM public.results_bracket_state(pg_temp.tid('edition-1')) WHERE match_id = final_match)
-    IS DISTINCT FROM pg_temp.tid('ava') THEN RAISE EXCEPTION 'expected Ava in the final'; END IF;
+  IF (SELECT b_entrant_id FROM public.results_bracket_state(pg_temp.tid('edition-1')) WHERE match_id = final_match)
+    IS DISTINCT FROM pg_temp.tid('blake') THEN RAISE EXCEPTION 'expected Blake in the final'; END IF;
 
   PERFORM pg_temp.call(format($q$SELECT public.results_admin_set_match_result(%s, %s, 'normal', 1, 3)$q$,
     qualifier, pg_temp.version('results_matches', qualifier)));
-  IF (SELECT a_entrant_id FROM public.results_bracket_state(pg_temp.tid('edition-1')) WHERE match_id = final_match)
-    IS DISTINCT FROM pg_temp.tid('blake') THEN RAISE EXCEPTION 'feeder did not change the finalist'; END IF;
+  IF (SELECT b_entrant_id FROM public.results_bracket_state(pg_temp.tid('edition-1')) WHERE match_id = final_match)
+    IS DISTINCT FROM pg_temp.tid('ava') THEN RAISE EXCEPTION 'feeder did not change the finalist'; END IF;
   PERFORM pg_temp.refused(format($q$SELECT public.results_admin_set_match_result(%s, %s, 'normal', 3, 0)$q$,
     semifinal, first_version), 'PT409', 'stale semifinal score after a feeder change');
   PERFORM pg_temp.refused(format($q$SELECT public.results_admin_set_match_games(%s, %s, '[{"game_number":1,"score_a":1,"score_b":2}]')$q$,
@@ -1343,15 +1353,16 @@ BEGIN
     b_entrant_id, b_from_match_id, b_from_outcome, score_a, score_b)
   VALUES (pg_temp.tid('edition-1'), pg_temp.tid('stage-qualifier'), 'undo-final', 2, qualifier, 'winner',
     CASE WHEN p_edit = 'match_result' THEN pg_temp.tid('casey') END,
-    CASE WHEN p_edit = 'match_games' THEN qualifier END, CASE WHEN p_edit = 'match_games' THEN 'loser' END, 2, 1)
+    CASE WHEN p_edit = 'match_games' THEN qualifier END, CASE WHEN p_edit = 'match_games' THEN 'loser' END,
+    CASE WHEN p_edit = 'match_result' THEN 2 END, CASE WHEN p_edit = 'match_result' THEN 1 END)
   RETURNING id INTO final_match;
-  INSERT INTO public.results_match_games (match_id, kind, game_number, score_a, score_b)
-  VALUES (final_match, 'round', 1, 4, 1);
 
   IF p_edit = 'match_result' THEN
-    saved := (pg_temp.call(format($q$SELECT public.results_admin_set_match_result(%s, %s, 'normal', 3, 0)$q$,
+    saved := (pg_temp.call(format($q$SELECT public.results_admin_set_match_result(%s, %s, 'normal', NULL, NULL)$q$,
       final_match, pg_temp.version('results_matches', final_match)))->>'action_id')::uuid;
   ELSE
+    INSERT INTO public.results_match_games (match_id, kind, game_number, score_a, score_b)
+    VALUES (final_match, 'round', 1, 4, 1);
     -- A clearance stores the match ID only in the deleted game's before image.
     saved := (pg_temp.call(format($q$SELECT public.results_admin_set_match_games(%s, %s, '[]')$q$,
       final_match, pg_temp.version('results_matches', final_match)))->>'action_id')::uuid;
@@ -1365,7 +1376,7 @@ BEGIN
   PERFORM pg_temp.refused(format('SELECT public.results_admin_undo(%L)', saved), '55000', p_edit || ' undo with changed pairing');
   IF pg_temp.games(final_match) <> edited_games
     OR (SELECT ARRAY[score_a, score_b] FROM public.results_matches WHERE id = final_match) IS DISTINCT FROM
-      (CASE WHEN p_edit = 'match_result' THEN ARRAY[3,0] ELSE ARRAY[2,1] END)
+      ARRAY[NULL,NULL]::integer[]
     OR EXISTS (SELECT 1 FROM private.results_admin_action_logs WHERE target_action_id = saved OR (id = saved AND undone_at IS NOT NULL))
   THEN RAISE EXCEPTION 'refused % undo changed the result or its audit history', p_edit; END IF;
 
@@ -1377,8 +1388,9 @@ BEGIN
   PERFORM pg_temp.refused(format('SELECT public.results_admin_undo(%L)', saved), '55000', 'unrecorded historical bracket pairing');
   UPDATE private.results_admin_action_logs SET bracket_pairing = snapshot WHERE id = saved;
   PERFORM pg_temp.call(format('SELECT public.results_admin_undo(%L)', saved));
-  IF (SELECT ARRAY[score_a, score_b] FROM public.results_matches WHERE id = final_match) IS DISTINCT FROM ARRAY[2,1]
-    OR pg_temp.games(final_match) <> '[[1,4,1]]'::jsonb
+  IF (SELECT ARRAY[score_a, score_b] FROM public.results_matches WHERE id = final_match) IS DISTINCT FROM
+      (CASE WHEN p_edit = 'match_result' THEN ARRAY[2,1] ELSE ARRAY[NULL,NULL]::integer[] END)
+    OR pg_temp.games(final_match) <> (CASE WHEN p_edit = 'match_games' THEN '[[1,4,1]]' ELSE '[]' END)::jsonb
   THEN RAISE EXCEPTION 'undo failed to restore % for the original pairing', p_edit; END IF;
 END;
 $$;
@@ -1389,6 +1401,7 @@ SELECT pg_temp.check_bracket_undo('match_result');
 ROLLBACK TO SAVEPOINT bracket_undo_fixture;
 SELECT pg_temp.check_bracket_undo('match_games');
 \echo ok 15 - undo cannot restore an individual game after the winner and loser swap sides
+ROLLBACK TO SAVEPOINT bracket_undo_fixture;
 
 -- Casey already plays elsewhere in the edition. Clearing two scores together
 -- must undo atomically, even if only one player's stage entry disappeared.
@@ -1428,5 +1441,96 @@ BEGIN
 END;
 $$;
 \echo ok 16 - undo restores cleared stroke scores only when all players still have entries in that stage
+
+-- A correction must leave every previously saved result attached to the
+-- same ordered participants, even across multiple rounds or loser feeders.
+SAVEPOINT scored_descendants;
+DO $$
+DECLARE
+  edition bigint := pg_temp.tid('edition-1');
+  stage bigint := pg_temp.tid('stage-qualifier');
+  feeder bigint := pg_temp.tid('match-q1');
+  semi bigint;
+  final bigint;
+  version_before bigint;
+  final_before bigint;
+  logs_before bigint;
+  earlier uuid;
+  flip text;
+BEGIN
+  PERFORM pg_temp.login('10000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-00000000ad01');
+  earlier := (pg_temp.call(format('SELECT public.results_admin_set_match_result(%s,%s,%L,3,1)',
+    feeder, pg_temp.version('results_matches',feeder), 'normal'))->>'action_id')::uuid;
+  INSERT INTO public.results_matches (edition_id,stage_id,match_key,sort_order,round_code,a_from_match_id,a_from_outcome,b_entrant_id,score_a,score_b)
+  VALUES (edition,stage,'semi',2,'Semifinal',feeder,'winner',pg_temp.tid('casey'),2,0) RETURNING id INTO semi;
+  INSERT INTO public.results_matches (edition_id,stage_id,match_key,sort_order,round_code,a_from_match_id,a_from_outcome,b_from_match_id,b_from_outcome,score_a,score_b)
+  VALUES (edition,stage,'title',3,'Final',semi,'winner',feeder,'loser',1,0) RETURNING id INTO final;
+  -- Undoing the original feeder result would also change the pairing.
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_undo(%L)',earlier), 'PT422', 'undo of scored feeder',
+    'Clear the saved result for Qualifier · Final · title · Ava Alpha v Blake Bravo first');
+  -- Same winner, different score: both saved downstream results stay valid.
+  PERFORM pg_temp.call(format('SELECT public.results_admin_set_match_result(%s,%s,%L,4,1)',feeder,pg_temp.version('results_matches',feeder),'normal'));
+  version_before := pg_temp.version('results_matches',feeder);
+  final_before := pg_temp.version('results_matches',final);
+  SELECT count(*) INTO logs_before FROM private.results_admin_action_logs;
+  flip := format('SELECT public.results_admin_set_match_result(%s,%s,%L,1,4)',feeder,version_before,'normal');
+  PERFORM pg_temp.refused(flip,'PT422','participant swap with scored descendants',
+    'Clear the saved result for Qualifier · Final · title · Ava Alpha v Blake Bravo first');
+  IF pg_temp.version('results_matches',feeder) <> version_before OR pg_temp.version('results_matches',final) <> final_before
+    OR (SELECT count(*) FROM private.results_admin_action_logs) <> logs_before
+    OR NOT EXISTS (SELECT 1 FROM public.results_bracket_state(edition) WHERE match_id=final
+      AND a_entrant_id=pg_temp.tid('ava') AND b_entrant_id=pg_temp.tid('blake') AND status='played')
+  THEN RAISE EXCEPTION 'refused correction changed the published pairing, versions or history'; END IF;
+  PERFORM pg_temp.call(format('SELECT public.results_admin_set_match_result(%s,%s,%L)',final,final_before,'normal'));
+  PERFORM pg_temp.refused(flip,'PT422','next scored descendant', 'Qualifier · Semifinal · semi · Ava Alpha v Casey Charlie');
+  PERFORM pg_temp.call(format('SELECT public.results_admin_set_match_result(%s,%s,%L)',semi,pg_temp.version('results_matches',semi),'normal'));
+  PERFORM pg_temp.call(flip);
+  IF NOT EXISTS (SELECT 1 FROM public.results_bracket_state(edition) WHERE match_id=semi AND a_entrant_id=pg_temp.tid('blake'))
+  THEN RAISE EXCEPTION 'correction did not advance new winner after clearing saved results'; END IF;
+END;
+$$;
+\echo ok 17 - block a scored final or semifinal reassignment, name the last result to clear, and allow same-winner corrections
+ROLLBACK TO SAVEPOINT scored_descendants;
+
+DO $$
+DECLARE
+  edition bigint := pg_temp.tid('edition-1');
+  feeder bigint := pg_temp.tid('match-ab');
+  final bigint;
+  game_version bigint;
+  replace_games text;
+  reversed jsonb := '[{"game_number":1,"score_a":3,"score_b":1}]';
+  result_kind text;
+BEGIN
+  PERFORM pg_temp.login('10000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-00000000ad01');
+  INSERT INTO public.results_matches (edition_id,stage_id,match_key,sort_order,round_code,a_from_match_id,a_from_outcome,b_entrant_id)
+  VALUES (edition,pg_temp.tid('stage-qualifier'),'games-title',2,'Final',feeder,'winner',pg_temp.tid('casey')) RETURNING id INTO final;
+  INSERT INTO public.results_match_games (match_id,kind,game_number,score_a_text)
+  VALUES (final,'sudden_death',1,'E');
+  -- Swapping the winners of games one and two temporarily gives Blake the
+  -- majority. Ava still wins the complete game save two games to one.
+  PERFORM pg_temp.call(format('SELECT public.results_admin_set_match_games(%s,%s,%L)',feeder,pg_temp.version('results_matches',feeder),
+    '[{"game_number":1,"score_a":3,"score_b":1},{"game_number":2,"score_a":-4,"score_b":-1},{"game_number":3,"score_a":0,"score_b":1}]'));
+  game_version := pg_temp.version('results_matches',feeder);
+  replace_games := format('SELECT public.results_admin_set_match_games(%s,%s,%L)',feeder,game_version,reversed);
+  PERFORM pg_temp.refused(replace_games,'PT422','sudden-death only final', 'Qualifier · Final · games-title · Ava Alpha v Casey Charlie');
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_set_entry_withdrawn(%s,%s,true)',
+    pg_temp.tid('entry-regular-ava'),pg_temp.version('results_stage_entries',pg_temp.tid('entry-regular-ava'))),
+    'PT422','withdrawal that changes a scored final', 'games-title');
+  PERFORM pg_temp.call(format('SELECT public.results_admin_set_match_games(%s,%s,%L)',final,pg_temp.version('results_matches',final),'[]'));
+  FOREACH result_kind IN ARRAY ARRAY['text','override','forfeit'] LOOP
+    UPDATE public.results_matches SET score_a_text=CASE WHEN result_kind='text' THEN 'E' END,
+      winner_override=CASE WHEN result_kind='override' THEN 'b' END,
+      outcome=CASE WHEN result_kind='forfeit' THEN 'forfeit' ELSE 'normal' END,
+      forfeit_side=CASE WHEN result_kind='forfeit' THEN 'a' END WHERE id=final;
+    PERFORM pg_temp.refused(replace_games,'PT422',result_kind || ' only final','games-title');
+  END LOOP;
+  PERFORM pg_temp.call(format('SELECT public.results_admin_set_match_result(%s,%s,%L)',final,pg_temp.version('results_matches',final),'normal'));
+  PERFORM pg_temp.call(replace_games);
+  IF NOT EXISTS (SELECT 1 FROM public.results_bracket_state(edition) WHERE match_id=final AND a_entrant_id=pg_temp.tid('blake'))
+  THEN RAISE EXCEPTION 'unscored final did not receive new game winner'; END IF;
+END;
+$$;
+\echo ok 18 - protect game-only, text, override and forfeit results against game edits and withdrawals
 
 ROLLBACK;
