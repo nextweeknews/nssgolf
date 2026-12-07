@@ -85,7 +85,6 @@ const state = {
   standingEdits:new Map(),
   strokeEdits:new Map(),
   rowErrors:new Map(),
-  extraGames:0,
   notice:null,
   busy:false,
 };
@@ -219,7 +218,6 @@ async function loadEdition(){
   const current = CURRENT_PERIODS[state.route.competition];
   const preferred = current && (current.edition === state.route.edition || current.stage === "regular") ? current.stage : "";
   const stage = stages.find((candidate) => candidate.stage_key === state.route.stage) ?? defaultStage(state.payload, preferred);
-  if(stage?.id !== state.stageId) state.extraGames = 0;
   state.route.stage = stage?.stage_key ?? "";
   state.stageId = stage?.id ?? null;
   state.screen = stageScreen(stage);
@@ -374,8 +372,9 @@ function standingsTable(group, model){
   ]);
 }
 
-function renderMatches(){
-  const model = matchStageModel(state.payload, state.stageId, { extraGames:state.extraGames });
+function renderMatches(extraGames){
+  const retainedColumns = state.model?.stage?.id === state.stageId ? state.model.columns : [];
+  const model = matchStageModel(state.payload, state.stageId, { extraGames, retainedColumns });
   state.model = model;
   if(!model){
     tables.replaceChildren(element("p", { className:"results-db-empty", text:"This stage has no matches." }));
@@ -431,11 +430,11 @@ function renderMatches(){
 
 function matchRow(row, model, { showScore, showOverride }){
   const edit = state.matchEdits.get(row.id);
-  const voided = (edit?.values.outcome ?? row.outcome) === "void";
+  const voided = (edit?.outcome ?? row.outcome) === "void";
   const inputsDisabled = !row.editable || voided;
   const error = state.rowErrors.get(row.id);
   const scoreValue = (side) => edit ? edit.text.score[side] : row.score[side];
-  const gameValue = (side, index) => edit?.text.cells[side][index] ?? row.cells[side][index];
+  const gameValue = (side, index) => edit?.text.cells[side][model.columns[index].key] ?? row.cells[side][index];
   const tr = element("tr", {
     className:[
       row.status === "withdrawn" ? "is-withdrawn" : "",
@@ -450,7 +449,7 @@ function matchRow(row, model, { showScore, showOverride }){
     error:edit ? cellError(gameValue(side, index)) : "",
     disabled:inputsDisabled,
     label:`${name} ${column.label}`,
-    dataset:{ part:"game", side, index:String(index) },
+    dataset:{ part:"game", side, gameKey:column.key },
     numeric:model.scoring === "games",
   })]));
   const scoreCell = (side, name) => element("td", { className:"editor-score-cell results-db-score-cell" }, [textInput({
@@ -474,21 +473,21 @@ function matchRow(row, model, { showScore, showOverride }){
     element("span", { className:`results-db-chip ${chipClass}`, text:matchResultLabel(row, model) }),
     error ? element("span", { className:"results-db-row-error", text:error }) : null,
   ]));
-  tr.append(element("td", {}, [outcomeSelect(row, edit?.values)]));
-  if(showOverride) tr.append(element("td", {}, [overrideSelect(row, edit?.values)]));
+  tr.append(element("td", {}, [outcomeSelect(row, edit)]));
+  if(showOverride) tr.append(element("td", {}, [overrideSelect(row, edit)]));
   return tr;
 }
 
 function readMatchRow(tr, row){
-  const text = { score:{ a:row.score.a, b:row.score.b }, cells:{ a:[...row.cells.a], b:[...row.cells.b] } };
+  const text = { score:{ ...row.score }, cells:{ a:{}, b:{} } };
   tr.querySelectorAll("input[data-part]").forEach((input) => {
     if(input.dataset.part === "score") text.score[input.dataset.side] = input.value;
-    else text.cells[input.dataset.side][Number(input.dataset.index)] = input.value;
+    else text.cells[input.dataset.side][input.dataset.gameKey] = input.value;
   });
   const outcomeValue = tr.querySelector('select[data-field="outcome"]')?.value ?? row.outcome;
   const [outcome, forfeitSide = ""] = outcomeValue.split("-");
   const winnerOverride = tr.querySelector('select[data-field="override"]')?.value ?? row.winnerOverride;
-  return { text, values:matchEditFromInputs(row, state.model, { text, outcome, forfeitSide, winnerOverride }) };
+  return { text, outcome, forfeitSide, winnerOverride };
 }
 
 function renderRounds(){
@@ -566,7 +565,7 @@ function applyFilter(){
   });
 }
 
-function render(){
+function render({ extraGames = 0 } = {}){
   renderStatus();
   if(!state.payload || !state.stageId){
     state.model = null;
@@ -574,7 +573,7 @@ function render(){
   }else if(state.screen === "rounds"){
     renderRounds();
   }else{
-    renderMatches();
+    renderMatches(extraGames);
   }
   applyFilter();
   updateActions();
@@ -629,11 +628,12 @@ async function saveMatches(){
       state.rowErrors.set(matchId, "This match is no longer present. Reload before editing.");
       continue;
     }
-    if(edit.values.errors.length){
-      state.rowErrors.set(matchId, edit.values.errors.join(" "));
+    const values = matchEditFromInputs(row, state.model, edit);
+    if(values.errors.length){
+      state.rowErrors.set(matchId, values.errors.join(" "));
       continue;
     }
-    plans.push({ key:matchId, edits:state.matchEdits, edit, calls:planMatchSave({ ...row, version:edit.version }, state.model, edit.values) });
+    plans.push({ key:matchId, edits:state.matchEdits, edit, calls:planMatchSave({ ...row, version:edit.version }, state.model, values) });
   }
   for(const [entryId, edit] of state.standingEdits){
     const player = players.get(entryId);
@@ -790,11 +790,12 @@ tables.addEventListener("input", (event) => {
   const row = matchRows(state.model).find((candidate) => candidate.id === matchId);
   if(!row) return;
   const edit = readMatchRow(tr, row);
+  const values = matchEditFromInputs(row, state.model, edit);
   if(target.dataset.part) target.setCustomValidity(cellError(target.value));
-  if(matchIsDirty(row, edit.values) || edit.values.errors.length) state.matchEdits.set(matchId, { ...edit, version:state.matchEdits.get(matchId)?.version ?? row.version });
+  if(matchIsDirty(row, values) || values.errors.length) state.matchEdits.set(matchId, { ...edit, version:state.matchEdits.get(matchId)?.version ?? row.version });
   else state.matchEdits.delete(matchId);
   tr.classList.toggle("is-dirty", state.matchEdits.has(matchId));
-  const voided = edit.values.outcome === "void";
+  const voided = edit.outcome === "void";
   tr.querySelectorAll("input[data-part]").forEach((input) => { input.disabled = !row.editable || voided; });
   updateActions();
 });
@@ -814,8 +815,7 @@ tables.addEventListener("click", (event) => {
     return;
   }
   if(event.target.closest("button[data-add-game]")){
-    state.extraGames += 1;
-    render();
+    render({ extraGames:1 });
     return;
   }
   const button = event.target.closest("button[data-entry-id]");

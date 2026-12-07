@@ -267,7 +267,7 @@ test("builds Super League rows with void and withdrawn states and division recor
 test("saves changed rounds of a games-scored match in one call", () => {
   const model = matchStageModel(superLeaguePayload(), 11);
   const [row] = matchRows(model);
-  const edit = matchEditFromInputs(row, model, { text:{ cells:{ a:["-3", "-2", ""], b:["-1", "-4", ""] } } });
+  const edit = matchEditFromInputs(row, model, { text:{ cells:{ a:{ "round:3":"" }, b:{ "round:3":"" } } } });
   assert.equal(matchIsDirty(row, edit), true);
   assert.deepEqual(planMatchSave(row, model, edit), [{
     fn:"results_admin_set_match_games",
@@ -280,16 +280,16 @@ test("saves changed rounds of a games-scored match in one call", () => {
       ],
     },
   }]);
-  const unchanged = matchEditFromInputs(row, model, { text:{ cells:{ a:["-3", " -2 ", "E"], b:["-1", "-4", "+1"] } } });
+  const unchanged = matchEditFromInputs(row, model, { text:{ cells:{ a:{ "round:2":" -2 ", "round:3":"E" }, b:{ "round:3":"+1" } } } });
   assert.equal(matchIsDirty(row, unchanged), false);
   assert.deepEqual(planMatchSave(row, model, unchanged), []);
-  assert.deepEqual(gamesPayload(model, matchEditFromInputs(row, model, { text:{ cells:{ a:["", "", ""], b:["", "", ""] } } })), []);
+  assert.deepEqual(gamesPayload(model, matchEditFromInputs(row, model, { text:{ cells:{ a:{ "round:1":"", "round:2":"", "round:3":"" }, b:{ "round:1":"", "round:2":"", "round:3":"" } } } })), []);
 });
 
 test("plans outcome changes first, and a void save alone", () => {
   const model = matchStageModel(superLeaguePayload(), 11);
   const row = matchRows(model)[2];
-  const text = { cells:{ a:["-1", "", ""], b:["0", "", ""] } };
+  const text = { cells:{ a:{ "round:1":"-1" }, b:{ "round:1":"0" } } };
   const voided = matchEditFromInputs(row, model, { text, outcome:"void" });
   assert.deepEqual(planMatchSave(row, model, voided), [{
     fn:"results_admin_set_match_result",
@@ -313,7 +313,7 @@ test("plans outcome changes first, and a void save alone", () => {
 test("reports bad round input without planning a save", () => {
   const model = matchStageModel(superLeaguePayload(), 11);
   const [row] = matchRows(model);
-  const edit = matchEditFromInputs(row, model, { text:{ cells:{ a:["-3", "x", "0"], b:["-1", "-4", "1"] } } });
+  const edit = matchEditFromInputs(row, model, { text:{ cells:{ a:{ "round:2":"x" } } } });
   assert.equal(edit.errors.length, 1);
   assert.match(edit.errors[0], /not a whole number/);
   assert.equal(matchIsDirty(row, edit), true);
@@ -349,6 +349,31 @@ test("builds a bracket from match scores, byes and feeder links", () => {
   assert.deepEqual(matchStageModel(superLeaguePayload(), 13, { extraGames:2 }).columns.map((column) => column.label), ["R1", "R2"]);
 });
 
+test("adding rounds before a Masters sudden-death draft preserves the game IDs in the save", () => {
+  const payload = eventPayload();
+  payload.edition.competition_key = "masters";
+  payload.stages.find(stage => stage.id === 52).stage_key = "bracket";
+  const initial = matchStageModel(payload, 52);
+  const draft = { text:{ cells:{ b:{ "sudden_death:1":"5" } } } };
+
+  const expanded = matchStageModel(payload, 52, { extraGames:2, retainedColumns:initial.columns });
+  const row = matchRows(expanded).find(match => match.id === 303);
+  const plannedGames = () => planMatchSave(row, expanded, matchEditFromInputs(row, expanded, draft))[0].args.p_games;
+  const originalRounds = [
+    { kind:"round", game_number:1, score_a:-3, score_b:-2 },
+    { kind:"round", game_number:2, score_a:null, score_b:null, score_a_text:"-", score_b_text:"-" },
+  ];
+  const suddenDeath = { kind:"sudden_death", game_number:1, score_a:3, score_b:5 };
+  assert.deepEqual(expanded.columns.map(column => column.key), ["round:1", "round:2", "round:3", "round:4", "sudden_death:1"]);
+  assert.deepEqual(plannedGames(), [...originalRounds, suddenDeath]);
+
+  draft.text.cells.b["round:3"] = "0";
+  assert.deepEqual(plannedGames(), [...originalRounds, { kind:"round", game_number:3, score_a:null, score_b:0 }, suddenDeath]);
+  const reloaded = matchStageModel(payload, 52, { retainedColumns:expanded.columns });
+  const reloadedRow = matchRows(reloaded).find(match => match.id === row.id);
+  assert.deepEqual(planMatchSave(reloadedRow, reloaded, matchEditFromInputs(reloadedRow, reloaded, draft))[0].args.p_games, plannedGames());
+});
+
 test("keeps typed scores and the games beside a match score", () => {
   const model = matchStageModel(eventPayload(), 52);
   assert.deepEqual(model.columns.map((column) => column.label), ["R1", "R2", "SD1"]);
@@ -358,11 +383,11 @@ test("keeps typed scores and the games beside a match score", () => {
   assert.deepEqual(third.cells, { a:["-3", "-", "3"], b:["-2", "-", "4"] });
 
   // Nothing changed: the typed "-" round is not rewritten or dropped.
-  const same = matchEditFromInputs(third, model, { text:{ score:{ a:"2", b:"1" }, cells:third.cells } });
+  const same = matchEditFromInputs(third, model, { text:{ score:{ a:"2", b:"1" }, cells:{ a:{ "round:2":"-" }, b:{ "round:2":"-" } } } });
   assert.equal(matchIsDirty(third, same), false);
 
   // One sudden-death score changes: the result is untouched and every game is sent as it stands.
-  const edit = matchEditFromInputs(third, model, { text:{ cells:{ a:["-3", "-", "3"], b:["-2", "-", "5"] } } });
+  const edit = matchEditFromInputs(third, model, { text:{ cells:{ b:{ "sudden_death:1":"5" } } } });
   assert.deepEqual(planMatchSave(third, model, edit), [{
     fn:"results_admin_set_match_games",
     args:{
@@ -377,7 +402,7 @@ test("keeps typed scores and the games beside a match score", () => {
   }]);
 
   // A score and a game together: the result first, then the games on the new version.
-  const both = matchEditFromInputs(third, model, { text:{ score:{ a:"1", b:"2" }, cells:{ a:["-3", "-1", "3"], b:["-2", "-4", "4"] } } });
+  const both = matchEditFromInputs(third, model, { text:{ score:{ a:"1", b:"2" }, cells:{ a:{ "round:2":"-1" }, b:{ "round:2":"-4" } } } });
   assert.deepEqual(planMatchSave(third, model, both).map((call) => [call.fn, call.args.p_expected_version]), [
     ["results_admin_set_match_result", 803],
     ["results_admin_set_match_games", "previous"],

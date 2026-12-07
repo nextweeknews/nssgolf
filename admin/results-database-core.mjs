@@ -172,12 +172,16 @@ function sideName(match, side, entrants, teams, bracket){
 // The game columns a stage shows: every game number already used for each
 // kind, at least three rounds in a stage scored by games, plus any columns the
 // admin added to enter a longer match.
-function gameColumns(games, scoring, extraGames, competition, stageKey){
+function gameColumns(games, scoring, extraGames, competition, stageKey, retainedColumns){
   const highest = new Map();
   games.forEach((game) => highest.set(game.kind, Math.max(highest.get(game.kind) ?? 0, game.game_number)));
   if(scoring === "games") highest.set("round", Math.max(3, highest.get("round") ?? 0));
   if(competition === "masters" && stageKey === "bracket") highest.set("sudden_death", Math.max(1, highest.get("sudden_death") ?? 0));
   if(competition === "lightningcup") highest.set("set", Math.max(1, highest.get("set") ?? 0));
+  // A reload can shrink the stored column set while a draft is still using it.
+  for(const { kind, number } of retainedColumns){
+    highest.set(kind, Math.max(highest.get(kind) ?? 0, number));
+  }
   if(extraGames > 0){
     const kind = GAME_KINDS.find((candidate) => highest.has(candidate) && candidate !== "sudden_death") ?? "round";
     highest.set(kind, (highest.get(kind) ?? 0) + extraGames);
@@ -185,11 +189,12 @@ function gameColumns(games, scoring, extraGames, competition, stageKey){
   return GAME_KINDS.flatMap((kind) => Array.from({ length:highest.get(kind) ?? 0 }, (_, index) => ({
     kind,
     number:index + 1,
+    key:`${kind}:${index + 1}`,
     label:`${GAME_KIND_PREFIX[kind]}${index + 1}`,
   })));
 }
 
-export function matchStageModel(payload, stageId, { extraGames = 0 } = {}){
+export function matchStageModel(payload, stageId, { extraGames = 0, retainedColumns = [] } = {}){
   const stage = (payload?.stages ?? []).find((candidate) => candidate.id === stageId);
   if(!stage || stage.format === "field" || stageScreen(stage) !== "matches") return null;
   const scoring = stage.rules?.match_scoring === "games" ? "games" : "score";
@@ -209,7 +214,7 @@ export function matchStageModel(payload, stageId, { extraGames = 0 } = {}){
     if(!gamesByMatch.has(game.match_id)) gamesByMatch.set(game.match_id, []);
     gamesByMatch.get(game.match_id).push(game);
   });
-  const columns = gameColumns(stageGames, scoring, extraGames, payload.edition?.competition_key, stage.stage_key);
+  const columns = gameColumns(stageGames, scoring, extraGames, payload.edition?.competition_key, stage.stage_key, retainedColumns);
   const canEdit = payload.edition?.can_edit !== false;
 
   const rows = matches.map((match) => {
@@ -351,7 +356,7 @@ export function matchResultLabel(row, model){
 }
 
 // The values typed into one match row, checked. text holds the raw inputs:
-// { score:{a,b}, cells:{a:[],b:[]} }.
+// Each side in text.cells is keyed by game kind and number, independent of display order.
 export function matchEditFromInputs(row, model, { text, outcome = row.outcome, forfeitSide = row.forfeitSide, winnerOverride = row.winnerOverride } = {}){
   const errors = [];
   const allowText = model.scoring !== "games";
@@ -365,8 +370,8 @@ export function matchEditFromInputs(row, model, { text, outcome = row.outcome, f
     // A void match keeps no scores or games.
     score:{ a:voided ? "" : check(text?.score?.a ?? row.score.a), b:voided ? "" : check(text?.score?.b ?? row.score.b) },
     cells:{
-      a:row.cells.a.map((original, index) => (voided ? "" : check(text?.cells?.a?.[index] ?? original))),
-      b:row.cells.b.map((original, index) => (voided ? "" : check(text?.cells?.b?.[index] ?? original))),
+      a:row.cells.a.map((original, index) => (voided ? "" : check(text?.cells?.a?.[model.columns[index].key] ?? original))),
+      b:row.cells.b.map((original, index) => (voided ? "" : check(text?.cells?.b?.[model.columns[index].key] ?? original))),
     },
     outcome,
     forfeitSide:outcome === "forfeit" ? forfeitSide : "",
