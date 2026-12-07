@@ -112,18 +112,48 @@ Google Sheets.
 
 Player profiles, the homepage and GPI rankings have their own data sources and release scopes.
 
-## 4. Admin editing (later phase)
+## 4. Admin editing
 
-The current editor writes cell ranges to Google through the Worker, limited to registered ranges, with an audit log
-and one-step undo. The replacement keeps the audit and undo behaviour and drops the range registry:
+The Results Editor in the admin dashboard (`/admin/?section=results-editor&eventKey=<competition>`) reads and writes
+this database for all eight competitions. It is the only editor: the earlier Google Sheet editor page
+(`/admin/tournament-results.html`) forwards to it, and the dashboard no longer links to the spreadsheets. A save is
+live on the public page at once, because both read the same rows.
 
-- Saves go through admin-only functions that check `is_tournament_result_admin()`, write row changes, and record
-  before and after values in the existing action-log pattern. Undo checks that the rows still hold the logged values.
-- New capabilities: create a season or year from the previous one's structure; add, remove, rename and re-seed
-  entrants; edit teams and rosters; link an entrant to a Discord account; generate a bracket from a seeded field;
-  record forfeits, byes and winner overrides as explicit outcomes; draft, publish and lock an edition.
-- `tournament_admin_events.sheet_id` and `source_ranges`, the Worker's `/admin/tournament-results` routes and the
-  Google service account are retired at the end.
+Created by `supabase/migrations/20261207053744_add_results_row_versions_and_admin_log.sql` and
+`20261207053746_add_results_admin_editor_functions.sql`. The page is `admin/results-database.html`; its rules are in
+`admin/results-database-core.mjs` and are tested by `npm run test:results-editor` and
+`supabase/tests/results_admin_editor.sql`.
+
+| Function | Edits | Used for |
+| --- | --- | --- |
+| `results_admin_editions`, `results_admin_edition`, `results_admin_actions` | Nothing (reads) | Edition list, one edition's rows with row versions, the change log |
+| `results_admin_set_match_games` | Games of one match | Super League rounds (they decide the result); Masters rounds and sudden death, Championship rounds and Lightning Cup sets (detail beside the match score) |
+| `results_admin_set_match_result` | Score, typed score text (`F`, `W`, `-`), outcome, forfeit side, winner override | Every bracket and group match; void and forfeit in any stage |
+| `results_admin_set_stroke_rounds` | Round scores of a stroke stage | Pro League, All-Stars, The Noptational |
+| `results_admin_add_stroke_player` | A player entered in a stroke stage, without a team, after the last listed player | Pro League solo players |
+| `results_admin_set_entry_withdrawn` | Withdrawal of a round-robin player; their matches become void | Super League |
+| `results_admin_set_entry_standings` | Typed points, difference and record of a group entry | World Cup groups (`standings` = `typed`) |
+| `results_admin_set_edition_status`, `results_admin_set_edition_complete` | Draft or published; the complete mark of a stroke-play event | Every competition |
+| `results_admin_undo` | The rows of one logged action, back to their values before it | Every save |
+
+- Each function is granted to `authenticated` only and begins with `private.require_admin_actor()`: a live session, a
+  canonical Discord identity, and a current administrator role from a completed member scan. The results tables keep
+  deny-all RLS; nothing is written from the browser except through these functions.
+- Every edited row carries a `row_version`. A save sends the version it read; if the row changed in between, the save
+  is refused (`PT409`) and nothing is written, so two admins cannot overwrite each other without seeing it.
+- Each save writes one row to `private.results_admin_action_logs` with the whole rows before and after. Undo restores
+  them only while the rows still hold the logged values, runs once, and is itself logged.
+- A locked edition is read-only. Editing a past season, a finished event or an earlier stage is allowed and asks for
+  confirmation first.
+
+Not built yet; these still need a migration or an import: creating a season, year, stage, round, bracket or
+schedule; adding entrants to a match stage; renaming or removing entrants; teams and rosters; linking an entrant to a
+Discord account; changing stage rules.
+
+The Worker's `/admin/tournament-results` routes, `tournament_admin_events.sheet_id` and `source_ranges`, and the
+Google service account are no longer used by the editor. They are retired separately, after the remaining sheet
+readers (the Super League standings bot, the tournament GPI job and the World Cup data script) read this database.
+Results typed into a spreadsheet after its import are not in this database and must be entered again in the editor.
 
 ## 5. Calculations
 

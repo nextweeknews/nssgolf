@@ -57,7 +57,7 @@ Migrate the existing Google and YouTube plaintext bindings before the first repo
 
 The source, editable-score, and formula ranges for the first rollout events are recorded in [the tournament admin edit range inventory](docs/tournament-admin-edit-ranges.md). The Worker accepts writes only within the configured editable-score ranges.
 
-Authenticated Discord admins can open a configured event's results editor from its public-page top-bar **Edit** control or from the `/admin/` dashboard sidebar. The editor displays player and formula-backed context as read-only and batches only changed score cells through the Worker. Public and non-admin users do not see the top-bar control. The dashboard authorizes once on entry; public editor reads do not repeat that check, while every save remains independently authenticated and authorized.
+Authenticated Discord admins can open an event's results editor from its public-page top-bar **Edit** control or from the `/admin/` dashboard sidebar. The editor reads and writes the Supabase results database through the admin-only `results_admin_*` functions ([Admin editing](docs/tournament-results-database.md#4-admin-editing)), so a save shows on the public page at once; it no longer writes to the Google Sheets, and `/admin/tournament-results.html` forwards to it. Older clients can still reach the Worker's spreadsheet routes during the rollout. Public and non-admin users do not see the top-bar control, and every save is independently authenticated and authorized in the database.
 
 ## Discord Member Scan Bot
 

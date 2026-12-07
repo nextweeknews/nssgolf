@@ -16,9 +16,9 @@ function column(letters) {
 }
 
 function parseRange(range) {
-  const match = /^'?([^'!]+)'?!([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(range);
+  const match = /^'?([^'!]+)'?!([A-Z]+)(\d+):([A-Z]+)(\d*)$/.exec(range);
   if (!match) throw new Error(`Invalid Pro League range: ${range}`);
-  return { ...period(match[1]), left: column(match[2]), top: Number(match[3]), right: column(match[4]), bottom: Number(match[5]) };
+  return { ...period(match[1]), left: column(match[2]), top: Number(match[3]), right: column(match[4]), bottom: match[5] ? Number(match[5]) : Infinity };
 }
 
 function advancingTeam(sides, phases, semifinalPlayers) {

@@ -97,6 +97,7 @@ const identityMap = {
     editionKey: "7",
     format: "super_league",
     stageKeys: ["regular", "playoffs"],
+    optionalStageKeys: ["playoffs"],
   });
   assert.equal(resultsSourceForEvent({ key: "world_championship_2026" }).competitionKey, "championship");
   assert.equal(resultsSourceForEvent({ key: "unknown_event" }), null);
@@ -291,6 +292,17 @@ async function testNothingIsWrittenWhenAReadFails() {
   await assert.rejects(fetchAndUpsert({ events: feedEvents }, locked), /superleague 5 is locked/);
   assert.equal(locked.calls.some((call) => call.table === "internal_tournament_matches"), false);
 
+  for (const [stageId, expected] of [[501, /Missing required stage regular/], [701, /Missing required stage bracket/]]) {
+    const fixture = resultsFixture();
+    fixture.tables.results_stages = fixture.tables.results_stages.filter((stage) => stage.id !== stageId);
+    const saved = [{ event_key: "lightning_cup_2026", match_hash: "previous-match" }];
+    fixture.tables.internal_tournament_matches = saved;
+    const db = createFakeSupabase(fixture);
+    await assert.rejects(fetchAndUpsert({ events: feedEvents }, db), expected);
+    assert.deepEqual(db.rows("internal_tournament_matches"), saved);
+    assert.ok(db.calls.every((call) => !call.action || call.action === "select"));
+  }
+
   const strict = createFakeSupabase(resultsFixture());
   await assert.rejects(fetchAndUpsert({ events: feedEvents, failOnUnresolved: true }, strict), /1 unresolved/);
   assert.equal(strict.calls.some((call) => call.table === "internal_tournament_matches"), false);
@@ -299,6 +311,17 @@ async function testNothingIsWrittenWhenAReadFails() {
     collectTournamentMatches(createFakeSupabase(resultsFixture()), [{ key: "mystery_cup", name: "Mystery Cup", status: "active" }]),
     /No results database source for mystery_cup/
   );
+}
+
+async function testPublishedIdentitiesAndOptionalPlayoffs() {
+  for (const status of ["draft", "locked"]) {
+    const fixture = resultsFixture();
+    fixture.tables.results_editions.find((edition) => edition.id === 60).status = status;
+    fixture.tables.results_stages = fixture.tables.results_stages.filter((stage) => stage.id !== 502);
+    const { matches, warnings } = await collectTournamentMatches(createFakeSupabase(fixture), [feedEvents[0]]);
+    assert.deepEqual(matches.map((match) => match.raw_source.match_id), [11]);
+    assert.ok(warnings.some((warning) => warning.reason.includes("unresolved player identity: Dogwood")));
+  }
 }
 
 async function testDryRunWritesNothing() {
@@ -382,6 +405,7 @@ async function runAsyncTests() {
   await testDatabaseFeed();
   await testSecondRunAddsNoDuplicates();
   await testNothingIsWrittenWhenAReadFails();
+  await testPublishedIdentitiesAndOptionalPlayoffs();
   await testDryRunWritesNothing();
 }
 

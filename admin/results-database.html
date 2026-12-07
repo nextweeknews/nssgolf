@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#090e18" />
+  <link rel="icon" href="/logos/golf.png" />
+  <title>Results Editor | NSS Golf</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;650;750;850;900;950&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
+  <link rel="stylesheet" href="/site-topbar.css?v=98b661283faa" />
+  <link rel="stylesheet" href="/admin/tournament-results.css?v=08f8be74d0bb" />
+  <link rel="stylesheet" href="/admin/results-database.css?v=20261207-all-competitions" />
+  <link rel="stylesheet" href="/admin/dashboard-embed.css?v=e3aa6af21f67" />
+  <script src="/admin/dashboard-embed.js?v=20260817-admin-scroll"></script>
+</head>
+<body class="site-page admin-page">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="editor-brand">
+        <a class="editor-home-btn" href="/index.html" aria-label="NSS Golf home">
+          <img src="/logos/golf.png" alt="" />
+        </a>
+        <div class="topbar-page-title">Results editor</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="editor-main">
+    <header class="site-banner admin-banner">
+      <div class="site-banner-brand">
+        <div>
+          <p class="site-banner-kicker">Admin</p>
+          <h1 class="site-banner-title">Tournament Results</h1>
+        </div>
+      </div>
+      <p class="site-banner-headline" id="resultsTitle">Results</p>
+      <div class="site-banner-actions editor-head-actions">
+        <span class="editor-dirty-count" id="resultsDirtyCount" aria-live="polite">No unsaved changes</span>
+        <button class="editor-button editor-action-button" id="resultsReloadBtn" type="button" aria-label="Reload" title="Reload from the database">
+          <svg class="editor-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          <span class="editor-button-label">Reload</span>
+        </button>
+        <button class="editor-button editor-action-button" id="resultsResetBtn" type="button" aria-label="Reset changes" title="Reset changes" disabled>
+          <svg class="editor-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          <span class="editor-button-label">Reset</span>
+        </button>
+        <button class="editor-button editor-action-button primary" id="resultsSaveBtn" type="button" aria-label="Save changes" title="Save changes" disabled>
+          <svg class="editor-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+          <span class="editor-button-label">Save changes</span>
+        </button>
+      </div>
+    </header>
+    <nav class="site-tabs admin-page-tabs" aria-label="Admin pages">
+      <a class="site-tab" href="/admin/">Dashboard</a>
+      <a class="site-tab" href="/admin/?section=results-editor" aria-current="page">Tournament Results</a>
+      <a class="site-tab" href="/admin/season-configuration.html">Season Configuration</a>
+      <a class="site-tab" href="/admin/action-logs.html">Action Logs</a>
+    </nav>
+
+    <section class="editor-access-panel is-loading" id="resultsAccessPanel" aria-live="polite">
+      <svg class="admin-loading-spinner" id="resultsAccessSpinner" viewBox="0 0 24 24" role="status" aria-label="Loading results"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg>
+      <p class="editor-status" id="resultsAccessStatus" hidden></p>
+      <button class="editor-button primary" id="resultsLoginBtn" type="button" hidden>Sign in with Discord</button>
+    </section>
+
+    <section class="editor-panel" id="editorPanel" aria-labelledby="resultsTitle" hidden>
+      <div class="editor-body">
+        <div class="editor-period-controls results-db-controls">
+          <input class="editor-player-filter-input results-db-filter" id="resultsPlayerFilter" type="search" placeholder="Filter players" autocomplete="off" aria-label="Filter players" />
+          <div class="editor-period-selects">
+            <label class="editor-select-wrap">
+              <span class="editor-select-label">Event</span>
+              <select class="editor-select" id="resultsCompetitionSelect"></select>
+            </label>
+            <label class="editor-select-wrap">
+              <span class="editor-select-label" id="resultsEditionLabel">Season</span>
+              <select class="editor-select" id="resultsEditionSelect"></select>
+            </label>
+            <label class="editor-select-wrap">
+              <span class="editor-select-label">Stage</span>
+              <select class="editor-select" id="resultsStageSelect"></select>
+            </label>
+          </div>
+        </div>
+
+        <div class="results-db-status-bar" id="resultsStatusBar">
+          <span class="results-db-badge" id="resultsStatusBadge"></span>
+          <span class="results-db-status-copy" id="resultsStatusCopy"></span>
+          <label class="editor-select-wrap">
+            <span class="editor-select-label">Status</span>
+            <select class="editor-select" id="resultsStatusSelect">
+              <option value="draft">Draft</option>
+              <option value="published">Published</option>
+            </select>
+          </label>
+          <button class="editor-button" id="resultsStatusBtn" type="button" disabled>Set status</button>
+          <button class="editor-button" id="resultsCompleteBtn" type="button" hidden>Mark complete</button>
+        </div>
+
+        <p class="editor-status" id="resultsMessage" role="status" hidden></p>
+        <div class="editor-tables" id="resultsTables"></div>
+
+        <section class="results-db-history" aria-labelledby="resultsHistoryTitle">
+          <div class="editor-table-heading">
+            <h2 id="resultsHistoryTitle">Recent changes</h2>
+            <span>Each save is logged with the rows before and after. Undo restores them if nothing has changed since.</span>
+          </div>
+          <div class="action-log-list" id="resultsHistory"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/site-topbar.js?v=d30eb310e178"></script>
+  <script type="module" src="/admin/results-database.js?v=20261207-all-competitions"></script>
+</body>
+</html>

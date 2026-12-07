@@ -13,6 +13,7 @@ const {
   replayPlackettLuceGpi,
 } = require("./internal-ranked-core");
 const {
+  PUBLIC_EDITION_STATUSES,
   loadBracketState,
   loadEdition,
   loadEntrants,
@@ -86,6 +87,7 @@ function resultsSourceForEvent(event) {
       editionKey: superLeague[1],
       format: "super_league",
       stageKeys: ["regular", "playoffs"],
+      optionalStageKeys: ["playoffs"],
     };
   }
   return null;
@@ -480,6 +482,11 @@ function buildEventMatchCandidates(source, data) {
   const stages = source.stageKeys
     .map((stageKey) => stagesByKey.get(stageKey))
     .filter((stage) => stage && !/qualifiers?/i.test(`${stage.stage_key} ${stage.label || ""}`));
+  for (const key of source.stageKeys) {
+    if (!stages.some((stage) => stage.stage_key === key) && !source.optionalStageKeys?.includes(key)) {
+      throw new Error(`Missing required stage ${key} in ${source.competitionKey} ${source.editionKey}.`);
+    }
+  }
   const stateByMatchId = new Map((data.bracketState || []).map((state) => [Number(state.match_id), state]));
   const gamesByMatchId = new Map((data.gameResults || []).map((row) => [Number(row.match_id), row]));
   const entrantsById = new Map(data.entrants.map((entrant) => [Number(entrant.id), entrant]));
@@ -625,12 +632,13 @@ function buildEventMatches(event, eventIndex, candidates, identityMap) {
   return { matches, warnings };
 }
 
-// Names linked to a Discord ID anywhere in the competition resolve an entrant
+// Names linked to a Discord ID in a published edition resolve an entrant
 // that has no ID of its own in this edition, as the workbook-wide `Discord
 // IDs` tabs did. player_league_aliases stay underneath.
 async function loadCompetitionIdentityMap(supabase, competitionKey, baseIdentityMap) {
   const editions = await selectAll(supabase, "results_editions", "id,edition_key", {
     competition_key: competitionKey,
+    status: PUBLIC_EDITION_STATUSES,
   });
   const identityMap = cloneIdentityMap(baseIdentityMap);
   if (!editions.length) return identityMap;

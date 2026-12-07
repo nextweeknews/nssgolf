@@ -3,7 +3,7 @@ require("dotenv").config();
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { createClient } = require("@supabase/supabase-js");
-const { loadEntrants, loadStageEntries, selectAll } = require("./results-database");
+const { PUBLIC_EDITION_STATUSES, loadEntrants, loadStageEntries, selectAll } = require("./results-database");
 
 const defaultSupabaseUrl = "https://kwaprkwemtxizorpnrzq.supabase.co";
 const resultsCompetitionKey = "proleague";
@@ -231,6 +231,7 @@ function periodForStage(stageKey) {
 async function collectResultsAliases(supabase, { maxSeason = MAX_SEASON_TO_CHECK } = {}) {
   const editions = (await selectAll(supabase, "results_editions", "id,edition_key,ordinal", {
     competition_key: resultsCompetitionKey,
+    status: PUBLIC_EDITION_STATUSES,
   }))
     .filter((edition) => /^[0-9]+$/.test(edition.edition_key) && Number(edition.edition_key) <= maxSeason)
     .sort((left, right) => Number(left.edition_key) - Number(right.edition_key));

@@ -11,10 +11,10 @@ function aliasFixture() {
   return {
     tables: {
       results_editions: [
-        { id: 5, competition_key: "proleague", edition_key: "5", ordinal: 5 },
-        { id: 6, competition_key: "proleague", edition_key: "6", ordinal: 6 },
-        { id: 9, competition_key: "proleague", edition_key: "all-stars-2026", ordinal: 2026 },
-        { id: 50, competition_key: "superleague", edition_key: "5", ordinal: 5 },
+        { id: 5, competition_key: "proleague", edition_key: "5", ordinal: 5, status: "published" },
+        { id: 6, competition_key: "proleague", edition_key: "6", ordinal: 6, status: "published" },
+        { id: 9, competition_key: "proleague", edition_key: "all-stars-2026", ordinal: 2026, status: "published" },
+        { id: 50, competition_key: "superleague", edition_key: "5", ordinal: 5, status: "published" },
       ],
       results_stages: [
         { id: 51, edition_id: 5, stage_key: "season", sort_order: 1 },
@@ -75,6 +75,15 @@ test("collects every Pro League season name from the results tables", async () =
     { name: "Cedar", occurrences: 1, periods: ["S6"], sources: ["results_entrants"] },
   ]);
   assert.equal(supabase.calls.some((call) => call.action && call.action !== "select"), false);
+});
+
+test("ignores names from draft and locked editions", async () => {
+  for (const status of ["draft", "locked"]) {
+    const fixture = aliasFixture();
+    fixture.tables.results_editions.find((edition) => edition.id === 6).status = status;
+    const aliases = await collectResultsAliases(createFakeSupabase(fixture));
+    assert.deepEqual(aliases.map((alias) => [alias.name, [...alias.periods]]), [["Alder", ["S5"]]]);
+  }
 });
 
 test("honours a season cap", async () => {

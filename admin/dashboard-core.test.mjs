@@ -134,19 +134,28 @@ test("anchors the entire mobile admin shell to visual-viewport keyboard shifts",
   assert.match(styles, /\.admin-shell\{[\s\S]*?width:var\(--admin-visual-width,100%\);[\s\S]*?height:var\(--admin-visual-height,100dvh\);[\s\S]*?transform:translate\(var\(--admin-visual-offset-left,0px\),var\(--admin-visual-offset-top,0px\)\);/);
 });
 
+test("opens every results editor on the results database, not the Google Sheet editor", () => {
+  RESULT_EVENTS.forEach((event) => {
+    const route = parseAdminRoute(`?section=results-editor&eventKey=${event.key}`);
+    assert.equal(route.frameUrl, `/admin/results-database.html?competition=${event.key}&embed=1&v=20261207-all-competitions`);
+    assert.equal(route.canonicalUrl, `/admin/?section=results-editor&eventKey=${event.key}`);
+    assert.equal(Object.hasOwn(route, "sheetUrl"), false);
+    assert.equal(Object.hasOwn(event, "sheetId"), false);
+  });
+});
+
 test("preserves result editor and signup subview state in the dashboard URL", () => {
   assert.equal(
-    parseAdminRoute("?section=results-editor&eventKey=proleague&season=7&stage=3").frameUrl,
-    "/admin/tournament-results.html?eventKey=proleague&season=7&stage=3&embed=1&v=20260818-season-configuration",
+    parseAdminRoute("?section=results-editor&eventKey=superleague&edition=7&stage=regular").frameUrl,
+    "/admin/results-database.html?competition=superleague&edition=7&stage=regular&embed=1&v=20261207-all-competitions",
   );
   assert.equal(
-    routeFromEmbeddedPage("/admin/tournament-results.html", "?eventKey=proleague&season=7&stage=3&embed=1"),
-    "/admin/?section=results-editor&eventKey=proleague&season=7&stage=3",
+    routeFromEmbeddedPage("/admin/results-database.html", "?competition=superleague&edition=7&stage=regular&embed=1"),
+    "/admin/?section=results-editor&eventKey=superleague&edition=7&stage=regular",
   );
-  assert.equal(tournamentPublicUrl("worldopen", new URLSearchParams("view=round-5")), "/worldopen/index.html?round=5");
   assert.equal(
-    tournamentPublicUrl("lightningcup", new URLSearchParams("view=wuhu-island")),
-    "/lightningcup/index.html?view=results&region=wuhu-island",
+    routeFromEmbeddedPage("/admin/results-database.html", "?competition=unknown&embed=1"),
+    "/admin/?section=results-editor",
   );
   assert.equal(
     routeFromEmbeddedPage("/event-signups.html", "?event=summer&embed=1"),
@@ -155,25 +164,54 @@ test("preserves result editor and signup subview state in the dashboard URL", ()
   assert.equal(adminUrl("action-logs"), "/admin/?section=action-logs");
 });
 
-test("maps result editors to their matching public pages and Google Sheets", () => {
-  assert.equal(tournamentPublicUrl("masters", new URLSearchParams("view=qualifiers")), "/masters.html?view=qualifiers");
-  assert.equal(tournamentPublicUrl("championship"), "/championship.html");
+test("translates the sheet editor's season, stage, view and year links", () => {
+  const frame = (search) => parseAdminRoute(`?section=results-editor&${search}`).frameUrl.replace(/&embed=1&v=.*$/, "");
+  assert.equal(frame("eventKey=proleague&season=7&stage=3"), "/admin/results-database.html?competition=proleague&edition=7&stage=stage-3");
+  assert.equal(frame("eventKey=proleague&season=8&stage=championship"), "/admin/results-database.html?competition=proleague&edition=8&stage=championship");
+  assert.equal(frame("eventKey=superleague&season=7&view=season"), "/admin/results-database.html?competition=superleague&edition=7&stage=regular");
+  assert.equal(frame("eventKey=superleague&season=7&view=qualifiers"), "/admin/results-database.html?competition=superleague&edition=7&stage=qualifier-winners");
+  assert.equal(frame("eventKey=masters&view=qualifiers"), "/admin/results-database.html?competition=masters&stage=qualifiers");
+  assert.equal(frame("eventKey=worldcup&year=2024&view=bracket-stage"), "/admin/results-database.html?competition=worldcup&edition=2024&stage=finals");
+  assert.equal(frame("eventKey=worldopen&view=round-5"), "/admin/results-database.html?competition=worldopen");
+  assert.equal(frame("eventKey=masters&edition=%3Cscript%3E"), "/admin/results-database.html?competition=masters");
   assert.equal(
-    tournamentPublicUrl("worldcup", new URLSearchParams("year=2024&view=group-stage")),
+    routeFromEmbeddedPage("/admin/tournament-results.html", "?eventKey=proleague&season=7&stage=3&embed=1"),
+    "/admin/?section=results-editor&eventKey=proleague&edition=7&stage=stage-3",
+  );
+});
+
+test("maps result editors to their matching public pages", () => {
+  assert.equal(tournamentPublicUrl("masters", new URLSearchParams("stage=qualifiers")), "/masters.html?view=qualifiers");
+  assert.equal(tournamentPublicUrl("championship"), "/championship.html");
+  assert.equal(tournamentPublicUrl("worldopen", new URLSearchParams("edition=2026&stage=bracket")), "/worldopen/index.html");
+  assert.equal(tournamentPublicUrl("lightningcup", new URLSearchParams("edition=2026")), "/lightningcup/index.html?view=results");
+  assert.equal(
+    tournamentPublicUrl("worldcup", new URLSearchParams("edition=2024&stage=groups")),
     "/worldcup.html?year=2024&tab=group",
   );
   assert.equal(
-    tournamentPublicUrl("proleague", new URLSearchParams("season=7&stage=3")),
+    tournamentPublicUrl("proleague", new URLSearchParams("edition=7&stage=stage-3")),
     "/proleague/index.html?season=7&stage=3",
   );
+  assert.equal(tournamentPublicUrl("proleague", new URLSearchParams("edition=all-stars-2026&stage=all-stars")), "/proleague/index.html?season=2026-all-stars");
   assert.equal(
-    tournamentPublicUrl("superleague", new URLSearchParams("season=6&view=qualifier-winners")),
+    tournamentPublicUrl("superleague", new URLSearchParams("edition=6&stage=qualifier-winners")),
     "/superleague/index.html?season=6&page=qualifiers",
   );
   assert.equal(
-    parseAdminRoute("?section=results-editor&eventKey=masters").sheetUrl,
-    "https://docs.google.com/spreadsheets/d/16r1G1StlWQflPjAqFbHip_Y3hRo85F6iS3jYyK25CwE/edit",
+    tournamentPublicUrl("superleague", new URLSearchParams("edition=7&stage=regular")),
+    "/superleague/index.html?season=7&page=season",
   );
+});
+
+test("forwards the Google Sheet editor page to the results editor", async () => {
+  const [page, shell] = await Promise.all([
+    readFile(new URL("./tournament-results.html", import.meta.url), "utf8"),
+    readFile(new URL("./index.html", import.meta.url), "utf8"),
+  ]);
+  assert.match(page, /location\.replace\(`\/admin\/\?\$\{next\}`\)/);
+  assert.doesNotMatch(page, /tournament-results\.js/);
+  assert.doesNotMatch(shell, /docs\.google\.com|adminGoogleSheetLink/);
 });
 
 test("formats action-log rows without exposing raw range payloads", () => {
@@ -209,4 +247,10 @@ test("carries player and header context into displayed undo changes", () => {
   assert.equal(logs[0].changes[0].playerName, "Aidan");
   assert.deepEqual(logs[0].changes[0].headers, ["R1"]);
   assert.deepEqual(logs[0].changes[0].before, [[1]]);
+});
+
+test("round trips the public Pro League All-Stars season through the database editor", () => {
+  const route = parseAdminRoute("?section=results-editor&eventKey=proleague&season=2026-all-stars");
+  assert.equal(new URL(route.frameUrl, "https://example.test").searchParams.get("edition"), "all-stars-2026");
+  assert.equal(tournamentPublicUrl("proleague", new URLSearchParams("edition=all-stars-2026")), "/proleague/index.html?season=2026-all-stars");
 });

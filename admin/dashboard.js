@@ -1,6 +1,6 @@
 import { buildAuthRedirectTo, createBrowserSupabaseClient } from "/auth/supabase-auth.js?v=20260817-singleton";
 import { getTournamentAdminFlag } from "/admin/tournament-results-core.mjs?v=20260817-all-years";
-import { ADMIN_SECTIONS, RESULT_EVENTS, adminUrl, parseAdminRoute, routeFromEmbeddedPage } from "/admin/dashboard-core.mjs?v=20260818-season-configuration";
+import { ADMIN_SECTIONS, RESULT_EVENTS, adminUrl, parseAdminRoute, routeFromEmbeddedPage } from "/admin/dashboard-core.mjs?v=20261207-all-competitions";
 
 const supabase = createBrowserSupabaseClient();
 const loading = document.getElementById("adminLoading");
@@ -14,7 +14,6 @@ const breadcrumbGroup = document.getElementById("adminBreadcrumbGroup");
 const breadcrumbPage = document.getElementById("adminBreadcrumbPage");
 const headerActions = document.getElementById("adminHeaderActions");
 const publicPageLink = document.getElementById("adminPublicPageLink");
-const googleSheetLink = document.getElementById("adminGoogleSheetLink");
 const resultsParent = document.getElementById("resultsEditorToggle");
 const resultsChildren = document.getElementById("resultsEditorChildren");
 let viewportSettleTimer = 0;
@@ -106,10 +105,7 @@ function applyRoute({ historyMode = "replace", reloadFrame = true } = {}){
   breadcrumbGroup.textContent = route.groupLabel;
   breadcrumbPage.textContent = route.label;
   headerActions.hidden = route.section !== "results-editor";
-  if(route.section === "results-editor"){
-    publicPageLink.href = route.publicUrl;
-    googleSheetLink.href = route.sheetUrl;
-  }
+  if(route.section === "results-editor") publicPageLink.href = route.publicUrl;
   document.title = `${route.label} | NSS Golf Admin`;
   frame.title = route.label;
   if(reloadFrame && frame.getAttribute("src") !== route.frameUrl){
