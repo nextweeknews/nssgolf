@@ -8,7 +8,7 @@ The `Internal Ranked League` GitHub Actions workflow publishes a complete Golf P
 2. Read the newest stored match for the configured current season and create its TeamUp timestamp cursor.
 3. Fetch only newer matches from that current season and upsert them into `internal_ranked_matches`. Older seasons are static replay inputs and are never fetched by the scheduled run.
 4. Replay the complete stored ranked history into a new immutable PL/GPI run.
-5. Fetch every tournament in `bot/tournament-gpi.js` whose status is `active` or `historical`. Events or rounds containing `qualifier` or `qualifiers` are excluded.
+5. Read every tournament in `bot/tournament-gpi.js` whose status is `active` or `historical` from the Supabase results tables and copy its decided 1v1 matches into `internal_tournament_matches` (see "Tournament source" below). Events or rounds containing `qualifier` or `qualifiers` are excluded.
 6. Replay the complete eligible tournament history into a new immutable tournament PL run.
 7. Replay the complete stored ranked Elo history last.
 8. Combine the newest ranked and tournament runs, save every display-ready GPI row, and atomically publish that run with `model = 'combined'`.
@@ -41,6 +41,28 @@ Tournament eligibility is configured in `eventOrder` in `bot/tournament-gpi.js`:
 
 Use `active` for an event that should continue to refresh, `historical` for a completed event that should remain in the replay, and any other status to omit it. Qualifier events should additionally use a name, key, or phase containing `qualifier`; qualifier rows already stored in Supabase are also filtered by event and round labels during replay.
 
+## Tournament source
+
+`tournament-gpi.js fetch` reads the results database (`docs/tournament-results-database.md`), not the Google Sheets. Each event maps to a results edition in `resultsEventSources`; a key of the form `super_league_s<N>` reads Super League edition `N` without further configuration.
+
+| Event | Competition and edition | Stages read |
+| --- | --- | --- |
+| `super_league_s<N>` | `superleague` / `N` | `regular`, `playoffs` |
+| `world_open_2026` | `worldopen` / `2026` | `bracket` |
+| `lightning_cup_2026` | `lightningcup` / `2026` | `bracket` |
+| `world_championship_2026` | `championship` / `2026` | `bracket` |
+
+- Only `published` editions are read, the same ones `published_tournament_results` gives the public pages. A missing, draft or locked edition, or an eligible event with no mapping, stops the fetch before anything is written, so stored matches are never replaced by an empty read.
+- A match counts when `results_bracket_state` reports it `played` with a winner and both sides are players. Pending, `void` (every match of a withdrawn Super League player, decision 7 of the results design), forfeit and bye matches are left out. Lightning Cup is the one exception: its forfeits count as a win for the player who advanced, as they did when the feed read the sheet's Winner column (`countForfeits` in `resultsEventSources`). Super League scores are the games won from `results_match_game_results`; bracket scores are the typed match scores.
+- A World Open pairing of two named players with no result yet keeps its place in the round's numbering and is reported as a "missing winner" warning, as before.
+- Super League regular-season matches need a week and a division, so the Season 5 tiebreak match is not fed, as before. Promotions and qualifier stages are not read.
+- `source_match_id` and `round_label` keep the values the sheet feed used: `week-<week>-<division>-<n>` and `Week <week> <division>` for Super League, `playoff-<n>` with the playoff name for its playoffs (from the row the match sits on, as on the public page, because the database stores no playoff round names), `r1-<n>` to `r7-<n>` with the round name for World Open, and the bracket match number with its round for Lightning Cup and the Championship.
+- Discord IDs come from `results_entrants.discord_user_id`. An entrant without one is resolved by name from another edition of the same competition, then from active `player_league_aliases`. Unresolved players are reported as warnings; `--fail-on-unresolved` turns them into a failure.
+- Each fetch deletes the stored rows of every eligible event and upserts the new ones on `match_hash`, so a second run leaves the same rows and no duplicates.
+- `--dry-run` (with `fetch`, `replay` or `sync`) reads and calculates without writing; `sync --dry-run` replays the matches it has just read.
+
+These jobs follow the database, so new results reach the GPI only once they are entered through the results admin editor.
+
 ## Secrets and verification
 
 The `github-pages` Actions environment must provide:
@@ -56,5 +78,7 @@ For local verification, run:
 npm run test:internal-ranked
 npm run test:tournament-gpi
 ```
+
+Against the local Supabase stack only, with `NSSGOLF_SUPABASE_URL` and `NSSGOLF_SUPABASE_SERVICE_ROLE_KEY` set to its values, `node bot/tournament-gpi.js sync --dry-run` shows what the fetch would store and the resulting ratings without writing. The default URL is the production project, so always set the local URL first.
 
 To inspect a production run, open the `Internal Ranked League` workflow and confirm that the final `Replay Elo history and publish the complete GPI snapshot` step succeeded.

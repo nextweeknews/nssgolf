@@ -64,7 +64,8 @@ export function addUndoChangeContext(logs){
   const list = Array.isArray(logs) ? logs : [];
   const byId = new Map(list.map((log) => [log.action_id, log]));
   return list.map((log) => {
-    if(log.action_type !== "undo") return log;
+    // Results Editor undo rows already carry the whole row before and after.
+    if(log.action_type !== "undo" || log.source === "results") return log;
     const target = byId.get(log.target_action_id);
     if(!target) return log;
     const targetChanges = new Map((target.changes || []).map((change) => [change.range, change]));
@@ -73,4 +74,186 @@ export function addUndoChangeContext(logs){
       changes:(log.changes || []).map((change) => ({ ...targetChanges.get(change.range), ...change })),
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// The site-wide list: public.list_admin_actions
+// ---------------------------------------------------------------------------
+
+export const ACTION_LOG_PAGE_SIZE = 50;
+
+const RESULTS_ACTION_LABELS = Object.freeze({
+  match_result:"Match result",
+  match_games:"Games",
+  stroke_rounds:"Round scores",
+  entry_withdrawal:"Withdrawal",
+  entry_standings:"Standings",
+  stage_entry_added:"Player added",
+  edition_status:"Status",
+  edition_completion:"Completion",
+  undo:"Undo",
+});
+
+const RESULTS_ROW_LABELS = Object.freeze({
+  results_matches:"Match",
+  results_match_games:"Game",
+  results_stroke_rounds:"Round score",
+  results_stage_entries:"Stage entry",
+  results_entrants:"Player",
+  results_editions:"Edition",
+});
+
+// Columns that say which row it is, not what changed in it.
+const RESULTS_BOOKKEEPING_FIELDS = new Set(["id", "row_version", "created_at", "updated_at"]);
+
+function isRow(value){
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isBlank(value){
+  return value === "" || value === null || value === undefined;
+}
+
+function valueText(value){
+  if(isBlank(value)) return "blank";
+  if(typeof value === "boolean") return value ? "yes" : "no";
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
+
+function fieldLabel(field){
+  const words = text(field).replaceAll("_", " ");
+  return words ? words[0].toUpperCase() + words.slice(1) : "Value";
+}
+
+function resultsRowLabel(change, row){
+  const label = RESULTS_ROW_LABELS[change?.table] ?? "Row";
+  const detail = row?.display_name ?? row?.match_key ?? row?.game_number ?? row?.round_key ?? row?.label;
+  return isBlank(detail) ? label : `${label} ${detail}`;
+}
+
+export function resultsActionLabel(actionType){
+  return RESULTS_ACTION_LABELS[actionType] ?? "Change";
+}
+
+// One line per changed field of a Results Editor row: the fields that differ
+// for an edited row, the filled fields for a row that was added or removed.
+export function resultsChangeRows(change){
+  const before = isRow(change?.before) ? change.before : null;
+  const after = isRow(change?.after) ? change.after : null;
+  if(!before && !after) return [];
+  const playerName = resultsRowLabel(change, after ?? before);
+  const fields = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])]
+    .filter((field) => !RESULTS_BOOKKEEPING_FIELDS.has(field))
+    .filter((field) => (before && after
+      ? JSON.stringify(before[field] ?? null) !== JSON.stringify(after[field] ?? null)
+      : !field.endsWith("_id") && !isBlank((after ?? before)[field])));
+  const line = (header, beforeValue, afterValue) => ({
+    playerName,
+    header,
+    before:valueText(beforeValue),
+    after:valueText(afterValue),
+    beforeBlank:isBlank(beforeValue),
+    afterBlank:isBlank(afterValue),
+  });
+  if(!fields.length) return [line(before && after ? "No value changed" : after ? "Added" : "Removed")];
+  return fields.map((field) => line(fieldLabel(field), before?.[field], after?.[field]));
+}
+
+// What one row of the list shows, whichever log it came from.
+export function describeAdminAction(log){
+  const changes = Array.isArray(log?.changes) ? log.changes : [];
+  if(log?.source === "results"){
+    const total = Number.isInteger(log.change_count) ? log.change_count : changes.length;
+    return {
+      eventLabel:[text(log.event_display_name) || text(log.event_key) || "Results", text(log.edition_label)].filter(Boolean).join(" · "),
+      countLabel:`${resultsActionLabel(log.action_type)} · ${total} ${total === 1 ? "row" : "rows"}`,
+      summary:text(log.summary),
+      changeRows:changes.flatMap(resultsChangeRows),
+      hiddenChanges:Math.max(0, total - changes.length),
+    };
+  }
+  const count = actionLogCellCount(log);
+  return {
+    eventLabel:text(log?.event_display_name) || text(log?.event_key) || "Unknown event",
+    countLabel:`${count} ${count === 1 ? "cell" : "cells"} updated`,
+    summary:"",
+    changeRows:changes.flatMap(actionLogChangeRows),
+    hiddenChanges:0,
+  };
+}
+
+// The badge shown in place of an Undo button, if any.
+export function adminActionStatus(log){
+  if(log?.undone_by_action_id || log?.undone_at) return { label:"Undone", className:"undone" };
+  if(log?.status === "failed") return { label:"Failed", className:"failed" };
+  if(log?.status === "pending") return { label:"Pending", className:"pending" };
+  if(log?.source === "results" && log.action_type !== "undo" && !log.can_undo){
+    return { label:"Locked", className:"", title:"This edition is locked, so the change cannot be undone." };
+  }
+  if(log?.source === "sheet"){
+    return { label:"Sheet edit", className:"", title:"Saved in the retired Google Sheet editor. Kept as history; it cannot be undone." };
+  }
+  return null;
+}
+
+// How an action is undone: the Supabase function and the words around it.
+// Sheet-editor history has no undo, because the results no longer live there.
+export function adminActionUndo(log){
+  if(!log?.can_undo) return null;
+  if(log.source === "results"){
+    return {
+      rpc:"results_admin_undo",
+      confirm:"Undo this results change? The values from before it will be restored in the results database.",
+      pending:"Undoing results change…",
+      done:"Results change undone and logged.",
+    };
+  }
+  if(log.source === "visibility"){
+    return {
+      rpc:"undo_admin_visibility_action",
+      confirm:"Undo this visibility change?",
+      pending:"Undoing visibility change…",
+      done:"Visibility change undone and logged.",
+    };
+  }
+  if(log.source === "configuration"){
+    return {
+      rpc:"undo_season_configuration_action",
+      confirm:"Undo this season configuration change?",
+      pending:"Undoing season configuration…",
+      done:"Season configuration undone and logged.",
+    };
+  }
+  return null;
+}
+
+// One page of the list and the cursor for the page after it. The caller asks
+// for one row more than a page holds to learn whether another page exists.
+export function adminActionPage(rows, pageSize = ACTION_LOG_PAGE_SIZE){
+  const list = Array.isArray(rows) ? rows : [];
+  const logs = list.slice(0, pageSize);
+  const last = logs.at(-1);
+  return {
+    logs,
+    nextCursor:list.length > pageSize && last ? { createdAt:last.created_at, actionId:last.action_id } : null,
+  };
+}
+
+export function adminActionListArguments(cursor, pageSize = ACTION_LOG_PAGE_SIZE){
+  return {
+    p_limit:pageSize + 1,
+    p_before_created_at:cursor?.createdAt ?? null,
+    p_before_action_id:cursor?.actionId ?? null,
+  };
+}
+
+export function adminActionErrorMessage(error, fallback){
+  return text(error?.message) || fallback;
+}
+
+// Supabase refuses with 42501 both when the session is no longer live and
+// when the signed-in member is not an admin; only the first is fixed by
+// signing in again.
+export function adminActionNeedsSignIn(error){
+  return error?.code === "42501" && text(error?.message) !== "Admin access required.";
 }

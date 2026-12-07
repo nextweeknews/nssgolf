@@ -63,29 +63,36 @@ test("routes every player-hide control through the audited admin visibility RPC"
   assert.match(sources[3], /surfaceKey:"global-ranks"/);
 });
 
-test("World Cup data requests bypass browser caches", async () => {
+test("World Cup helpers read no sheet and work on the published results", async () => {
   const source = await readFile(new URL("../worldcup-data.js", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /fetch\(|spreadsheets|workers\.dev|sheetId/i);
+  const published = await readFile(new URL("../published-worldcup.mjs", import.meta.url), "utf8");
+  assert.match(published, /readTournamentEdition\("worldcup", year\)/);
+
   const moduleUrl = `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
   const worldCupData = await import(moduleUrl);
-  const originalFetch = globalThis.fetch;
-  const calls = [];
+  assert.deepEqual(worldCupData.WORLD_CUP_YEARS, [2025, 2024]);
+  assert.equal(worldCupData.fetchWorldCupValues, undefined);
+  assert.equal(worldCupData.parseWorldCupSheet, undefined);
 
-  globalThis.fetch = async (url, options = {}) => {
-    calls.push({ url:String(url), options });
-    return new Response(JSON.stringify({ values:[["ROSTERS"]] }), {
-      status:200,
-      headers:{ "Content-Type":"application/json" },
-    });
+  // The shape readPublishedWorldCup builds from a published edition.
+  const group = {
+    name:"Group A",
+    standings:[{ rank:1, team:"Canada", points:"3", differential:"2", record:"1-0-0" }],
+    games:[{ id:"Group A-1-1", group:"Group A", block:1, team1:"Canada", score1:"2", team2:"Japan", score2:"1" }],
   };
-
-  try{
-    const values = await worldCupData.fetchWorldCupValues(2025);
-    assert.deepEqual(values, [["ROSTERS"]]);
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].options.cache, "no-store");
-  }finally{
-    globalThis.fetch = originalFetch;
-  }
+  const data = {
+    rosterPlayers:[{ team:"Canada", playerName:"Player", discordId:"123456" }],
+    groupByTeam:new Map([["Canada", { group, standing:group.standings[0] }]]),
+    bracket:[{ id:1, round:"F", team1:"Canada", score1:"W", team2:"Japan", score2:"F" }],
+  };
+  assert.deepEqual(worldCupData.findWorldCupTeamNamesForDiscordId(data, "<@123456>"), ["Canada"]);
+  const { groupEntry, groupMatches, bracketMatches } = worldCupData.worldCupMatchesForTeam(data, "Canada");
+  assert.equal(groupEntry.standing.record, "1-0-0");
+  assert.equal(worldCupData.getWorldCupMatchOutcome(groupMatches[0], "Canada").score, "2-1");
+  assert.equal(bracketMatches[0].round, "Final");
+  assert.equal(worldCupData.getWorldCupMatchOutcome(bracketMatches[0], "Japan").outcome, "loss");
+  assert.equal(worldCupData.worldCupFlagForTeam("Canada B"), "ca");
 });
 
 test("the Lightning Cup distinguishes an advancing bye from a scored bracket pick", async () => {

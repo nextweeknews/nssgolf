@@ -5,14 +5,21 @@ const path = require("node:path");
 process.env.FONTCONFIG_FILE ||= path.join(__dirname, "fontconfig.xml");
 
 const sharp = require("sharp");
+const {
+  loadEdition,
+  loadEntrants,
+  loadMatchGameResults,
+  loadRoundRobinStandings,
+  loadStageEntries,
+  loadStages,
+  stageNameLookup,
+} = require("./results-database");
 
 sharp.cache(false);
 sharp.concurrency(1);
 
 const INTER_FONT = path.join(__dirname, "fonts", "InterVariable.ttf");
 const SUPER_LEAGUE_LOGO = path.join(__dirname, "assets", "super-league-logo.png");
-const WORKER_URL = "https://small-mud-2771.nextweekmedia.workers.dev/";
-const SHEET_ID = "1BbT8t6erCVdx-Bdshv_hax9r9JSRzU1WygjWxW3vPkY";
 const RESULTS_URL = "https://nssgolf.com/superleague";
 const COMPONENTS_V2_FLAG = 1 << 15;
 const SUPER_LEAGUE_PURPLE = "#ba61df";
@@ -87,77 +94,9 @@ const FORMAT_MOVEMENT_ROWS_S7 = [
   ["row-highlight-red", "row-highlight-red", "row-highlight-red"],
 ];
 
-function seasonLayout(seasonNumber) {
-  if (seasonNumber === 7) {
-    return {
-      divisions: [
-        { title: "Division 1", range: "B3:G12" },
-        { title: "Division 2", range: "B14:G23" },
-        { title: "Division 3", range: "B25:G34" },
-      ],
-      scheduleRange: "I2:AB136",
-    };
-  }
-
-  return {
-    divisions: [
-      { title: "Division 1", range: "B3:G10" },
-      { title: "Division 2", range: "B13:G20" },
-      { title: "Division 3", range: "B23:G30" },
-    ],
-    scheduleRange: "I2:AB85",
-  };
-}
-
-function normalizeValues(response) {
-  if (!response) return [];
-  if (Array.isArray(response)) return response;
-  if (Array.isArray(response.values)) return response.values;
-  if (Array.isArray(response.data?.values)) return response.data.values;
-  if (Array.isArray(response.result?.values)) return response.result.values;
-  return [];
-}
-
-function parseGvizResponse(text) {
-  const match = String(text || "").match(/google\.visualization\.Query\.setResponse\((.*)\);?\s*$/s);
-  if (!match) throw new Error("Unable to parse Google Sheets response.");
-  const payload = JSON.parse(match[1]);
-  return (payload?.table?.rows || []).map((row) =>
-    (row.c || []).map((cell) => cell?.v ?? "")
-  );
-}
-
-async function fetchRange(a1, sheetName, fetchImpl = fetch) {
-  const range = `'${sheetName}'!${a1}`;
-  const payload = { sheetId: SHEET_ID, range };
-
-  try {
-    const response = await fetchImpl(WORKER_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (response.ok) return normalizeValues(await response.json());
-  } catch {}
-
-  try {
-    const url = new URL(WORKER_URL);
-    url.searchParams.set("sheetId", SHEET_ID);
-    url.searchParams.set("range", range);
-    const response = await fetchImpl(url);
-    if (response.ok) return normalizeValues(await response.json());
-  } catch {}
-
-  const url = new URL(`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq`);
-  url.searchParams.set("tqx", "out:json");
-  url.searchParams.set("sheet", sheetName);
-  url.searchParams.set("range", a1);
-  const response = await fetchImpl(url);
-  if (!response.ok) {
-    throw new Error(`Super League standings request failed (${response.status}).`);
-  }
-  return parseGvizResponse(await response.text());
-}
+const DIVISION_TITLES = ["Division 1", "Division 2", "Division 3"];
+// The label the public Super League page gives a withdrawn player.
+const WITHDRAWN_RANK = "WD";
 
 function numOrZero(value) {
   const number = Number(String(value ?? "").trim());
@@ -185,6 +124,7 @@ function mapRows(values) {
         gamesWon,
         gamesLost,
         diff,
+        withdrawn: row[6] === true,
         sourceOrder,
         matches: `${matchesWon}-${matchesLost}`,
         games: `${gamesWon}-${gamesLost}`,
@@ -452,23 +392,77 @@ async function findSuperLeagueDisplayMessageInPages(fetchPage, botUserId) {
   }
 }
 
-async function loadSuperLeagueStandings(seasonNumber, fetchImpl = fetch) {
-  const layout = seasonLayout(seasonNumber);
-  const values = await Promise.all([
-    ...layout.divisions.map((division) => fetchRange(division.range, `Season ${seasonNumber}`, fetchImpl)),
-    fetchRange(layout.scheduleRange, `Season ${seasonNumber}`, fetchImpl),
+// One division's standings rows, in the shape mapRows reads: name, match
+// wins, match losses, games won, games lost, difference, withdrawn.
+function standingsValuesFromResults(standings, nameFor) {
+  return [...standings]
+    .sort((left, right) => (left.slot ?? Infinity) - (right.slot ?? Infinity) ||
+      left.stage_entry_id - right.stage_entry_id)
+    .map((row) => [
+      nameFor(row.stage_id, row.entrant_id),
+      row.match_wins,
+      row.match_losses,
+      row.games_won,
+      row.games_lost,
+      row.diff,
+      row.withdrawn === true,
+    ]);
+}
+
+// Decided round-robin matches in the schedule-row shape that
+// buildHeadToHeadByDivision reads. Pending and void matches carry no result.
+function headToHeadRowsFromResults(results, nameFor) {
+  return results
+    .filter((row) => !row.is_void && !row.is_pending && row.result_a && row.result_b)
+    .map((row) => {
+      const values = Array(20).fill("");
+      values[0] = row.week ?? "";
+      values[1] = row.group_key ?? "";
+      values[3] = nameFor(row.stage_id, row.a_entrant_id);
+      values[10] = row.result_a;
+      values[12] = nameFor(row.stage_id, row.b_entrant_id);
+      values[19] = row.result_b;
+      return values;
+    });
+}
+
+// Ranks the players who are still in a division; withdrawn players
+// (decision 7) follow, unranked, with their empty record, as on the public
+// Super League page.
+function buildDivisionStandings(divisionTitle, values, headToHead, seasonNumber) {
+  const rows = mapRows(values);
+  const ranked = applyRowHighlights(
+    topTenRows(rankDivisionRows(rows.filter((row) => !row.withdrawn), divisionTitle, headToHead, seasonNumber)),
+    divisionTitle,
+    seasonNumber
+  );
+  const withdrawn = rows
+    .filter((row) => row.withdrawn)
+    .map((row) => ({ ...row, rank: WITHDRAWN_RANK, tied: false, highlightClass: "" }));
+  return [...ranked, ...withdrawn];
+}
+
+async function loadSuperLeagueStandings(seasonNumber, { supabase } = {}) {
+  if (!supabase) throw new Error("loadSuperLeagueStandings needs a service-role Supabase client.");
+  const edition = await loadEdition(supabase, "superleague", String(seasonNumber));
+  const stage = (await loadStages(supabase, edition.id)).find((candidate) => candidate.stage_key === "regular");
+  if (!stage) throw new Error(`Super League Season ${seasonNumber} has no regular season in the results database.`);
+  const [standings, results, entrants, stageEntries] = await Promise.all([
+    loadRoundRobinStandings(supabase, stage.id),
+    loadMatchGameResults(supabase, { stage_id: stage.id }),
+    loadEntrants(supabase, [edition.id]),
+    loadStageEntries(supabase, [stage.id]),
   ]);
-  const headToHead = buildHeadToHeadByDivision(values[layout.divisions.length] || []);
-  return layout.divisions.map((division, index) => ({
-    ...division,
-    rows: applyRowHighlights(
-      topTenRows(
-        rankDivisionRows(mapRows(values[index] || []), division.title, headToHead, seasonNumber)
-      ),
-      division.title,
-      seasonNumber
-    ),
-  }));
+  const nameFor = stageNameLookup(entrants, stageEntries);
+  const headToHead = buildHeadToHeadByDivision(headToHeadRowsFromResults(results, nameFor));
+  return DIVISION_TITLES.map((title) => {
+    const divisionKey = normalizeDivisionValue(title);
+    const values = standingsValuesFromResults(
+      standings.filter((row) => normalizeDivisionValue(row.group_key) === divisionKey),
+      nameFor
+    );
+    return { title, rows: buildDivisionStandings(title, values, headToHead, seasonNumber) };
+  });
 }
 
 function escapeXml(value) {
@@ -672,20 +666,23 @@ function buildMessagePayload(seasonNumber, now = new Date()) {
 }
 
 module.exports = {
+  DIVISION_TITLES,
   LEADERBOARD_FILENAMES,
   RESULTS_URL,
   applyRowHighlights,
   buildDivisionImages,
+  buildDivisionStandings,
   buildHeadToHeadByDivision,
   buildLeaderboardImages,
   buildMessagePayload,
   findSuperLeagueDisplayMessageInPages,
   getDivisionRankHighlight,
+  headToHeadRowsFromResults,
   isSuperLeagueDisplayMessage,
   loadSuperLeagueStandings,
   mapRows,
   rankDivisionRows,
   renderTextLayer,
-  seasonLayout,
+  standingsValuesFromResults,
   topTenRows,
 };

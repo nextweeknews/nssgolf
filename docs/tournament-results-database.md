@@ -100,7 +100,17 @@ The publication migration lists the 20 verified archive editions explicitly. New
 The World Open draw-release flags and seeded field order and the Masters qualification list order come from
 the verified 2026 workbooks. The import adapters also retain this layout for local rehearsals.
 
-Player profiles, the homepage, GPI, the admin editor and bot jobs have their own data sources and release scopes.
+Server-side jobs read the same database with the service-role key, through the tables and calculation views
+(`bot/results-database.js`), and use `published` editions only: the Super League standings post of the Discord
+global-ranks bot (`bot/super-league-standings.js`), the tournament feed of the GPI (`bot/tournament-gpi.js`, see
+`docs/gpi-automation.md`) and the Pro League alias suggestions (`bot/proleague-player-aliases.js`). The Worker's
+Lightning Cup live-score route takes a match's two competitors from `published_tournament_results`. The site-wide
+Action Logs page lists Results Editor saves beside visibility and season-configuration changes through
+`list_admin_actions` and undoes them with `results_admin_undo`; saves made in the earlier Google Sheet editor
+stay in the list as history without an undo. No page, bot or Worker route used by the site reads the tournament
+Google Sheets.
+
+Player profiles, the homepage and GPI rankings have their own data sources and release scopes.
 
 ## 4. Admin editing (later phase)
 

@@ -1,8 +1,19 @@
 import { buildAuthRedirectTo, createBrowserSupabaseClient } from "/auth/supabase-auth.js?v=20260817-singleton";
-import { actionLogCellCount, actionLogChangeRows, actionLogTimestamp, addUndoChangeContext } from "/admin/action-logs-core.mjs?v=20260817-compact-change-values";
+import {
+  actionLogTimestamp,
+  addUndoChangeContext,
+  adminActionErrorMessage,
+  adminActionListArguments,
+  adminActionNeedsSignIn,
+  adminActionPage,
+  adminActionStatus,
+  adminActionUndo,
+  describeAdminAction,
+} from "/admin/action-logs-core.mjs?v=20261207-results-editor-log";
 import { RESULT_EVENTS } from "/admin/dashboard-core.mjs?v=20260818-season-configuration";
 
-const WORKER_URL = "https://small-mud-2771.nextweekmedia.workers.dev/admin/tournament-action-logs";
+// Every admin action is read from, and undone in, Supabase: the Results
+// Editor's log, visibility changes and season configuration.
 const supabase = createBrowserSupabaseClient();
 
 const accessPanel = document.getElementById("logsAccessPanel");
@@ -20,9 +31,10 @@ const nextPageButton = document.getElementById("actionLogNext");
 let busy = false;
 let loadingLogs = false;
 let pageIndex = 0;
-let pageCursors = [""];
+let pageCursors = [null];
 let nextCursor = null;
 let currentLogCount = 0;
+let currentLogs = new Map();
 let actorProfiles = new Map();
 // Event colours follow the site sidebar (site-theme.css tokens), with the dashboard colour as a fallback.
 const EVENT_THEME_TOKENS = {
@@ -69,20 +81,9 @@ function showAccess(message = "", tone = "", canSignIn = false, loading = false)
   if(!loading) setStatus(accessStatus, message, tone);
 }
 
-async function requestHeaders(){
+async function requireSession(){
   const { data, error } = await supabase.auth.getSession();
   if(error || !data?.session?.access_token) throw new Error("Your session has expired. Sign in again.");
-  return {
-    Accept: "application/json",
-    Authorization: `Bearer ${data.session.access_token}`,
-  };
-}
-
-function statusDetails(log){
-  if(log.undone_by_action_id) return { label: "Undone", className: "undone" };
-  if(log.status === "failed") return { label: "Failed", className: "failed" };
-  if(log.status === "pending") return { label: "Pending", className: "pending" };
-  return null;
 }
 
 function actionChange(change){
@@ -163,21 +164,20 @@ function actionCard(log){
   actorName.textContent = profile?.display_name || log.actor_username || "Unknown admin";
   actor.appendChild(actorName);
 
+  const description = describeAdminAction(log);
   const eventName = document.createElement("span");
   eventName.className = "action-log-event";
   eventName.style.setProperty("--action-event-color", eventColors.get(log.event_key) || "var(--text,#e8edf5)");
-  eventName.textContent = log.event_display_name || log.event_key || "Unknown event";
+  eventName.textContent = description.eventLabel;
 
   const cellCount = document.createElement("span");
   cellCount.className = "action-log-cell-count";
-  const count = actionLogCellCount(log);
-  cellCount.textContent = `${count} ${count === 1 ? "cell" : "cells"} updated`;
+  cellCount.textContent = description.countLabel;
 
   const actions = document.createElement("div");
   actions.className = "action-log-actions";
-  const status = statusDetails(log);
+  const status = adminActionStatus(log);
 
-  const changes = Array.isArray(log.changes) ? log.changes : [];
   const changesId = `action-log-changes-${log.action_id}`;
   const viewChanges = document.createElement("button");
   viewChanges.className = "editor-button action-log-toggle";
@@ -191,10 +191,11 @@ function actionCard(log){
   actions.appendChild(viewChanges);
   if(status){
     const badge = document.createElement("span");
-    badge.className = `action-log-status ${status.className}`;
+    badge.className = `action-log-status ${status.className}`.trim();
     badge.textContent = status.label;
+    if(status.title) badge.title = status.title;
     actions.appendChild(badge);
-  }else if(log.can_undo){
+  }else if(adminActionUndo(log)){
     const undo = document.createElement("button");
     undo.className = "editor-button action-log-undo";
     undo.type = "button";
@@ -202,12 +203,18 @@ function actionCard(log){
     undo.title = "Undo";
     undo.setAttribute("aria-label", "Undo");
     undo.dataset.undoActionId = log.action_id;
-    undo.dataset.undoActionType = log.action_type;
     undo.disabled = busy;
     actions.appendChild(undo);
   }
   row.append(timestamp, actor, eventName, cellCount, actions);
   card.appendChild(row);
+
+  if(description.summary){
+    const summary = document.createElement("p");
+    summary.className = "action-log-summary";
+    summary.textContent = description.summary;
+    card.appendChild(summary);
+  }
 
   const details = document.createElement("div");
   details.className = "action-log-changes";
@@ -215,8 +222,14 @@ function actionCard(log){
   details.hidden = true;
   const changeList = document.createElement("div");
   changeList.className = "action-change-list";
-  changeList.replaceChildren(...changes.flatMap(actionLogChangeRows).map(actionChange));
+  changeList.replaceChildren(...description.changeRows.map(actionChange));
   details.appendChild(changeList);
+  if(description.hiddenChanges){
+    const more = document.createElement("p");
+    more.className = "action-log-summary";
+    more.textContent = `And ${description.hiddenChanges} more ${description.hiddenChanges === 1 ? "row" : "rows"} in this save.`;
+    details.appendChild(more);
+  }
   card.appendChild(details);
 
   if(log.error_message){
@@ -228,36 +241,32 @@ function actionCard(log){
   return card;
 }
 
-async function loadLogs(cursor = pageCursors[pageIndex] || "", targetPage = pageIndex){
+async function loadLogs(cursor = pageCursors[pageIndex] ?? null, targetPage = pageIndex){
   const initialLoad = logsPanel.hidden;
   loadingLogs = true;
   if(initialLoad) showAccess("", "", false, true);
   else setStatus(logsStatus, "Loading action logs…");
   renderPagination();
   try{
-    const url = new URL(WORKER_URL);
-    if(cursor) url.searchParams.set("cursor", cursor);
-    const response = await fetch(url, {
-      headers: await requestHeaders(),
-      cache: "no-store",
-    });
-    const payload = await response.json().catch(() => null);
-    if(!response.ok){
-      const message = payload?.error || "Unable to load admin action logs.";
-      if(response.status === 401) return showAccess(message, "error", true);
-      if(initialLoad) return showAccess(message, "error");
-      setStatus(logsStatus, message, "error");
+    await requireSession();
+    const { data, error } = await supabase.rpc("list_admin_actions", adminActionListArguments(cursor));
+    if(error){
+      const message = adminActionErrorMessage(error, "Unable to load admin action logs.");
+      if(initialLoad) showAccess(message, "error", adminActionNeedsSignIn(error));
+      else setStatus(logsStatus, message, "error");
       return false;
     }
 
-    const logs = addUndoChangeContext(Array.isArray(payload?.logs) ? payload.logs : []);
+    const page = adminActionPage(data);
+    const logs = addUndoChangeContext(page.logs);
     actorProfiles = await loadActorProfiles(logs);
     pageIndex = targetPage;
     pageCursors[pageIndex] = cursor;
-    nextCursor = typeof payload?.nextCursor === "string" && payload.nextCursor ? payload.nextCursor : null;
+    nextCursor = page.nextCursor;
     pageCursors.length = pageIndex + 1;
     if(nextCursor) pageCursors.push(nextCursor);
     currentLogCount = logs.length;
+    currentLogs = new Map(logs.map((log) => [log.action_id, log]));
     accessPanel.hidden = true;
     logsPanel.hidden = false;
     logsList.replaceChildren(...logs.map(actionCard));
@@ -270,7 +279,7 @@ async function loadLogs(cursor = pageCursors[pageIndex] || "", targetPage = page
     setStatus(logsStatus, "");
     return true;
   }catch(error){
-    const message = error?.message || "Unable to reach the tournament action log service.";
+    const message = error?.message || "Unable to load admin action logs.";
     if(initialLoad) showAccess(message, "error", true);
     else setStatus(logsStatus, message, "error");
     return false;
@@ -306,35 +315,18 @@ logsList.addEventListener("click", async (event) => {
   }
   const button = event.target.closest("button[data-undo-action-id]");
   if(!button || busy) return;
-  const visibilityAction = button.dataset.undoActionType === "visibility";
-  const configurationAction = button.dataset.undoActionType === "configuration";
-  const confirmation = visibilityAction
-    ? "Undo this visibility change?"
-    : configurationAction
-      ? "Undo this season configuration change?"
-      : "Undo this score edit? The prior values will be written back to Google Sheets.";
-  if(!globalThis.confirm(confirmation)) return;
+  const undo = adminActionUndo(currentLogs.get(button.dataset.undoActionId));
+  if(!undo || !globalThis.confirm(undo.confirm)) return;
 
   busy = true;
   logsList.querySelectorAll("button[data-undo-action-id]").forEach((item) => { item.disabled = true; });
-  setStatus(logsStatus, visibilityAction
-    ? "Undoing visibility change…"
-    : configurationAction ? "Undoing season configuration…" : "Undoing score edit…");
+  setStatus(logsStatus, undo.pending);
   try{
-    const response = await fetch(WORKER_URL, {
-      method: "POST",
-      headers: { ...(await requestHeaders()), "Content-Type": "application/json" },
-      body: JSON.stringify({
-        actionId:button.dataset.undoActionId,
-        actionType:button.dataset.undoActionType,
-      }),
-    });
-    const payload = await response.json().catch(() => null);
-    if(!response.ok) throw new Error(payload?.error || "Unable to undo this admin action.");
+    await requireSession();
+    const { error } = await supabase.rpc(undo.rpc, { p_action_id:button.dataset.undoActionId });
+    if(error) throw new Error(adminActionErrorMessage(error, "Unable to undo this admin action."));
     await loadLogs(pageCursors[pageIndex], pageIndex);
-    setStatus(logsStatus, visibilityAction
-      ? "Visibility change undone and logged."
-      : configurationAction ? "Season configuration undone and logged." : "Score edit undone and logged.", "success");
+    setStatus(logsStatus, undo.done, "success");
   }catch(error){
     setStatus(logsStatus, error?.message || "Unable to undo this admin action.", "error");
   }finally{

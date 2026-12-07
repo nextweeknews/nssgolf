@@ -4,7 +4,7 @@ const MAX_ADMIN_UPDATES = 200;
 const MAX_ADMIN_CELLS = 2000;
 const MAX_ADMIN_BODY_BYTES = 1_000_000;
 const ACTION_LOG_PAGE_SIZE = 50;
-const LIGHTNING_CUP_SHEET_ID = "1nqZpVdf8bRlNAS-a16HeW5Lp9za5bKT18GofnXI7FXQ";
+const LIGHTNING_CUP_EDITION = "2026";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 let googleAccessTokenCache = null;
@@ -337,19 +337,23 @@ async function callWorkerRpc(env, actorUserId, functionName, body) {
   return data[0];
 }
 
-async function getPublicGoogleRange(env, sheetId, range) {
-  if (!env.GOOGLE_API_KEY) {
-    throw new AdminEditError("Google Sheets access is not configured.", 500);
+// The published results of one edition: the read the public tournament pages use.
+async function getPublishedTournamentEdition(env, competition, edition) {
+  const supabaseUrl = String(env.SUPABASE_URL || "").replace(/\/+$/, "");
+  const publishableKey = String(env.SUPABASE_PUBLISHABLE_KEY || "").trim();
+  if (!supabaseUrl || !publishableKey) {
+    throw new AdminEditError("Supabase authorization is not configured.", 500);
   }
-  const googleUrl =
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values/${encodeURIComponent(range)}`
-    + `?key=${encodeURIComponent(env.GOOGLE_API_KEY)}`;
-  const response = await fetch(googleUrl);
+  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/published_tournament_results`, {
+    method: "POST",
+    headers: { apikey: publishableKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_competition: competition, p_edition: edition }),
+  });
   const data = await response.json().catch(() => null);
-  if (!response.ok || !Array.isArray(data?.values)) {
+  if (!response.ok || !data || typeof data !== "object" || Array.isArray(data)) {
     throw new AdminEditError("Unable to verify the Lightning Cup competitors.", 502);
   }
-  return data.values;
+  return data;
 }
 
 function normalizeDiscordId(value) {
@@ -358,37 +362,29 @@ function normalizeDiscordId(value) {
   return mention ? mention[1] : (/^\d+$/.test(normalized) ? normalized : "");
 }
 
+// The Discord IDs of the two players of a Lightning Cup bracket match, from the
+// published results: each side as the bracket resolves it, linked to its entrant.
 async function getLightningCupCompetitorIds(env, matchId) {
-  const [bracketRows, seedRows] = await Promise.all([
-    getPublicGoogleRange(env, LIGHTNING_CUP_SHEET_ID, "Bracket!A:T"),
-    getPublicGoogleRange(env, LIGHTNING_CUP_SHEET_ID, "Seeds!C:E"),
-  ]);
-  const matchRows = bracketRows.slice(1).filter((row) => Number(row?.[0]) === matchId);
+  const data = await getPublishedTournamentEdition(env, "lightningcup", LIGHTNING_CUP_EDITION);
+  const list = (value) => (Array.isArray(value) ? value : []);
+  const bracket = list(data.stages).find((stage) => stage?.stage_key === "bracket");
+  const matchRows = list(data.matches).filter((match) => (
+    bracket && match?.stage_id === bracket.id && Number(match?.match_number) === matchId
+  ));
   if (!matchRows.length) throw new AdminEditError("That Lightning Cup match does not exist.", 404);
   if (matchRows.length !== 1) {
-    throw new AdminEditError("The Lightning Cup sheet has an ambiguous match ID.", 502);
+    throw new AdminEditError("The Lightning Cup results have an ambiguous match ID.", 502);
   }
-  const [matchRow] = matchRows;
-
-  const discordIdsByName = new Map();
-  for (const row of seedRows) {
-    const name = String(row?.[0] || "").trim().toLowerCase();
-    const discordId = normalizeDiscordId(row?.[2]);
-    if (!name || !discordId) continue;
-    const ids = discordIdsByName.get(name) || new Set();
-    ids.add(discordId);
-    discordIdsByName.set(name, ids);
-  }
+  const state = list(data.bracket_state).find((row) => row?.match_id === matchRows[0].id);
+  const discordIdsByEntrant = new Map(
+    list(data.entrants).map((entrant) => [entrant?.id, normalizeDiscordId(entrant?.discord_user_id)]),
+  );
 
   const competitorIds = [];
-  for (const rawName of [matchRow?.[4], matchRow?.[7]]) {
-    const name = String(rawName || "").trim().toLowerCase();
-    if (!name) continue;
-    const ids = discordIdsByName.get(name) || new Set();
-    if (ids.size > 1) {
-      throw new AdminEditError("The Lightning Cup sheet has an ambiguous competitor name.", 502);
-    }
-    if (ids.size === 1) competitorIds.push([...ids][0]);
+  for (const side of ["a", "b"]) {
+    const entrantId = state?.[`${side}_entrant_id`];
+    const discordId = entrantId == null ? "" : discordIdsByEntrant.get(entrantId) || "";
+    if (discordId) competitorIds.push(discordId);
   }
   return [...new Set(competitorIds)];
 }

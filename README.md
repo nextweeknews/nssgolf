@@ -185,7 +185,7 @@ If the values are stored only as GitHub Secrets, run the existing **Discord memb
 
 ### Shotgun Pro League player aliases
 
-The Shotgun Pro League Google Sheet uses stable player aliases that do not always match current Discord display names. Use a Supabase alias table to map those sheet names to Discord user IDs without rewriting historical sheet data.
+Shotgun Pro League results use stable player aliases that do not always match current Discord display names. Use a Supabase alias table to map those names to Discord user IDs without rewriting historical results. The names are read from the published Pro League editions in the Supabase results database, so step 3 needs `NSSGOLF_SUPABASE_URL` and `NSSGOLF_SUPABASE_SERVICE_ROLE_KEY`.
 
 1. Apply the versioned Supabase migrations, which include the alias table and its hardened grants.
 2. Refresh Discord member data. Locally, run `npm run discord:scan-members` with a local `.env`; if your credentials only live in GitHub Secrets, run the **Discord member scan** workflow in GitHub Actions.

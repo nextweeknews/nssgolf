@@ -4,7 +4,9 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const sharp = require("sharp");
 
+const { createFakeSupabase } = require("./fake-supabase.test-helper");
 const {
+  DIVISION_TITLES,
   LEADERBOARD_FILENAMES,
   applyRowHighlights,
   buildDivisionImages,
@@ -12,11 +14,13 @@ const {
   buildLeaderboardImages,
   buildMessagePayload,
   findSuperLeagueDisplayMessageInPages,
+  headToHeadRowsFromResults,
   isSuperLeagueDisplayMessage,
+  loadSuperLeagueStandings,
   mapRows,
   rankDivisionRows,
   renderTextLayer,
-  seasonLayout,
+  standingsValuesFromResults,
   topTenRows,
 } = require("./super-league-standings");
 
@@ -48,15 +52,103 @@ function completedScheduleRow(division, winner, loser) {
   return row;
 }
 
-test("uses the website's current three-division Season 7 layout", () => {
-  assert.deepEqual(seasonLayout(7), {
-    divisions: [
-      { title: "Division 1", range: "B3:G12" },
-      { title: "Division 2", range: "B14:G23" },
-      { title: "Division 3", range: "B25:G34" },
-    ],
-    scheduleRange: "I2:AB136",
+test("keeps the three-division layout of the website", () => {
+  assert.deepEqual(DIVISION_TITLES, ["Division 1", "Division 2", "Division 3"]);
+});
+
+// Invented Season 7 results in the database: names are fixtures, not players.
+// Division 1 has four active players and one who withdrew (decision 7).
+function standingsFixture({ status = "published" } = {}) {
+  const entrants = ["Alder", "Birch", "Cedar", "Dogwood", "Elm", "Fir", "Gum"]
+    .map((name, index) => ({ id: index + 1, edition_id: 70, name_key: name.toLowerCase(), display_name: name }));
+  const standing = (entrantId, groupKey, slot, record, withdrawn = false) => ({
+    stage_entry_id: 100 + entrantId, stage_id: 701, entrant_id: entrantId, group_key: groupKey, slot, withdrawn,
+    match_wins: record[0], match_losses: record[1], games_won: record[2], games_lost: record[3], diff: record[4],
   });
+  const result = (matchId, a, b, values) => ({
+    match_id: matchId, edition_id: 70, stage_id: 701, sort_order: matchId, round_code: null, group_key: "1", week: 1,
+    a_entrant_id: a, b_entrant_id: b, is_pending: false, is_void: false, games_won_a: null, games_won_b: null,
+    result_a: null, result_b: null, ...values,
+  });
+  return {
+    tables: {
+      results_editions: [{ id: 70, competition_key: "superleague", edition_key: "7", label: "Season 7", ordinal: 7, status }],
+      results_stages: [
+        { id: 701, edition_id: 70, stage_key: "regular", label: "Season", format: "round_robin", sort_order: 1, rules: {} },
+        { id: 702, edition_id: 70, stage_key: "playoffs", label: "Playoffs", format: "bracket", sort_order: 2, rules: {} },
+      ],
+      results_entrants: entrants,
+      results_stage_entries: [
+        { id: 102, edition_id: 70, stage_id: 701, entrant_id: 2, display_name: "Birch B.", withdrawn: false },
+        { id: 105, edition_id: 70, stage_id: 701, entrant_id: 5, display_name: null, withdrawn: true },
+      ],
+      results_round_robin_standings: [
+        standing(1, "1", 1, [2, 1, 4, 3, -2]),
+        standing(2, "1", 2, [2, 1, 5, 2, -6]),
+        standing(3, "1", 3, [1, 1, 2, 2, 0]),
+        standing(4, "1", 4, [0, 2, 1, 4, 8]),
+        standing(5, "1", 5, [0, 0, 0, 0, 0], true),
+        standing(6, "2", 1, [1, 0, 2, 0, -4]),
+        standing(7, "2", 2, [0, 1, 0, 2, 4]),
+      ],
+      results_match_game_results: [
+        // Alder beat Birch head to head, so Alder ranks first on equal records.
+        result(1, 1, 2, { games_won_a: 2, games_won_b: 1, result_a: "W", result_b: "L" }),
+        result(2, 2, 4, { games_won_a: 2, games_won_b: 0, result_a: "W", result_b: "L" }),
+        // Void: a match of the withdrawn player counts for nothing.
+        result(3, 5, 1, { is_void: true }),
+        // Pending: not played yet.
+        result(4, 3, 4, { is_pending: true }),
+      ],
+    },
+  };
+}
+
+test("reads Super League standings from the results database", async () => {
+  const supabase = createFakeSupabase(standingsFixture());
+  const divisions = await loadSuperLeagueStandings(7, { supabase });
+
+  assert.deepEqual(divisions.map((division) => division.title), DIVISION_TITLES);
+  assert.deepEqual(
+    divisions[0].rows.map((row) => [row.rank, row.player, row.matches, row.games, row.diffText]),
+    [
+      ["1", "Alder", "2-1", "4-3", "-2"],
+      ["2", "Birch B.", "2-1", "5-2", "-6"],
+      ["3", "Cedar", "1-1", "2-2", "0"],
+      ["4", "Dogwood", "0-2", "1-4", "+8"],
+      ["WD", "Elm", "0-0", "0-0", "0"],
+    ]
+  );
+  assert.equal(divisions[0].rows[4].highlightClass, "");
+  assert.deepEqual(divisions[1].rows.map((row) => row.player), ["Fir", "Gum"]);
+  assert.deepEqual(divisions[2].rows, []);
+  assert.equal(supabase.calls.some((call) => call.action && call.action !== "select"), false);
+});
+
+test("leaves void and pending matches out of head-to-head", () => {
+  const { tables } = standingsFixture();
+  const names = new Map(tables.results_entrants.map((entrant) => [entrant.id, entrant.display_name]));
+  const rows = headToHeadRowsFromResults(tables.results_match_game_results, (stageId, id) => names.get(id));
+  assert.deepEqual(rows.map((row) => [row[3], row[10], row[12], row[19]]), [
+    ["Alder", "W", "Birch", "L"],
+    ["Birch", "W", "Dogwood", "L"],
+  ]);
+  assert.deepEqual(
+    standingsValuesFromResults(tables.results_round_robin_standings.slice(3, 5), (stageId, id) => names.get(id)),
+    [["Dogwood", 0, 2, 1, 4, 8, false], ["Elm", 0, 0, 0, 0, 0, true]]
+  );
+});
+
+test("refuses a draft season and a missing client", async () => {
+  await assert.rejects(
+    loadSuperLeagueStandings(7, { supabase: createFakeSupabase(standingsFixture({ status: "draft" })) }),
+    /superleague 7 is draft/
+  );
+  await assert.rejects(
+    loadSuperLeagueStandings(8, { supabase: createFakeSupabase(standingsFixture()) }),
+    /superleague 8 is not in the results database/
+  );
+  await assert.rejects(loadSuperLeagueStandings(7), /service-role Supabase client/);
 });
 
 test("matches website ranking, score formatting, and head-to-head ordering", () => {

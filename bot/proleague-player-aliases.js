@@ -3,29 +3,17 @@ require("dotenv").config();
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { createClient } = require("@supabase/supabase-js");
+const { loadEntrants, loadStageEntries, selectAll } = require("./results-database");
 
-const defaultWorkerUrl = "https://small-mud-2771.nextweekmedia.workers.dev/";
-const defaultSheetId = "1qIM0HKhx9Y-3eCJCFzBqrbATwiPrK3C1ynATwZzRC1o";
 const defaultSupabaseUrl = "https://kwaprkwemtxizorpnrzq.supabase.co";
-const defaultSupabasePublishableKey = "sb_publishable_gJ6-wdgZYpDBF1YxxNrlLg_BrtYUeL_";
+const resultsCompetitionKey = "proleague";
 const defaultLeagueKey = "shotgun_pro_league";
 const outputDir = path.join(__dirname, "output");
 const defaultReviewPath = path.join(outputDir, "proleague-alias-review.csv");
 const defaultSqlPath = path.join(outputDir, "proleague-alias-import.sql");
 
-const RANGE_PLAYER_STANDINGS_A1 = "AE4:AH101";
-const LOOKUP_RANGE_A1 = "A3:S250";
-const CH_ROSTER = "B3:H23";
-const MAX_SEASON_TO_CHECK = Number(process.env.PROLEAGUE_MAX_SEASON_TO_CHECK || 7);
-
-const LEGACY_SEASON_CONFIG = {
-  5: { sheet: "Season 5", rosters: "A3:S63", teamRank: "U4:X15" },
-  4: { sheet: "Season 4", rosters: "A3:S53", teamRank: "U4:X13" },
-  3: { sheet: "Season 3", rosters: "A3:S48", teamRank: "U4:X12" },
-  2: { sheet: "Season 2", rosters: "A3:S43", teamRank: "U4:X11" },
-  1: { sheet: "Season 1", rosters: "A3:S38", teamRank: "U4:X10" },
-};
-const STAGED_FORMAT = { rosters: "A3:S63", teamRank: "U4:X15" };
+// Optional cap on the seasons scanned; every season in the database by default.
+const MAX_SEASON_TO_CHECK = Number(process.env.PROLEAGUE_MAX_SEASON_TO_CHECK || Infinity);
 const knownTeamNames = [
   "ANIMALS",
   "TERRIFIC TIGERS",
@@ -77,8 +65,9 @@ Usage:
   node bot/proleague-player-aliases.js import [options]
 
 Commands:
-  suggest   Scan the Shotgun Pro League Google Sheet, fuzzy-match names against
-            discord_guild_members, and write a review CSV.
+  suggest   Read every Pro League player name from the Supabase results tables,
+            fuzzy-match names against discord_guild_members, and write a
+            review CSV.
   export-sql
             Write SQL for approved CSV rows. Use this when write credentials
             live in GitHub/Supabase instead of local .env.
@@ -97,12 +86,11 @@ Options:
 
 Environment:
   DISCORD_GUILD_ID optional for suggest when one guild is present
-  NSSGOLF_SUPABASE_URL or SUPABASE_URL optional for suggest
-  NSSGOLF_SUPABASE_PUBLISHABLE_KEY or SUPABASE_ANON_KEY optional for suggest
-  NSSGOLF_SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SERVICE_ROLE_KEY required for import
-  PROLEAGUE_SHEET_ID optional
-  PROLEAGUE_SHEETS_WORKER_URL optional
-  PROLEAGUE_MAX_SEASON_TO_CHECK optional
+  NSSGOLF_SUPABASE_URL or SUPABASE_URL
+  NSSGOLF_SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SERVICE_ROLE_KEY required for
+                            suggest (the results tables are service-role only)
+                            and import
+  PROLEAGUE_MAX_SEASON_TO_CHECK optional: highest season to scan
 `);
 }
 
@@ -158,30 +146,22 @@ function assertSupabaseElevatedKey(keyValue) {
   }
 }
 
-function createSupabaseClient({ requireServiceRole = false } = {}) {
+function createSupabaseClient() {
   const supabaseUrl =
     process.env.NSSGOLF_SUPABASE_URL ||
     process.env.SUPABASE_URL ||
     defaultSupabaseUrl;
-  const supabaseReadKey =
-    process.env.NSSGOLF_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.SUPABASE_PUBLISHABLE_KEY ||
-    process.env.SUPABASE_ANON_KEY ||
-    defaultSupabasePublishableKey;
-  const supabaseServiceRoleKey =
+  const supabaseKey =
     process.env.NSSGOLF_SUPABASE_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const supabaseKey = requireServiceRole ? supabaseServiceRoleKey : supabaseServiceRoleKey || supabaseReadKey;
 
   if (!supabaseUrl || !supabaseKey) {
     throw new Error(
-      requireServiceRole
-        ? "Missing NSSGOLF_SUPABASE_URL or NSSGOLF_SUPABASE_SERVICE_ROLE_KEY. Add them to .env or run the import in GitHub Actions."
-        : "Missing NSSGOLF_SUPABASE_URL or NSSGOLF_SUPABASE_PUBLISHABLE_KEY."
+      "Missing NSSGOLF_SUPABASE_URL or NSSGOLF_SUPABASE_SERVICE_ROLE_KEY. Add them to .env or run the command in GitHub Actions."
     );
   }
 
-  if (requireServiceRole) assertSupabaseElevatedKey(supabaseKey);
+  assertSupabaseElevatedKey(supabaseKey);
 
   return createClient(supabaseUrl, supabaseKey, {
     auth: {
@@ -189,71 +169,6 @@ function createSupabaseClient({ requireServiceRole = false } = {}) {
       autoRefreshToken: false,
     },
   });
-}
-
-function normalizeValues(resp) {
-  if (!resp) return [];
-  if (Array.isArray(resp)) return resp;
-  if (Array.isArray(resp.values)) return resp.values;
-  if (Array.isArray(resp.data?.values)) return resp.data.values;
-  if (Array.isArray(resp.result?.values)) return resp.result.values;
-  return [];
-}
-
-async function fetchRange(range) {
-  const workerUrl = process.env.PROLEAGUE_SHEETS_WORKER_URL || defaultWorkerUrl;
-  const sheetId = process.env.PROLEAGUE_SHEET_ID || defaultSheetId;
-  const payload = { sheetId, range };
-
-  try {
-    const response = await fetch(workerUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (response.ok) return normalizeValues(await response.json());
-  } catch {
-    // The public page falls back to GET, so keep this script behavior aligned.
-  }
-
-  const url = new URL(workerUrl);
-  url.searchParams.set("sheetId", sheetId);
-  url.searchParams.set("range", range);
-  const response = await fetch(url.toString());
-  if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    throw new Error(`Worker request failed (${response.status}) for ${range}. ${text}`.trim());
-  }
-  return normalizeValues(await response.json());
-}
-
-function rowHasAnyValue(row) {
-  return Array.isArray(row) && row.some((cell) => String(cell ?? "").trim() !== "");
-}
-
-function toNum(value) {
-  const text = String(value ?? "").trim();
-  if (!text) return null;
-  const number = Number(text);
-  return Number.isFinite(number) ? number : null;
-}
-
-function sheetNameForPeriod(season, stage) {
-  const seasonNumber = Number(season);
-  if (seasonNumber < 6) return `Season ${seasonNumber}`;
-  if (stage === "championship") return `Season ${seasonNumber}, Championship`;
-  return `Season ${seasonNumber}, Stage ${Number(stage)}`;
-}
-
-function getPeriodConfig(season, stage) {
-  const seasonNumber = Number(season);
-  if (seasonNumber < 6) return LEGACY_SEASON_CONFIG[seasonNumber] || null;
-  if (stage === "championship") return null;
-  return {
-    sheet: sheetNameForPeriod(seasonNumber, stage),
-    rosters: STAGED_FORMAT.rosters,
-    teamRank: STAGED_FORMAT.teamRank,
-  };
 }
 
 function aliasKey(value) {
@@ -300,102 +215,58 @@ function addAlias(aliasMap, rawName, season, stage, source) {
   entry.sources.add(source);
 }
 
-function collectFromStandings(aliasMap, rows, season, stage) {
-  for (const row of rows || []) {
-    if (!rowHasAnyValue(row)) continue;
-    const arr = Array.isArray(row) ? row : [];
-    const rank = arr[0];
-    const name = arr.length >= 2 ? arr[arr.length - 2] : "";
-    if (!rank || !name) continue;
-    addAlias(aliasMap, name, season, stage, "player_standings");
-  }
+// The period a results stage stands for: a whole season before Season 6,
+// then stage 1 to 3 and the Championship.
+function periodForStage(stageKey) {
+  const key = String(stageKey || "");
+  if (key === "season") return null;
+  if (key === "championship") return "championship";
+  const stage = /^stage-(\d+)$/.exec(key);
+  return stage ? Number(stage[1]) : key;
 }
 
-function collectFromRoster(aliasMap, rows, season, stage) {
-  const cleaned = (rows || []).filter(rowHasAnyValue);
-  if (!cleaned.length) return;
-
-  const bodyRows = cleaned.slice(1);
-  for (let index = 0; index < bodyRows.length; index += 5) {
-    const playerRows = [
-      bodyRows[index + 1],
-      bodyRows[index + 2],
-      bodyRows[index + 3],
-      bodyRows[index + 4],
-    ].filter(Boolean);
-
-    for (const row of playerRows) {
-      addAlias(aliasMap, row?.[2], season, stage, "roster");
-    }
+// Every name a Pro League season shows: the entrant's name and any other
+// spelling a stage keeps for that entrant. All-Stars editions are not seasons
+// and are left out, as the sheet scan did.
+async function collectResultsAliases(supabase, { maxSeason = MAX_SEASON_TO_CHECK } = {}) {
+  const editions = (await selectAll(supabase, "results_editions", "id,edition_key,ordinal", {
+    competition_key: resultsCompetitionKey,
+  }))
+    .filter((edition) => /^[0-9]+$/.test(edition.edition_key) && Number(edition.edition_key) <= maxSeason)
+    .sort((left, right) => Number(left.edition_key) - Number(right.edition_key));
+  if (!editions.length) {
+    throw new Error("No Pro League seasons found in the results database.");
   }
-}
 
-function collectFromLookup(aliasMap, rows, season, stage) {
-  const cleaned = (rows || []).filter(rowHasAnyValue);
-  if (!cleaned.length) return;
-
-  for (const row of cleaned.slice(1)) {
-    const name = String(row?.[2] ?? "").trim();
-    if (!name) continue;
-
-    const overallRank = toNum(row?.[0]);
-    if (overallRank === null) continue;
-    addAlias(aliasMap, name, season, stage, "lookup");
-  }
-}
-
-function collectFromChampionshipRoster(aliasMap, rows, season) {
-  const cleaned = (rows || []).filter(rowHasAnyValue);
-  if (!cleaned.length) return;
-
-  const bodyRows = cleaned.slice(1);
-  for (let index = 0; index < bodyRows.length; index += 5) {
-    for (let offset = 1; offset <= 4; offset += 1) {
-      addAlias(aliasMap, bodyRows[index + offset]?.[0], season, "championship", "championship_roster");
-    }
-  }
-}
-
-async function scanPeriodAliases(aliasMap, season, stage) {
-  const config = getPeriodConfig(season, stage);
-  if (!config) return;
-
-  const sheet = config.sheet;
-  const ranges = {
-    roster: `'${sheet}'!${config.rosters}`,
-    lookup: `'${sheet}'!${LOOKUP_RANGE_A1}`,
-    playerStandings: `'${sheet}'!${RANGE_PLAYER_STANDINGS_A1}`,
-  };
-
-  const [rosterRows, lookupRows, playerRows] = await Promise.all([
-    fetchRange(ranges.roster).catch(() => []),
-    fetchRange(ranges.lookup).catch(() => []),
-    fetchRange(ranges.playerStandings).catch(() => []),
+  const editionIds = editions.map((edition) => edition.id);
+  const stages = await selectAll(supabase, "results_stages", "id,edition_id,stage_key,sort_order", {
+    edition_id: editionIds,
+  }, ["edition_id", "sort_order", "id"]);
+  const [entrants, entries] = await Promise.all([
+    loadEntrants(supabase, editionIds),
+    loadStageEntries(supabase, stages.map((stage) => stage.id)),
   ]);
-
-  collectFromRoster(aliasMap, rosterRows, season, stage);
-  collectFromLookup(aliasMap, lookupRows, season, stage);
-  collectFromStandings(aliasMap, playerRows, season, stage);
-}
-
-async function scanChampionshipAliases(aliasMap, season) {
-  const sheet = sheetNameForPeriod(season, "championship");
-  const rosterRows = await fetchRange(`'${sheet}'!${CH_ROSTER}`).catch(() => []);
-  collectFromChampionshipRoster(aliasMap, rosterRows, season);
-}
-
-async function collectSheetAliases() {
+  const seasonByEdition = new Map(editions.map((edition) => [edition.id, Number(edition.edition_key)]));
+  const stagesById = new Map(stages.map((stage) => [stage.id, stage]));
+  const entrantsById = new Map(entrants.map((entrant) => [entrant.id, entrant]));
   const aliases = new Map();
+  const seenEntrants = new Set();
 
-  for (let season = 1; season <= Math.min(5, MAX_SEASON_TO_CHECK); season += 1) {
-    await scanPeriodAliases(aliases, season, null);
-  }
-
-  for (let season = 6; season <= MAX_SEASON_TO_CHECK; season += 1) {
-    for (let stage = 1; stage <= 3; stage += 1) {
-      await scanPeriodAliases(aliases, season, stage);
+  for (const entry of entries) {
+    const entrant = entrantsById.get(entry.entrant_id);
+    const stage = stagesById.get(entry.stage_id);
+    if (!entrant || !stage) continue;
+    const season = seasonByEdition.get(entrant.edition_id);
+    const period = periodForStage(stage.stage_key);
+    seenEntrants.add(entrant.id);
+    addAlias(aliases, entrant.display_name, season, period, "results_entrants");
+    if (entry.display_name && aliasKey(entry.display_name) !== aliasKey(entrant.display_name)) {
+      addAlias(aliases, entry.display_name, season, period, "results_stage_entries");
     }
-    await scanChampionshipAliases(aliases, season);
+  }
+  for (const entrant of entrants) {
+    if (seenEntrants.has(entrant.id)) continue;
+    addAlias(aliases, entrant.display_name, seasonByEdition.get(entrant.edition_id), null, "results_entrants");
   }
 
   return [...aliases.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -675,7 +546,7 @@ function isApprovedRecord(record) {
 }
 
 async function runSuggest() {
-  const supabase = createSupabaseClient({ requireServiceRole: false });
+  const supabase = createSupabaseClient();
   const guildId = await resolveGuildId(supabase);
   const leagueKey = getArg("--league-key", process.env.PROLEAGUE_LEAGUE_KEY || defaultLeagueKey);
   const outPath = path.resolve(getArg("--out", defaultReviewPath));
@@ -684,9 +555,9 @@ async function runSuggest() {
   const minGap = getNumberArg("--min-gap", 0.08);
   const maxCandidates = Math.max(1, Math.trunc(getNumberArg("--max-candidates", 5)));
 
-  console.log("Scanning Shotgun Pro League sheet aliases...");
+  console.log("Reading Shotgun Pro League player names from the results database...");
   const [aliases, members, existingAliases] = await Promise.all([
-    collectSheetAliases(),
+    collectResultsAliases(supabase),
     fetchDiscordMembers(supabase, guildId),
     fetchExistingAliases(supabase, leagueKey),
   ]);
@@ -748,7 +619,7 @@ async function runSuggest() {
 }
 
 async function runImport() {
-  const supabase = createSupabaseClient({ requireServiceRole: true });
+  const supabase = createSupabaseClient();
   const guildId = await resolveGuildId(supabase);
   const leagueKey = getArg("--league-key", process.env.PROLEAGUE_LEAGUE_KEY || defaultLeagueKey);
   const filePath = path.resolve(getArg("--file", defaultReviewPath));
@@ -935,7 +806,14 @@ async function main() {
   process.exitCode = 1;
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = {
+  collectResultsAliases,
+  periodForStage,
+};

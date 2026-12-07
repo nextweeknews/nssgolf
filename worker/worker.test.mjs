@@ -195,64 +195,90 @@ test("requires a Supabase user token for tournament result writes", async () => 
   assert.equal(upstreamCalled, false);
 });
 
+// A published Lightning Cup edition as published_tournament_results returns it:
+// match 1 between two linked players, match 33 fed by the winners of 1 and 2.
+function publishedLightningCup() {
+  return {
+    stages: [{ id: 5, stage_key: "bracket" }, { id: 6, stage_key: "seeds" }],
+    entrants: [
+      { id: 11, display_name: "Player One", discord_user_id: "930000000000000001" },
+      { id: 12, display_name: "Administrator", discord_user_id: "930000000000000003" },
+      { id: 13, display_name: "Unlinked Player", discord_user_id: null },
+    ],
+    matches: [
+      { id: 101, stage_id: 5, match_number: 1 },
+      { id: 102, stage_id: 5, match_number: 2 },
+      { id: 133, stage_id: 5, match_number: 33 },
+      { id: 201, stage_id: 6, match_number: 1 },
+    ],
+    bracket_state: [
+      { match_id: 101, a_entrant_id: 11, b_entrant_id: 12 },
+      { match_id: 102, a_entrant_id: 13, b_entrant_id: null, b_is_bye: true },
+      { match_id: 133, a_entrant_id: 12, b_entrant_id: 13 },
+      { match_id: 201, a_entrant_id: 13, b_entrant_id: 13 },
+    ],
+  };
+}
+
 test("writes Lightning Cup match state only through the verified Worker path", async () => {
-  const { env } = makeEnv();
+  const { env } = makeEnv({ bindings: { GOOGLE_API_KEY: undefined } });
   const savedAt = "2026-08-17T12:00:00.000Z";
   const matchState = { version:1, sets:[{}, {}, {}], history:[], undoStack:[] };
+  const competitorCalls = [];
 
   globalThis.fetch = async (input, init = {}) => {
     const upstreamUrl = new URL(String(input));
+    assert.equal(upstreamUrl.hostname, "project.supabase.co");
     if (upstreamUrl.pathname.endsWith("/get_my_discord_actor")) {
       assert.equal(init.headers.Authorization, "Bearer user-token");
       return Response.json([TEST_ADMIN_ACTOR]);
     }
-    if (upstreamUrl.hostname === "sheets.googleapis.com") {
-      const range = decodeURIComponent(upstreamUrl.pathname.split("/values/").at(-1));
-      if (range === "Bracket!A:T") {
-        return Response.json({ values: [
-          ["Match ID"],
-          ["1", "R64", "1", "1", "Player One", "", "2", "Administrator"],
-        ] });
-      }
-      if (range === "Seeds!C:E") {
-        return Response.json({ values: [
-          ["Player One", "", "930000000000000001"],
-          ["Administrator", "", "930000000000000003"],
-        ] });
-      }
+    if (upstreamUrl.pathname.endsWith("/published_tournament_results")) {
+      assert.equal(init.headers.apikey, "test-publishable-key");
+      assert.equal(init.headers.Authorization, undefined);
+      assert.deepEqual(JSON.parse(init.body), { p_competition: "lightningcup", p_edition: "2026" });
+      return Response.json(publishedLightningCup());
     }
     if (upstreamUrl.pathname.endsWith("/upsert_lightning_cup_match_state")) {
       assert.equal(init.headers.apikey, "test-secret-key");
       assert.equal(init.headers.Authorization, undefined);
       assert.equal(init.headers["X-NSSGolf-Actor-User-Id"], TEST_ADMIN_ACTOR.actor_user_id);
-      assert.deepEqual(JSON.parse(init.body), {
-        p_actor_user_id: TEST_ADMIN_ACTOR.actor_user_id,
-        p_match_id: 1,
-        p_state: matchState,
-        p_competitor_discord_user_ids: ["930000000000000001", "930000000000000003"],
-      });
-      return Response.json([{ match_id:1, state:matchState, updated_at:savedAt }]);
+      const body = JSON.parse(init.body);
+      competitorCalls.push([body.p_match_id, body.p_competitor_discord_user_ids]);
+      assert.equal(body.p_actor_user_id, TEST_ADMIN_ACTOR.actor_user_id);
+      assert.deepEqual(body.p_state, matchState);
+      return Response.json([{ match_id:body.p_match_id, state:matchState, updated_at:savedAt }]);
     }
     throw new Error(`Unexpected upstream request: ${upstreamUrl}`);
   };
 
-  const response = await worker.fetch(
+  const save = (matchId) => worker.fetch(
     new Request("https://worker.example/lightningcup/match-state", {
       method:"POST",
       headers:{ Authorization:"Bearer user-token", "Content-Type":"application/json" },
-      body:JSON.stringify({ matchId:1, state:matchState }),
+      body:JSON.stringify({ matchId, state:matchState }),
     }),
     env,
   );
 
+  const response = await save(1);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Cache-Control"), "no-store");
   assert.deepEqual(await response.json(), { match_id:1, state:matchState, updated_at:savedAt });
+
+  // A later round takes its players from the resolved bracket; a player with
+  // no linked Discord account is not a verified competitor.
+  assert.equal((await save(33)).status, 200);
+  assert.deepEqual(competitorCalls, [
+    [1, ["930000000000000001", "930000000000000003"]],
+    [33, ["930000000000000003"]],
+  ]);
 });
 
-test("rejects ambiguous Lightning Cup competitor names before the secret RPC", async () => {
+test("rejects unverifiable Lightning Cup matches before the secret RPC", async () => {
   const { env } = makeEnv();
   const matchState = { version:1, sets:[{}, {}, {}], history:[], undoStack:[] };
+  let published = publishedLightningCup();
   let secretRpcCalled = false;
 
   globalThis.fetch = async (input) => {
@@ -260,21 +286,8 @@ test("rejects ambiguous Lightning Cup competitor names before the secret RPC", a
     if (upstreamUrl.pathname.endsWith("/get_my_discord_actor")) {
       return Response.json([TEST_ADMIN_ACTOR]);
     }
-    if (upstreamUrl.hostname === "sheets.googleapis.com") {
-      const range = decodeURIComponent(upstreamUrl.pathname.split("/values/").at(-1));
-      if (range === "Bracket!A:T") {
-        return Response.json({ values: [
-          ["Match ID"],
-          ["1", "R64", "1", "1", "Same Name", "", "2", "Administrator"],
-        ] });
-      }
-      if (range === "Seeds!C:E") {
-        return Response.json({ values: [
-          ["Same Name", "", "930000000000000001"],
-          ["same name", "", "930000000000000002"],
-          ["Administrator", "", "930000000000000003"],
-        ] });
-      }
+    if (upstreamUrl.pathname.endsWith("/published_tournament_results")) {
+      return Response.json(published);
     }
     if (upstreamUrl.pathname.endsWith("/upsert_lightning_cup_match_state")) {
       secretRpcCalled = true;
@@ -282,19 +295,31 @@ test("rejects ambiguous Lightning Cup competitor names before the secret RPC", a
     throw new Error(`Unexpected upstream request: ${upstreamUrl}`);
   };
 
-  const response = await worker.fetch(
+  const save = (matchId) => worker.fetch(
     new Request("https://worker.example/lightningcup/match-state", {
       method:"POST",
       headers:{ Authorization:"Bearer user-token", "Content-Type":"application/json" },
-      body:JSON.stringify({ matchId:1, state:matchState }),
+      body:JSON.stringify({ matchId, state:matchState }),
     }),
     env,
   );
 
+  // Match 7 is not in the bracket.
+  let response = await save(7);
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error:"That Lightning Cup match does not exist." });
+
+  // Two bracket matches with one number.
+  published.matches.push({ id: 199, stage_id: 5, match_number: 1 });
+  response = await save(1);
   assert.equal(response.status, 502);
-  assert.deepEqual(await response.json(), {
-    error:"The Lightning Cup sheet has an ambiguous competitor name.",
-  });
+  assert.deepEqual(await response.json(), { error:"The Lightning Cup results have an ambiguous match ID." });
+
+  // An edition that is not published reads as null.
+  published = null;
+  response = await save(1);
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error:"Unable to verify the Lightning Cup competitors." });
   assert.equal(secretRpcCalled, false);
 });
 

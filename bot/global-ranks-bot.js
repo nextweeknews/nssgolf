@@ -2157,7 +2157,7 @@ async function loadCurrentSuperLeagueSeason() {
 
 async function buildSuperLeagueDisplayMessage() {
   const seasonNumber = await loadCurrentSuperLeagueSeason();
-  const divisions = await loadSuperLeagueStandings(seasonNumber);
+  const divisions = await loadSuperLeagueStandings(seasonNumber, { supabase });
   const images = await buildLeaderboardImages(divisions, seasonNumber);
   return {
     ...buildSuperLeagueMessagePayload(seasonNumber),
