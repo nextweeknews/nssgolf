@@ -1,20 +1,43 @@
-// Read-only relay behind `npm run dev:live`.
+// Read-only relay behind `npm run dev:live` and `npm run dev:owner`.
 //
 // The production view gives its pages this server as their Supabase address. The relay passes on
-// only anonymous Data API reads, and only as GET or HEAD. PostgREST runs those in a read-only
-// transaction, so a relayed call that tried to write is refused by the database itself.
+// only Data API reads, and only as GET or HEAD. PostgREST runs those in a read-only transaction,
+// so a relayed call that tried to write is refused by the database itself.
+//
+// `dev:live` passes on anonymous reads only. `dev:owner` also relays Discord sign-in, and hands a
+// production session to the page only when it belongs to one configured Discord account; that
+// account's reads carry its session, so admin pages show what production shows the owner.
+//
+// Both views also read Pro League team logos an admin uploaded to the public `team-logos` bucket,
+// anonymously and as GET or HEAD only, one file at a time by its exact upload name. Every other
+// Storage path, including uploads, is refused.
 
 export const productionViewPath = "/__local/production";
 
 const maxBodyBytes = 64 * 1024;
 const dataPath = /^\/rest\/v1\/(?:rpc\/)?[A-Za-z_]\w*$/;
+// The public URL of an uploaded team logo: `<team id>/<uuid>.png` in the `team-logos` bucket.
+const teamLogoPath = /^\/storage\/v1\/object\/public\/team-logos\/[0-9]+\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$/;
 const publishableKey = /^sb_publishable_[\w-]+$/;
 const requestHeaders = ["accept", "accept-profile", "prefer", "range", "range-unit"];
 const responseHeaders = ["content-type", "content-range"];
+const imageHeaders = ["content-type", "etag", "last-modified"];
+const discordUserId = /^\d{15,25}$/;
+const sessionToken = /^Bearer (eyJ[\w-]*\.[\w-]+\.[\w-]+)$/;
+const ownerCheckMs = 60 * 1000;
 
 function refuse(response, statusCode, message) {
   response.writeHead(statusCode, { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" });
-  response.end(JSON.stringify({ message }));
+  // Auth clients read `error_description`; the Data API client reads `message`.
+  response.end(JSON.stringify({ message, error_description: message }));
+}
+
+// True only for a user whose linked Discord identity is the owner's.
+export function isOwnerUser(user, ownerDiscordId) {
+  if (!discordUserId.test(ownerDiscordId) || !Array.isArray(user?.identities)) return false;
+  return user.identities.some(identity => identity?.provider === "discord" &&
+    [identity.id, identity.provider_id, identity.identity_data?.provider_id, identity.identity_data?.sub]
+      .some(value => String(value ?? "") === ownerDiscordId));
 }
 
 async function readArguments(request) {
@@ -35,11 +58,173 @@ async function readArguments(request) {
 }
 
 // `path` is the request path after `productionViewPath`; `search` is its query string.
-export function createProductionRelay({ upstream, fetchUpstream = fetch }) {
+// With `ownerDiscordId`, the relay also offers Discord sign-in to that one account.
+export function createProductionRelay({ upstream, fetchUpstream = fetch, ownerDiscordId = "" }) {
   const origin = new URL(upstream).origin;
+  const owner = String(ownerDiscordId ?? "").trim();
+  if (owner && !discordUserId.test(owner)) throw new Error("The owner must be a numeric Discord user ID.");
+  const checkedSessions = new Map();
+
+  const send = (target, options) => fetchUpstream(target, { redirect: "error", signal: AbortSignal.timeout(15000), ...options });
+
+  async function pass(response, result, { headOnly = false, headers = responseHeaders } = {}) {
+    const body = Buffer.from(await result.arrayBuffer());
+    const forwarded = { "Cache-Control": "no-store" };
+    for (const name of headers) {
+      const value = result.headers.get(name);
+      if (value) forwarded[name] = value;
+    }
+    response.writeHead(result.status, forwarded);
+    response.end(headOnly ? undefined : body);
+  }
+
+  async function revoke(key, accessToken) {
+    try {
+      await send(new URL("/auth/v1/logout?scope=local", origin), {
+        method: "POST", headers: { apikey: key, Authorization: `Bearer ${accessToken}` },
+      });
+    } catch {
+      // The session stays unused: its tokens never reach the page.
+    }
+  }
+
+  // "owner", "other" or "invalid"; production being unreachable throws.
+  async function sessionOwner(key, token) {
+    const now = Date.now();
+    const known = checkedSessions.get(token);
+    if (known && known.until > now) return known.result;
+    const result = await send(new URL("/auth/v1/user", origin), {
+      method: "GET", headers: { apikey: key, Authorization: `Bearer ${token}` },
+    });
+    if (result.status >= 500) throw new Error("Production Auth failed.");
+    const user = result.ok ? await result.json().catch(() => null) : null;
+    const verdict = !result.ok ? "invalid" : isOwnerUser(user, owner) ? "owner" : "other";
+    if (verdict !== "invalid") {
+      for (const [stored, entry] of checkedSessions) if (entry.until <= now) checkedSessions.delete(stored);
+      if (checkedSessions.size >= 100) checkedSessions.clear();
+      checkedSessions.set(token, { result: verdict, until: now + ownerCheckMs });
+    }
+    return verdict;
+  }
+
+  async function relayAuth(request, response, path, search) {
+    const method = request.method ?? "";
+    const query = new URLSearchParams(search);
+    if (path === "/auth/v1/authorize" && method === "GET") {
+      // The browser is sent to production's Discord sign-in, which returns it to this server's callback.
+      let back;
+      try {
+        back = new URL(query.get("redirect_to") ?? "");
+      } catch {
+        back = null;
+      }
+      if (query.get("provider") !== "discord" || back?.origin !== `http://${request.headers.host}`) {
+        refuse(response, 403, "The owner view signs in with Discord and returns to this server only.");
+        return;
+      }
+      response.writeHead(302, { "Cache-Control": "no-store", Location: new URL(`/auth/v1/authorize${search}`, origin).toString() });
+      response.end();
+      return;
+    }
+
+    const key = String(request.headers.apikey ?? "");
+    if (!publishableKey.test(key)) {
+      refuse(response, 403, "The owner view accepts a publishable key only.");
+      return;
+    }
+    const token = sessionToken.exec(String(request.headers.authorization ?? ""))?.[1];
+    try {
+      if (path === "/auth/v1/token" && method === "POST" && ["pkce", "refresh_token"].includes(query.get("grant_type"))) {
+        let body;
+        try {
+          body = await readArguments(request);
+        } catch {
+          if (!response.destroyed) refuse(response, 400, "The request body could not be read.");
+          return;
+        }
+        if (!body) {
+          refuse(response, 400, "The sign-in request must be a JSON object under 64 KB.");
+          return;
+        }
+        const target = new URL(path, origin);
+        target.search = `?grant_type=${query.get("grant_type")}`;
+        const result = await send(target, {
+          method: "POST", headers: { apikey: key, "Content-Type": "application/json" }, body: JSON.stringify(body),
+        });
+        if (!result.ok) {
+          await pass(response, result);
+          return;
+        }
+        const session = await result.json().catch(() => null);
+        if (!isOwnerUser(session?.user, owner)) {
+          if (typeof session?.access_token === "string") await revoke(key, session.access_token);
+          refuse(response, 403, "This development server accepts only its owner's Discord account.");
+          return;
+        }
+        response.writeHead(200, { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" });
+        response.end(JSON.stringify(session));
+        return;
+      }
+      if (path === "/auth/v1/user" && method === "GET" && token) {
+        const result = await send(new URL(path, origin), {
+          method: "GET", headers: { apikey: key, Authorization: `Bearer ${token}` },
+        });
+        if (!result.ok) {
+          await pass(response, result);
+          return;
+        }
+        const user = await result.json().catch(() => null);
+        if (!isOwnerUser(user, owner)) {
+          refuse(response, 403, "This development server accepts only its owner's Discord account.");
+          return;
+        }
+        response.writeHead(200, { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" });
+        response.end(JSON.stringify(user));
+        return;
+      }
+      if (path === "/auth/v1/logout" && method === "POST" && token) {
+        const scope = query.get("scope");
+        const target = new URL(path, origin);
+        if (["global", "local", "others"].includes(scope)) target.search = `?scope=${scope}`;
+        checkedSessions.delete(token);
+        await pass(response, await send(target, { method: "POST", headers: { apikey: key, Authorization: `Bearer ${token}` } }));
+        return;
+      }
+    } catch {
+      if (!response.headersSent) refuse(response, 502, "Production could not be reached.");
+      return;
+    }
+    refuse(response, 403, "The owner view offers Discord sign-in, session refresh, sign-out and reads only.");
+  }
+
   return async function relay(request, response, path, search = "") {
+    if (owner && path.startsWith("/auth/v1/")) {
+      await relayAuth(request, response, path, search);
+      return;
+    }
+    if (teamLogoPath.test(path)) {
+      // A public file: no key, session or cookie is sent on, and nothing is written.
+      if (!["GET", "HEAD"].includes(request.method ?? "")) {
+        refuse(response, 405, "Team logos are read-only here.");
+        return;
+      }
+      try {
+        const result = await send(new URL(path, origin), { method: request.method === "HEAD" ? "HEAD" : "GET" });
+        const type = result.headers.get("content-type") ?? "";
+        if (result.ok && !/^image\/png\b/i.test(type)) {
+          refuse(response, 502, "Production returned something other than a PNG logo.");
+          return;
+        }
+        await pass(response, result, { headOnly: request.method === "HEAD", headers: imageHeaders });
+      } catch {
+        if (!response.headersSent) refuse(response, 502, "Production could not be reached.");
+      }
+      return;
+    }
     if (!dataPath.test(path)) {
-      refuse(response, 403, "The production view reads public data only. Sign-in, storage and realtime are unavailable here; use `npm run dev` for those.");
+      refuse(response, 403, owner
+        ? "The owner view is read-only. Storage, other than team logos, and realtime are unavailable here."
+        : "The production view reads public data only. Sign-in, storage other than team logos, and realtime are unavailable here; use `npm run dev` for those.");
       return;
     }
     const method = request.method ?? "";
@@ -52,6 +237,28 @@ export function createProductionRelay({ upstream, fetchUpstream = fetch }) {
     if (!publishableKey.test(key)) {
       refuse(response, 403, "The production view accepts a publishable key only.");
       return;
+    }
+
+    // In the owner view a signed-in page's reads carry its session, once it is known to be the owner's.
+    let authorization;
+    const token = owner ? sessionToken.exec(String(request.headers.authorization ?? ""))?.[1] : undefined;
+    if (token) {
+      let verdict;
+      try {
+        verdict = await sessionOwner(key, token);
+      } catch {
+        refuse(response, 502, "Production could not be reached.");
+        return;
+      }
+      if (verdict === "invalid") {
+        refuse(response, 401, "The session has expired or was signed out.");
+        return;
+      }
+      if (verdict !== "owner") {
+        refuse(response, 403, "This development server accepts only its owner's Discord account.");
+        return;
+      }
+      authorization = `Bearer ${token}`;
     }
 
     const target = new URL(path, origin);
@@ -86,28 +293,17 @@ export function createProductionRelay({ upstream, fetchUpstream = fetch }) {
       }
     }
 
-    // The visitor's session token and cookies are never sent on: every read is anonymous.
+    // Cookies, and any session other than the verified owner's, are never sent on.
     const headers = { apikey: key };
+    if (authorization) headers.Authorization = authorization;
     for (const name of requestHeaders) {
       if (request.headers[name]) headers[name] = request.headers[name];
     }
     try {
-      const result = await fetchUpstream(target, {
-        method: method === "HEAD" ? "HEAD" : "GET",
-        headers,
-        redirect: "error",
-        signal: AbortSignal.timeout(15000),
-      });
-      const body = Buffer.from(await result.arrayBuffer());
-      const forwarded = { "Cache-Control": "no-store" };
-      for (const name of responseHeaders) {
-        const value = result.headers.get(name);
-        if (value) forwarded[name] = value;
-      }
-      response.writeHead(result.status, forwarded);
-      response.end(method === "HEAD" ? undefined : body);
+      const result = await send(target, { method: method === "HEAD" ? "HEAD" : "GET", headers });
+      await pass(response, result, { headOnly: method === "HEAD" });
     } catch {
-      refuse(response, 502, "Production could not be reached.");
+      if (!response.headersSent) refuse(response, 502, "Production could not be reached.");
     }
   };
 }
