@@ -6,7 +6,12 @@ const { createClient } = require("@supabase/supabase-js");
 const { Client, GatewayIntentBits, PermissionFlagsBits } = require("discord.js");
 
 const token = process.env.DISCORD_BOT_TOKEN;
-const guildId = process.env.DISCORD_GUILD_ID;
+const { NSSR_GUILD_ID } = require("./discord-servers");
+const scanNssr = process.argv.includes("--nssr");
+const guildId = scanNssr ? NSSR_GUILD_ID : process.env.DISCORD_GUILD_ID;
+if (!scanNssr && guildId === NSSR_GUILD_ID) {
+  throw new Error("Use --nssr to scan the NSSR server. DISCORD_GUILD_ID belongs to NSS Golf.");
+}
 const supabaseUrl = process.env.NSSGOLF_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseServiceRoleKey =
   process.env.NSSGOLF_SUPABASE_SERVICE_ROLE_KEY ||
@@ -74,7 +79,7 @@ function assertSupabaseElevatedKey(keyValue) {
 assertSupabaseElevatedKey(supabaseServiceRoleKey);
 
 const outputDir = path.join(__dirname, "output");
-const outputPath = path.join(outputDir, "members.json");
+const outputPath = path.join(outputDir, scanNssr ? "nssr-members.json" : "members.json");
 const chunkSize = 500;
 const missingTableMessage =
   "Apply the repository Supabase migrations to the project used by NSSGOLF_SUPABASE_URL, then rerun this workflow.";
@@ -124,6 +129,8 @@ function memberSummary(member, guild) {
     nickname: member.nickname,
     avatarUrl: member.user.displayAvatarURL({ size: 256, extension: "png" }),
     serverAvatarUrl: member.displayAvatarURL({ size: 256, extension: "png" }),
+    canManageNssrRanks: scanNssr && (member.permissions.has(PermissionFlagsBits.Administrator)
+      || member.roles.cache.has(process.env.NSSR_DISCORD_ADMIN_ROLE_ID)),
     roles: roleSummary(member, guild),
     joinedAt: member.joinedAt ? member.joinedAt.toISOString() : null,
   };
@@ -241,6 +248,19 @@ async function syncMembersToSupabase(guild, members, scannedAt) {
     }
   }
 
+  const counts = { memberCount: memberRows.length, roleCount: roleRows.length, memberRoleCount: memberRoleRows.length };
+  if (scanNssr) {
+    const { error } = await supabase.rpc("sync_nssr_discord_members", {
+      p_scanned_at: scannedAt,
+      p_members: memberRows,
+      p_roles: roleRows,
+      p_assignments: memberRoleRows,
+      p_rank_admin_ids: members.filter(member => member.canManageNssrRanks).map(member => member.id),
+    });
+    if (error) throwSupabaseError("NSSR member scan failed", error);
+    return counts;
+  }
+
   const { error: markStaleError } = await supabase
     .from("discord_guild_members")
     .update({ is_current_member: false, last_scanned_at: scannedAt })
@@ -282,11 +302,7 @@ async function syncMembersToSupabase(guild, members, scannedAt) {
     throwSupabaseError("guild sync completion failed", completeSyncError);
   }
 
-  return {
-    memberCount: memberRows.length,
-    roleCount: roleRows.length,
-    memberRoleCount: memberRoleRows.length,
-  };
+  return counts;
 }
 
 client.once("ready", async () => {

@@ -146,6 +146,11 @@
         <div class="records-grid site-grid cols-3" id="records-grid" aria-live="polite"></div>
       </div>
       <div class="records-tabs-content site-band" id="records-panel-global-ranks" role="tabpanel" data-records-panel="global-ranks" aria-labelledby="records-tab-global-ranks">
+        <label>Discord server
+          <select id="rank-server" aria-label="Global rank server">
+            <option value="nss">NSS Golf</option><option value="nssr">NSSR</option>
+          </select>
+        </label>
         <div class="records-grid site-grid cols-3" id="global-ranks-grid" aria-live="polite"></div>
       </div>
     </div>
@@ -196,6 +201,16 @@
       },
     ];
 
+    const isNssr = new URLSearchParams(location.search).get("server") === "nssr";
+    const serverSelect = document.getElementById("rank-server");
+    serverSelect.value = isNssr ? "nssr" : "nss";
+    serverSelect.addEventListener("change", () => {
+      const url = new URL(location.href);
+      url.searchParams.set("view", "global-ranks");
+      if(serverSelect.value === "nssr") url.searchParams.set("server", "nssr");
+      else url.searchParams.delete("server");
+      location.assign(url);
+    });
     const GLOBAL_RANK_GROUPS = [
       { title: GLOBAL_RANK_FIELD_LABELS.current_global_rank, key: "current_global_rank", rankOrder: GLOBAL_RANKS_WITH_CS },
       { title: GLOBAL_RANK_FIELD_LABELS.max_global_rank_no_cs, key: "max_global_rank_no_cs", rankOrder: GLOBAL_RANKS_NO_CS },
@@ -271,6 +286,11 @@
       const { data: sessionData } = await supabase.auth.getSession();
       if(!sessionData?.session?.user) return emptyContext;
 
+      if(isNssr){
+        const { data, error } = await supabase.rpc("is_nssr_rank_admin");
+        if(error) throw error;
+        return { isAdmin: data === true };
+      }
       let user = sessionData.session.user;
       try{
         const { data: userData, error } = await supabase.auth.getUser();
@@ -509,10 +529,13 @@
         const isHidden = !!options.isHidden?.(member);
         if(isHidden) item.classList.add("is-hidden-rank");
 
-        const link = document.createElement("a");
+        const showProfile = !(isNssr && rankKey);
+        const link = document.createElement(showProfile ? "a" : "span");
         link.className = "member-link";
-        link.href = `/player.html?id=${encodeURIComponent(member.discord_user_id)}`;
-        link.setAttribute("aria-label", `View ${playerNameFor(member)} profile`);
+        if(showProfile){
+          link.href = `/player.html?id=${encodeURIComponent(member.discord_user_id)}`;
+          link.setAttribute("aria-label", `View ${playerNameFor(member)} profile`);
+        }
 
         const avatar = document.createElement("img");
         avatar.className = "member-avatar";
@@ -607,18 +630,13 @@
     }
 
     async function loadGlobalRankModeration(){
-      try{
-        const { data, error } = await supabase
-          .from("player_global_rank_moderation")
-          .select("discord_user_id,rank_key");
-        if(error) throw error;
-        return new Set((data || [])
-          .filter(row => GLOBAL_RANK_FIELD_KEYS.includes(row.rank_key))
-          .map(row => moderationKey(row.discord_user_id, row.rank_key)));
-      }catch(error){
-        console.warn("Unable to load global rank moderation", error);
-        return new Set();
-      }
+      const { data, error } = await supabase
+        .from(isNssr ? "nssr_global_rank_moderation" : "player_global_rank_moderation")
+        .select("discord_user_id,rank_key");
+      if(error) throw error;
+      return new Set((data || [])
+        .filter(row => GLOBAL_RANK_FIELD_KEYS.includes(row.rank_key))
+        .map(row => moderationKey(row.discord_user_id, row.rank_key)));
     }
 
     async function toggleGlobalRankModeration(discordId, rankKey, shouldHide, adminContext){
@@ -628,11 +646,20 @@
 
       const label = GLOBAL_RANK_FIELD_LABELS[rankKey] || "self-reported rank";
       try{
-        await setAdminVisibility(supabase, {
-          surfaceKey:"global-ranks",
-          targetKey:`${cleanDiscordId}:${rankKey}`,
-          hidden:shouldHide,
-        });
+        if(isNssr){
+          const moderation = supabase.from("nssr_global_rank_moderation");
+          const query = shouldHide
+            ? moderation.insert({ discord_user_id: cleanDiscordId, rank_key: rankKey })
+            : moderation.delete().eq("discord_user_id", cleanDiscordId).eq("rank_key", rankKey);
+          const { error } = await query;
+          if(error && !(shouldHide && error.code === "23505")) throw error;
+        }else{
+          await setAdminVisibility(supabase, {
+            surfaceKey:"global-ranks",
+            targetKey:`${cleanDiscordId}:${rankKey}`,
+            hidden:shouldHide,
+          });
+        }
 
         await loadGlobalRanks(adminContext);
         statusEl.hidden = false;
@@ -694,6 +721,11 @@
         fragment.appendChild(section);
       }
 
+      if(!fragment.childElementCount){
+        const empty = document.createElement("p");
+        empty.textContent = `No global ranks have been posted for ${isNssr ? "NSSR" : "NSS Golf"}.`;
+        fragment.appendChild(empty);
+      }
       globalRanksGridEl.appendChild(fragment);
       syncRecordsLayout();
     }
@@ -748,7 +780,7 @@
 
     async function loadGlobalRanks(adminContext = currentAdminContext){
       const settingsRes = await supabase
-        .from("player_settings")
+        .from(isNssr ? "nssr_player_ranks" : "player_settings")
         .select("discord_user_id,current_global_rank,max_global_rank_no_cs,max_global_rank_cs");
 
       if(settingsRes.error) throw settingsRes.error;
@@ -767,7 +799,7 @@
       let members = [];
       if(memberIds.length){
         const membersRes = await supabase
-          .from("discord_guild_members")
+          .from(isNssr ? "nssr_discord_guild_members" : "discord_guild_members")
           .select("discord_user_id,username,display_name,avatar_url,server_avatar_url")
           .in("discord_user_id", memberIds)
           .eq("is_current_member", true);
