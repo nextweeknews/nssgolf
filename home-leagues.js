@@ -1,5 +1,5 @@
 import { normalizeSheetStandings, scoreLabel, proLeaguePlayerTeams } from "/home-leagues-data.mjs?v=7524437d6757";
-import { escapeHtml, replaceBrokenAvatars } from "/ranked/table.mjs?v=251372d1eee5";
+import { escapeHtml, replaceBrokenAvatars } from "/ranked/table.mjs?v=c8e3e06aee57";
 import { buildHeadToHeadByDivision, rankSeasonDivision, superLeagueLegendHtml, hasSuperLeaguePlayoffs } from "/superleague/standings.mjs?v=df92d09049c5";
 import { readSuperLeagueSeason } from "/superleague/published-results.mjs";
 import { readProLeagueRange } from "/proleague/published-results.mjs";

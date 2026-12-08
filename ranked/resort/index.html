@@ -6,8 +6,8 @@
   <title>NSSR Golf ranked standings</title>
   <link rel="icon" href="/logos/golf.png">
   <link rel="stylesheet" href="/site-theme.css?v=bc545646506e">
-  <link rel="stylesheet" href="/ranked/rankings.css?v=9e4a39024001">
-  <link rel="stylesheet" href="/site-topbar.css?v=98b661283faa">
+  <link rel="stylesheet" href="/ranked/rankings.css?v=acfc2d904fa6">
+  <link rel="stylesheet" href="/site-topbar.css?v=7f1fdc0c14e4">
 </head>
 <body class="site-page ranking-page" data-theme="ranked" data-game="resort">
   <header class="topbar"><div class="topbar-inner"><div class="brand">
@@ -21,14 +21,27 @@
         <h1 class="site-banner-headline">NSSR Ranked League <img class="ranking-game-mark" src="/logos/nssr-golf-circle.svg" alt="" width="28" height="28"> <span id="ranking-headline">Season</span></h1>
         <p id="round-score-status" role="status"></p>
       </div>
-      <div class="site-banner-actions">
-        <p id="qualification-note" class="qualifier-note">Qualify for Resort World Trophy</p>
+    </header>
+    <div class="ranking-toolbar">
+      <p id="ranking-count" class="ranking-sr-only" role="status"></p>
+      <label class="ranking-search">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.75" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <input id="player-search" class="site-input" type="search" placeholder="Search players" aria-label="Search players" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="ranking-toolbar-controls">
+        <p id="ranking-season-dates" class="ranking-season-dates"></p>
         <label class="site-field"><span class="site-field-label">Season</span><select id="ranking-season" class="site-select" aria-label="Ranked season"></select></label>
       </div>
-    </header>
-    <div id="season-table" class="season-table site-band is-flush" aria-busy="true">Loading standings…</div>
+    </div>
+    <div class="ranking-layout">
+      <div id="season-table" class="season-table site-band is-flush" aria-busy="true"><p class="ranking-sr-only">Loading standings…</p></div>
+      <aside class="recent-matches" aria-labelledby="recent-matches-title">
+        <h2 id="recent-matches-title" class="recent-matches-title">Recent matches</h2>
+        <div id="recent-matches" aria-busy="true"><p class="ranking-sr-only">Loading matches…</p></div>
+      </aside>
+    </div>
   </main>
-  <script type="module" src="/site-topbar.js?v=f8045482cbe1"></script>
-  <script type="module" src="/ranked/page.mjs?v=6b66e3ff4e87"></script>
+  <script type="module" src="/site-topbar.js?v=de985d8e8557"></script>
+  <script type="module" src="/ranked/page.mjs?v=e00e7b1f9eec"></script>
 </body>
 </html>

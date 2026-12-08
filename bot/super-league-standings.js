@@ -629,6 +629,21 @@ async function buildLeaderboardImages(divisions, seasonNumber) {
   ];
 }
 
+// Display operations run serially. Reuse only the last set of compressed PNGs
+// so an unchanged five-minute refresh doesn't allocate new native render buffers.
+function createLeaderboardImageLoader(render = buildLeaderboardImages) {
+  let previousKey;
+  let images;
+  return async (divisions, seasonNumber) => {
+    const key = JSON.stringify([seasonNumber, divisions]);
+    if (key !== previousKey) {
+      images = await render(divisions, seasonNumber);
+      previousKey = key;
+    }
+    return images;
+  };
+}
+
 function buildMessagePayload(seasonNumber, now = new Date()) {
   const timestamp = Math.floor(now.getTime() / 1000);
   const descriptions = [
@@ -675,6 +690,7 @@ module.exports = {
   buildHeadToHeadByDivision,
   buildLeaderboardImages,
   buildMessagePayload,
+  createLeaderboardImageLoader,
   findSuperLeagueDisplayMessageInPages,
   getDivisionRankHighlight,
   headToHeadRowsFromResults,

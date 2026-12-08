@@ -8,13 +8,14 @@ INSERT INTO public.discord_guild_members (
   username,
   global_name,
   display_name,
+  joined_at,
   is_current_member,
   last_scanned_at
 )
 VALUES
-  ('980000000000000001', '990000000000000001', 'local-admin', 'Avery Admin', 'Avery Admin', true, '2026-08-24T00:00:00Z'),
-  ('980000000000000001', '990000000000000002', 'local-player', 'Parker Player', 'Parker Player', true, '2026-08-24T00:00:00Z'),
-  ('980000000000000001', '990000000000000003', 'local-rival', 'Riley Rival', 'Riley Rival', true, '2026-08-24T00:00:00Z');
+  ('980000000000000001', '990000000000000001', 'local-admin', 'Avery Admin', 'Avery Admin', '2023-01-30T18:00:00Z', true, '2026-08-24T00:00:00Z'),
+  ('980000000000000001', '990000000000000002', 'local-player', 'Parker Player', 'Parker Player', '2023-03-14T18:00:00Z', true, '2026-08-24T00:00:00Z'),
+  ('980000000000000001', '990000000000000003', 'local-rival', 'Riley Rival', 'Riley Rival', '2024-06-02T18:00:00Z', true, '2026-08-24T00:00:00Z');
 
 INSERT INTO public.discord_roles (
   guild_id,
@@ -46,9 +47,31 @@ VALUES ('980000000000000001', '2026-08-24T00:00:00Z');
 
 -- Two identities shared with NSS Golf, with different nicknames and rank authority.
 SELECT public.sync_nssr_discord_members('2026-08-24T00:00:00Z',
-  '[{"guild_id":"1550493522451234847","discord_user_id":"990000000000000001","username":"local-admin","display_name":"Avery at NSSR","is_bot":false},
-    {"guild_id":"1550493522451234847","discord_user_id":"990000000000000002","username":"local-player","display_name":"Parker at NSSR","is_bot":false}]',
+  '[{"guild_id":"1550493522451234847","discord_user_id":"990000000000000001","username":"local-admin","display_name":"Avery at NSSR","is_bot":false,"joined_at":"2026-01-08T18:00:00Z"},
+    {"guild_id":"1550493522451234847","discord_user_id":"990000000000000002","username":"local-player","display_name":"Parker at NSSR","is_bot":false,"joined_at":"2026-01-20T18:00:00Z"}]',
   '[]', '[]', ARRAY['990000000000000002']);
+-- Qualified bests for one shared player and one NSSR-only player.
+INSERT INTO public.discord_roles (guild_id, role_id, name, position)
+VALUES ('980000000000000001', '1279495547727909005', '9 Holes -14', 1);
+INSERT INTO public.discord_member_roles (guild_id, discord_user_id, role_id)
+VALUES ('980000000000000001', '990000000000000002', '1279495547727909005');
+
+INSERT INTO public.nssr_discord_guild_members (guild_id, discord_user_id, username, display_name)
+VALUES ('1550493522451234847', '990000000000000004', 'local-resort', 'Remy Resort');
+INSERT INTO public.nssr_discord_roles (guild_id, role_id, name, position) VALUES
+  ('1550493522451234847', '1575367753521692692', 'Ranked -17 (WR Random-9s)', 1),
+  ('1550493522451234847', '1568282162480947305', '-26', 2),
+  ('1550493522451234847', '1568282244349698138', '-25', 3),
+  ('1550493522451234847', '1570343209845137478', '(WR) 74 Point Game', 4),
+  ('1550493522451234847', '1562947796741390426', '62 Point Game', 5),
+  ('1550493522451234847', '1572098402064273509', '(WR) BLIND -26', 6);
+INSERT INTO public.nssr_discord_member_roles (guild_id, discord_user_id, role_id) VALUES
+  ('1550493522451234847', '990000000000000002', '1575367753521692692'),
+  ('1550493522451234847', '990000000000000002', '1568282162480947305'),
+  ('1550493522451234847', '990000000000000002', '1568282244349698138'),
+  ('1550493522451234847', '990000000000000004', '1562947796741390426'),
+  ('1550493522451234847', '990000000000000004', '1572098402064273509');
+
 INSERT INTO public.nssr_player_ranks (discord_user_id, current_global_rank, max_global_rank_no_cs)
 VALUES ('990000000000000002', 'A25', 'A25');
 

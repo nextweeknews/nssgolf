@@ -2,13 +2,24 @@
 /* Solid site chrome: no translucent blur behind the top bar. */
 .topbar{background:#090e18;border-bottom-color:#222d42;-webkit-backdrop-filter:none;backdrop-filter:none}
 .events-sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+@media(max-width:1099.98px){
+  .home-dashboard-page .site-events-sidebar{display:block;padding:8px 16px}
+  .home-dashboard-page .site-events-sidebar nav{display:none}
+  .home-dashboard-page .events-community{display:flex;flex-wrap:wrap;gap:8px 16px}
+  .home-dashboard-page .events-discord{display:inline-flex;align-items:center;min-height:44px;color:var(--text,#d4e2f3);font-size:13px}
+}
 @media(min-width:1100px){
   body:has(.topbar){padding-left:232px}
   body:has(.topbar)>main{max-width:calc(100% - 32px)}
   body>.topbar{margin-left:-232px;z-index:30}
   .topbar .topbar-inner{max-width:none}
   /* Sidebar: one 32px row rhythm with a shared 36px label column (season or month), sized to fit a desktop screen without scrolling. */
-  .site-events-sidebar{display:flex;flex-direction:column;position:fixed;inset:var(--site-topbar-height,69px) auto 0 0;width:232px;overflow-y:auto;overscroll-behavior:contain;z-index:25;background:#090e18;border-right:1px solid #222d42;color:#d4e2f3;font-family:Inter,system-ui,-apple-system,sans-serif;padding:12px 10px;box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#23415b transparent}
+  /* Sticky like the top bar rather than fixed, so it moves with the page when scrolling bounces past the top.
+     It is the body's first box, pulled into the body's left padding and given a negative bottom margin
+     equal to its height, so it takes up no room; the body is at least a screen tall so it never runs out
+     of room to stick. */
+  body:has(>.site-events-sidebar){min-height:100vh}
+  .site-events-sidebar{display:flex;flex-direction:column;position:sticky;top:var(--site-topbar-height,69px);width:232px;height:calc(100vh - var(--site-topbar-height,69px));margin:0 0 calc(var(--site-topbar-height,69px) - 100vh) -232px;overflow-y:auto;overscroll-behavior:contain;z-index:25;background:#090e18;border-right:1px solid #222d42;color:#d4e2f3;font-family:Inter,system-ui,-apple-system,sans-serif;padding:12px 10px;box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#23415b transparent}
   .site-events-sidebar *{box-sizing:border-box}
   .site-events-sidebar nav{display:flex;flex-direction:column}
   .events-home{display:flex;align-items:center;gap:10px;min-height:36px;padding:0 10px;border-radius:8px;text-decoration:none;color:#bccde0;font-size:14px;font-weight:700;margin-bottom:14px}
@@ -31,8 +42,13 @@
   .site-events-sidebar .events-explore-heading{margin-top:14px}
   .events-utility{justify-content:space-between;color:#a9bed6;font-size:13px;font-weight:500}
   .events-utility>span{color:#56728f}
-  .events-discord{display:flex;align-items:center;gap:9px;color:#9fb4cf;text-decoration:none;font-size:12px;font-weight:600;margin-top:auto;padding:12px 10px 2px}
-  .events-discord img{opacity:.7}.events-discord>span{margin-left:auto}
+  /* Discord invitations in each game's league colours, styled like the homepage's league card headings:
+     its two colours mixed into the dark surface, an accent edge and white text. */
+  .events-community{display:grid;gap:8px;margin-top:auto;padding-top:14px}
+  .site-events-sidebar .events-discord{--from:#0281c9;--to:#16bac9;--edge:#0c9ec9;display:flex;align-items:center;gap:10px;min-height:46px;padding:8px 12px;border:1px solid color-mix(in srgb,var(--edge) 65%,transparent);border-radius:8px;background:linear-gradient(90deg,color-mix(in srgb,var(--from) 38%,#131b2a),color-mix(in srgb,var(--to) 24%,#131b2a));color:#fff;text-decoration:none;font-size:12px;font-weight:700;line-height:1.3}
+  .site-events-sidebar .events-discord.is-resort{--from:#ff3940;--to:#ff6c53;--edge:#ff5249}
+  .site-events-sidebar .events-discord:hover{border-color:var(--edge);background:linear-gradient(90deg,color-mix(in srgb,var(--from) 50%,#131b2a),color-mix(in srgb,var(--to) 34%,#131b2a));color:#fff}
+  .events-discord-icon{flex:none;width:20px;height:16px;background:#fff;-webkit-mask:url("/logos/discord.svg") center/contain no-repeat;mask:url("/logos/discord.svg") center/contain no-repeat}
 }
 
 [hidden]{
@@ -75,10 +91,6 @@
   object-fit: contain;
   display: block;
   pointer-events: none;
-}
-
-.topbar .discord-button{
-  display: none;
 }
 
 .topbar-auth-button{
