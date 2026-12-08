@@ -1962,8 +1962,17 @@ async function saveBrand(){
     await reloadAll();
     setMessage(`${edit.team.name} saved for every season and stage with that name.`, "success");
   }catch(error){
-    showBrandError(rpcErrorMessage(error));
-    if(isConflictError(error)) await reloadAll().catch(() => {});
+    if(isConflictError(error)){
+      brandDialog.close();
+      try{
+        await reloadAll();
+        setMessage("Another admin changed this team. Reopen Edit team info to review the latest branding and apply your changes.", "error");
+      }catch{
+        setMessage("Another admin changed this team. Reload the page to get its latest branding before editing again.", "error");
+      }
+    }else{
+      showBrandError(rpcErrorMessage(error));
+    }
   }finally{
     state.busy = false;
     brandSave.disabled = false;
