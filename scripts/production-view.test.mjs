@@ -228,11 +228,15 @@ test("the owner must be a numeric Discord user ID", () => {
 test("Discord sign-in is sent to production and must return to this server", async (t) => {
   const { origin, base, upstreamCalls } = await setupOwner(t);
   const back = encodeURIComponent(`${origin}/auth/callback?next=/admin/`);
-  const response = await fetch(`${base}/auth/v1/authorize?provider=discord&redirect_to=${back}&code_challenge=abc&code_challenge_method=s256`, { redirect: "manual" });
+  const challenge = "A".repeat(43);
+  const response = await fetch(`${base}/auth/v1/authorize?provider=discord&redirect_to=${back}&code_challenge=${challenge}&code_challenge_method=s256`, { redirect: "manual" });
   assert.equal(response.status, 302);
-  assert.equal(response.headers.get("location"), `https://example.supabase.co/auth/v1/authorize?provider=discord&redirect_to=${back}&code_challenge=abc&code_challenge_method=s256`);
+  assert.equal(response.headers.get("location"), `https://example.supabase.co/auth/v1/authorize?provider=discord&redirect_to=${back}&code_challenge=${challenge}&code_challenge_method=s256`);
   for (const query of [
-    `provider=github&redirect_to=${back}`,
+    `provider=discord&redirect_to=${back}`,
+    `provider=discord&redirect_to=${back}&code_challenge=short&code_challenge_method=s256`,
+    `provider=discord&redirect_to=${back}&code_challenge=${challenge}&code_challenge_method=plain`,
+    `provider=github&redirect_to=${back}&code_challenge=${challenge}&code_challenge_method=s256`,
     `provider=discord&redirect_to=${encodeURIComponent("https://example.com/auth/callback")}`,
     "provider=discord",
   ]) {

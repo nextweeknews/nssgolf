@@ -118,11 +118,18 @@ export function createProductionRelay({ upstream, fetchUpstream = fetch, ownerDi
       } catch {
         back = null;
       }
-      if (query.get("provider") !== "discord" || back?.origin !== `http://${request.headers.host}`) {
+      const challenge = query.get("code_challenge") ?? "";
+      if (query.get("provider") !== "discord" || back?.origin !== `http://${request.headers.host}` ||
+          !["127.0.0.1", "localhost"].includes(back.hostname) || !/^\/auth\/callback\/?$/.test(back.pathname) ||
+          !/^[a-zA-Z0-9_-]{43}$/.test(challenge) || query.get("code_challenge_method")?.toLowerCase() !== "s256") {
         refuse(response, 403, "The owner view signs in with Discord and returns to this server only.");
         return;
       }
-      response.writeHead(302, { "Cache-Control": "no-store", Location: new URL(`/auth/v1/authorize${search}`, origin).toString() });
+      const target = new URL("/auth/v1/authorize", origin);
+      target.search = new URLSearchParams({ provider: "discord", redirect_to: back.href,
+        code_challenge: challenge, code_challenge_method: "s256" }).toString();
+      if (query.has("scopes")) target.searchParams.set("scopes", query.get("scopes"));
+      response.writeHead(302, { "Cache-Control": "no-store", Location: target.toString() });
       response.end();
       return;
     }
