@@ -1246,7 +1246,7 @@
   <script type="module">
     import { createBrowserSupabaseClient } from "/auth/supabase-auth.js";
     import { readTournamentEdition } from "/tournament-results.mjs";
-    import { publishedBracket } from "/published-bracket.mjs";
+    import { CHAMPIONSHIP_ROUND_ORDER, championshipProjectionMatches } from "/gpi-championship-bracket.mjs";
     import { setAdminVisibility } from "/admin/admin-visibility.mjs?v=20260818-audited-hide";
     import { ADMIN_ROLE_ID } from "/settings-data.js";
 
@@ -1301,7 +1301,7 @@
     const GPI_HIDDEN_PLAYERS_TABLE = "gpi_hidden_players";
 
     const CHAMPIONSHIP_BRACKET = {
-      roundOrder:["R64", "R32", "R16", "R8", "R4", "Final"],
+      roundOrder:CHAMPIONSHIP_ROUND_ORDER,
     };
     const CHAMPIONSHIP_SERIES_GAMES = 3;
     const CHAMPIONSHIP_ROUND_LABELS = {
@@ -2840,32 +2840,6 @@
       `;
     }
 
-    function normalizeChampionshipRound(value){
-      const text = normalizeText(value);
-      const normalized = text.toLowerCase().replace(/[\s_-]+/g, "");
-      if(["r64", "roundof64", "64"].includes(normalized)) return "R64";
-      if(["r32", "roundof32", "32"].includes(normalized)) return "R32";
-      if(["r16", "roundof16", "16"].includes(normalized)) return "R16";
-      if(["r8", "roundof8", "quarterfinal", "quarterfinals", "qf", "8"].includes(normalized)) return "R8";
-      if(["r4", "roundof4", "semifinal", "semifinals", "sf", "4"].includes(normalized)) return "R4";
-      if(["f", "final", "finals", "championship"].includes(normalized)) return "Final";
-      return text;
-    }
-
-    function bracketSeed(value){
-      const text = normalizeText(value);
-      if(!text) return null;
-      const number = Number(text);
-      return Number.isFinite(number) ? number : text;
-    }
-
-    function bracketScore(value){
-      const text = normalizeText(value);
-      if(!text) return "";
-      const number = Number(text);
-      return Number.isFinite(number) ? String(number) : text;
-    }
-
     function slotIdentityKey(slot){
       const discordId = normalizeDiscordId(slot?.discordId);
       if(discordId) return `id:${discordId}`;
@@ -2873,36 +2847,9 @@
       return nameKey ? `name:${nameKey}` : "";
     }
 
-    function championshipBracketWinnerKey(match){
-      const topScore = Number(match?.top?.score);
-      const bottomScore = Number(match?.bottom?.score);
-      if(!Number.isFinite(topScore) || !Number.isFinite(bottomScore) || topScore === bottomScore) return "";
-      return slotIdentityKey(topScore > bottomScore ? match.top : match.bottom);
-    }
-
-    // The published World Championship bracket, the same one the Championship page shows.
     async function loadChampionshipBracketMatches(){
       const data = await readTournamentEdition("championship", "2026");
-      const slot = side => ({
-        seed:bracketSeed(side?.seed),
-        name:normalizeText(side?.name),
-        discordId:normalizeDiscordId(side?.discordId),
-        score:bracketScore(side?.score),
-      });
-      return publishedBracket(data, { gameKind:"round" }).map(published => {
-        const match = {
-          id:Number(published.id),
-          round:normalizeChampionshipRound(published.round),
-          top:slot(published.top),
-          bottom:slot(published.bottom),
-          winnerKey:"",
-        };
-        match.winnerKey = championshipBracketWinnerKey(match);
-        return match;
-      }).filter(match => (
-        Number.isFinite(match.id) &&
-        CHAMPIONSHIP_BRACKET.roundOrder.includes(match.round)
-      )).sort((left, right) => left.id - right.id);
+      return championshipProjectionMatches(data, slotIdentityKey);
     }
 
     function participantFromSlot(slot){

@@ -7,6 +7,10 @@ in section 6. Section 3 describes public reads for the eight tournament pages.
 Sections 1, 3, 4, 6 and 7 are the agreed design. Sections 2, 5, 8 and 9 describe what exists in this repository,
 and section 10 lists where the build differs from the draft design.
 
+## Player results
+
+The profile calls `published_player_results(p_discord_user_id, p_proleague_names)` once for its Pro League, World Cup, World Open and Lightning Cup history. Only published editions containing that player are included. The returned rows cover the player's own entrants, their teams and opponents, and the matches they played. Pro League names from active Discord aliases can match entrants that lack a Discord ID. An unknown player returns an empty list. When a Pro League Championship team has no final scores, opening Pro League history also reads its published bracket to resolve a finalist who advanced on semifinal scores.
+
 ## 1. What the sheets contain
 
 About 84,000 filled cells across 62 tabs in eight workbooks, of which roughly 30,000 are formulas and 31,500 are one
