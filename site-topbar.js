@@ -2,7 +2,7 @@ import { buildAuthRedirectTo, createBrowserSupabaseClient } from "/auth/supabase
 import { tournamentEditorUrlForUser } from "/admin/tournament-results-core.mjs?v=20260817-all-years";
 // The loader never blocks this module, so the account menu does not wait for the season request.
 import { loadSeasonConfiguration } from "/season-configuration-loader.mjs";
-import { mountEventsSidebar } from "/site-events.js?v=c4cb26315500";
+import { mountEventsSidebar, setCommunityMemberships } from "/site-events.js?v=16a2a5dab378";
 import { playerUrlPathForSlug } from "/settings-data.js";
 
 const supabase = createBrowserSupabaseClient();
@@ -394,6 +394,29 @@ async function getAdminFlag(){
   }
 }
 
+// Which communities' Discord servers the player belongs to, and when they joined each (null if unknown).
+// Reads only the caller's own memberships, through their live session; undefined when the lookup fails.
+async function getDiscordMemberships(){
+  try{
+    const { data, error } = await supabase.rpc("get_my_discord_memberships");
+    if(error || !Array.isArray(data)) return undefined;
+    return cleanMemberships(Object.fromEntries(data.map((row) => [row?.community, row?.joined_at ?? null])));
+  }catch{
+    return undefined;
+  }
+}
+
+function cleanMemberships(value){
+  const memberships = {};
+  if(!value || typeof value !== "object") return memberships;
+  for(const community of ["resort", "nss"]){
+    if(!Object.prototype.hasOwnProperty.call(value, community)) continue;
+    const joinedAt = normalizeText(value[community]);
+    memberships[community] = joinedAt && !Number.isNaN(Date.parse(joinedAt)) ? joinedAt : null;
+  }
+  return memberships;
+}
+
 function accountFromUser(user, profile){
   return {
     userId: user.id,
@@ -402,6 +425,7 @@ function accountFromUser(user, profile){
     discordId: normalizeDiscordId(profile?.discord_user_id) || getDiscordIdFromUser(user),
     playerUrl: "",
     isAdmin: false,
+    communities: {},
   };
 }
 
@@ -420,6 +444,7 @@ function readSavedAccount(userId){
       discordId: normalizeDiscordId(saved.discordId),
       playerUrl: /^\/(?![\/\\])/.test(playerUrl) ? playerUrl : "",
       isAdmin: saved.isAdmin === true,
+      communities: cleanMemberships(saved.communities),
     };
   }catch{
     return null;
@@ -451,10 +476,11 @@ async function lookUpAccount(session, shown, saved){
     .then(({ data, error }) => (!error && data?.user?.id === sessionUser.id ? data.user : undefined))
     .catch(() => undefined);
   const shownUrlLookup = shown.discordId ? getApprovedPlayerUrl(shown.discordId) : null;
-  const [user, profile, isAdmin] = await Promise.all([
+  const [user, profile, isAdmin, communities] = await Promise.all([
     userLookup,
     getProfileForUser(sessionUser),
     getAdminFlag(),
+    getDiscordMemberships(),
   ]);
 
   const account = accountFromUser(user || sessionUser, profile);
@@ -472,7 +498,11 @@ async function lookUpAccount(session, shown, saved){
     : await getApprovedPlayerUrl(account.discordId);
   account.playerUrl = playerUrl ?? (saved?.discordId === account.discordId ? saved.playerUrl : "");
   account.isAdmin = isAdmin ?? saved?.isAdmin ?? false;
-  return { account, complete: user !== undefined && profile !== undefined && playerUrl !== undefined && isAdmin !== undefined };
+  account.communities = communities ?? saved?.communities ?? {};
+  return {
+    account,
+    complete: user !== undefined && profile !== undefined && playerUrl !== undefined && isAdmin !== undefined && communities !== undefined,
+  };
 }
 
 function paintSignedOut(menu, signInButton, tournamentEditLink){
@@ -483,6 +513,7 @@ function paintSignedOut(menu, signInButton, tournamentEditLink){
   menu.hidden = true;
   menu.classList.remove("is-visible");
   setMenuOpen(menu, false);
+  setCommunityMemberships({});
   if(signInButton){
     signInButton.hidden = false;
     signInButton.classList.add("is-visible");
@@ -545,6 +576,7 @@ function paintAccount(menu, signInButton, tournamentEditLink, account){
     }
   }
 
+  setCommunityMemberships(account.communities);
   menu.hidden = false;
   menu.classList.add("is-visible");
 }

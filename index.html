@@ -8,37 +8,6 @@
   <link rel="icon" href="/logos/golf.png" />
   <title>NSS Golf Community</title>
 
-  <script id="discordInviteBootstrap">
-    // Presentation hint only; authorization continues to use the live Supabase session.
-    (() => {
-      const root = document.documentElement;
-      const cacheKey = "nssgolf.home.discordInvite.v1";
-      let userId = "";
-      let expiresAt = 0;
-      let hint = null;
-      try{
-        const projectId = window.NSSGOLF_SUPABASE_CONFIG?.url ? new URL(window.NSSGOLF_SUPABASE_CONFIG.url).hostname.split(".")[0] : "kwaprkwemtxizorpnrzq";
-        const session = JSON.parse(localStorage.getItem(`sb-${projectId}-auth-token`) || "null");
-        userId = session?.user?.id || "";
-        expiresAt = Number(session?.expires_at) * 1000;
-        hint = JSON.parse(localStorage.getItem(cacheKey) || "null");
-      }catch{}
-      const cached = hint?.userId === userId && typeof hint?.visible === "boolean" && hint.expiresAt > Date.now() && expiresAt > Date.now();
-      const state = window.homeDiscordInviteState = {
-        cacheKey, userId, visible:userId ? (cached ? hint.visible : false) : true,
-        decided:!userId || cached, timedOut:false,
-      };
-      root.dataset.discordInvite = state.visible ? "visible" : "hidden";
-      let timer;
-      state.release = () => { state.released = true; clearTimeout(timer); root.classList.remove("discord-invite-pending"); };
-      if(state.decided){ state.release(); return; }
-      // Only an uncached signed-in visit needs the initial membership decision.
-      // Keep the header visible while the main content gets its final banner height.
-      root.classList.add("discord-invite-pending");
-      timer = setTimeout(() => { state.timedOut = true; state.release(); }, 1500);
-    })();
-  </script>
-
   <style>
     :root{
       --bg1:#061C3B; --bg2:#04142E; --bg3:#020B18;
@@ -149,11 +118,6 @@
       background-position: calc(100% - 18px - 320px) var(--home-divider-offset);
     }
 
-    html[data-discord-invite="visible"] .container{
-      --home-divider-offset: 48px;
-    }
-    html[data-discord-invite="hidden"] .home-discord-invite{ display:none; }
-    html.discord-invite-pending .container{ visibility:hidden; }
 
     .card{
       width: 100%;
@@ -361,24 +325,6 @@
       font-size: 12px;
       font-weight: 800;
       text-align:center;
-    }
-
-    .home-discord-invite{
-      grid-column: 1 / -1;
-      display:flex;
-      justify-content:center;
-      width: calc(100% + 36px);
-      margin: 0 -18px;
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-      transition: opacity 180ms ease;
-    }
-    .home-discord-invite.is-visible{
-      opacity: 1;
-      visibility: visible;
-      pointer-events: auto;
-      transition-delay: 0s;
     }
 
     .home-primary-tabs{
@@ -1196,54 +1142,6 @@
       background: var(--btn-bg-hover);
       border-color: var(--btn-border-hover);
     }
-    .discord-button{
-      padding: 8px 12px;
-      font-size: 11px;
-      letter-spacing: .08em;
-      line-height: 1;
-      flex-shrink: 0;
-    }
-    .discord-button .btn-icon{
-      width: 14px;
-      height: 14px;
-    }
-    .home-discord-invite .discord-button{
-      --discord-blue: #5865F2;
-      position: relative;
-      width: 100%;
-      min-height: 48px;
-      justify-content:center;
-      padding: 13px 20px;
-      font-size: 13px;
-      letter-spacing: .1em;
-      border-left: 0;
-      border-right: 0;
-      border-radius: 0;
-      border-color: rgba(88,101,242,0.78);
-      background:
-        linear-gradient(90deg, rgba(15,23,42,0.92), rgba(88,101,242,0.16), rgba(15,23,42,0.92)),
-        rgba(255,255,255,0.035);
-      box-shadow:
-        0 0 0 1px rgba(88,101,242,0.24),
-        0 0 18px rgba(88,101,242,0.24);
-    }
-    .home-discord-invite .discord-button:hover{
-      border-color: var(--discord-blue);
-      background:
-        linear-gradient(90deg, rgba(15,23,42,0.88), rgba(88,101,242,0.24), rgba(15,23,42,0.88)),
-        rgba(255,255,255,0.055);
-      box-shadow:
-        0 0 0 1px rgba(88,101,242,0.34),
-        0 0 24px rgba(88,101,242,0.42);
-    }
-    .home-discord-invite .discord-button .btn-icon{
-      width: 16px;
-      height: 16px;
-    }
-
-    @media (prefers-reduced-motion: reduce){
-      .home-discord-invite{ transition: none; }
-    }
 
 	    @media (max-width: 760px){
 	      .container{
@@ -1257,21 +1155,6 @@
 	      .brand{ flex: 1; min-width: 0; }
 	      .brand > div{ min-width: 0; }
 	      .page-nav-select{ width: min(100%, 420px); max-width: 100%; }
-	      .discord-button{ padding: 8px 10px; font-size: 10px; letter-spacing: .06em; }
-	      .discord-button .btn-icon{ width: 14px; height: 14px; }
-	      .home-discord-invite{
-	        width: 100%;
-	        margin: 0;
-	      }
-	      .home-discord-invite .discord-button{
-	        min-height: 44px;
-	        padding: 12px 18px;
-	        font-size: 12px;
-	      }
-		      .home-discord-invite .discord-button .btn-icon{
-		        width: 15px;
-		        height: 15px;
-		      }
 	      .home-primary-tabs{
 	        --home-tabs-accent-rgb: 125, 211, 252;
 	        display:block;
@@ -1479,9 +1362,9 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/site-topbar.css?v=98b661283faa" />
-  <link rel="stylesheet" href="/home-leagues.css?v=9ac1493c5c32" />
-  <link rel="stylesheet" href="/ranked/rankings.css?v=9e4a39024001">
+  <link rel="stylesheet" href="/site-topbar.css?v=15cfc348faa4" />
+  <link rel="stylesheet" href="/home-leagues.css?v=4a5e1c934f88" />
+  <link rel="stylesheet" href="/ranked/rankings.css?v=acfc2d904fa6">
 </head>
 
 <body class="home-dashboard-page">
@@ -1506,20 +1389,10 @@
           </select>
         </div>
       </div>
-      <a class="btn discord-button" href="https://discord.gg/VfTX9BwuTH" target="_blank" rel="noopener noreferrer" aria-label="Join our Discord">
-        <img class="btn-icon" src="/logos/discord.svg" alt="" aria-hidden="true" />
-        Join the Discord
-      </a>
     </div>
   </div>
 
 	  <div class="container">
-	    <div class="home-discord-invite is-visible" aria-hidden="false">
-	      <a class="btn discord-button" href="https://discord.gg/VfTX9BwuTH" target="_blank" rel="noopener noreferrer" aria-label="Join our Discord">
-	        <img class="btn-icon" src="/logos/discord.svg" alt="" aria-hidden="true" />
-	        Join the Discord
-	      </a>
-	    </div>
 	    <div class="home-primary-tabs" id="homePrimaryTabs"><div class="home-league-tabs-root"><div class="home-league-tabs-list" role="tablist" aria-label="Homepage sections"><button type="button" class="home-league-tabs-trigger" role="tab" id="home-tab-leagues" data-value="leagues" data-state="active" aria-selected="true" aria-controls="homeLeaguesPanel" tabindex="0"><span class="home-league-tabs-trigger-label">Leagues &amp; Events</span></button><button type="button" class="home-league-tabs-trigger" role="tab" id="home-tab-records" data-value="records" data-state="inactive" aria-selected="false" aria-controls="homeRecordsPanel" tabindex="-1"><span class="home-league-tabs-trigger-label">Records &amp; Data</span></button></div></div></div>
 
 	    <main class="home-main-column card leagues-card" id="homeLeaguesPanel" aria-labelledby="home-tab-leagues">
@@ -1528,7 +1401,7 @@
             <header class="league-preview-header"><div class="league-preview-title"><h2 id="rankedPreviewTitle"><img class="league-header-logo" src="/logos/ranked-league.svg" alt="Ranked League" width="1382" height="660"></h2></div><a class="teamup-credit" href="https://teamupgg.com/l/1069003073311211601/season-14" target="_blank" rel="noopener noreferrer"><img src="/logos/teamup.png" alt="" width="19" height="19">Powered by Team Up</a></header>
             <div class="ranked-preview-grid">
               <article class="league-panel ranked-current-card" data-preview="resort">
-                <header class="ranking-card-heading"><div><div class="ranking-eyebrow"><span class="ranking-season">Season 1</span><span class="qualifier-note">Top 16 qualify for Resort World Trophy tournament</span></div><h3>Nintendo Switch Sports Resort Golf</h3></div><a class="view-rankings" href="/ranked/resort/" aria-label="View all NSSR Golf rankings">View all <span aria-hidden="true">→</span></a></header>
+                <header class="ranking-card-heading"><div><div class="ranking-eyebrow"><span class="ranking-season">Season 1</span></div><h3>Nintendo Switch Sports Resort Golf</h3></div><a class="view-rankings" href="/ranked/resort/" aria-label="View all NSSR Golf rankings">View all <span aria-hidden="true">→</span></a></header>
                 <div class="ranking-preview-body" aria-label="NSSR Golf top 25"><div class="rank-loading" aria-label="Loading standings"></div></div>
               </article>
               <article class="league-panel ranked-current-card" data-preview="nss">
@@ -1536,11 +1409,6 @@
                 <div class="ranking-preview-body" aria-label="NSS Golf top 25"><div class="rank-loading" aria-label="Loading standings"></div></div>
               </article>
             </div>
-            <section class="ranked-ticker league-panel" aria-labelledby="ticker-title">
-              <header class="league-panel-heading"><h3 id="ticker-title">Ranked matches</h3><button type="button" id="ticker-pause" aria-pressed="false" hidden>Pause</button></header>
-              <div id="ticker-status" role="status"></div>
-              <div id="match-ticker" tabindex="0" role="region" aria-label="Recent match results, scroll horizontally"><div class="ticker-loading" aria-label="Loading matches"></div></div>
-            </section>
           </section>
           <section class="league-preview" id="shotgun-pro-league" aria-labelledby="proPreviewTitle">
             <header class="league-preview-header"><div class="league-preview-title"><h2 id="proPreviewTitle"><img class="league-header-logo" src="/logos/pro-league.svg" alt="Shotgun Pro League" width="1382" height="644"></h2><span class="league-season" id="proLeaguePreviewSeason">Current season</span></div><a class="league-more" href="/proleague/index.html">Full standings <span aria-hidden="true">↗</span></a></header>
@@ -1850,14 +1718,13 @@
   </script>
 
   <script type="module">
-    import { createBrowserSupabaseClient, createPublicReadSupabaseClient } from "/auth/supabase-auth.js";
+    import { createPublicReadSupabaseClient } from "/auth/supabase-auth.js";
     import {
       getWorldCupMatchOutcome,
       worldCupFlagForTeam,
     } from "/worldcup-data.js?v=20260818-no-store";
     import { readPublishedWorldCup } from "/published-worldcup.mjs";
 
-    const supabase = createBrowserSupabaseClient();
     const publicSupabase = createPublicReadSupabaseClient();
     const calendarSection = document.getElementById("calendar-section");
     const calendarView = document.getElementById("calendarView");
@@ -1870,7 +1737,6 @@
     const homeGpiList = document.getElementById("homeGpiList");
     const homeGpiDate = document.getElementById("homeGpiDate");
     const recordsSummaryCells = Array.from(document.querySelectorAll("[data-record-summary]"));
-    const homeDiscordInviteEl = document.querySelector(".home-discord-invite");
     const PLAYER_SEARCH_LIMIT = 8;
     const MEMBER_PAGE_SIZE = 1000;
     const HOME_GPI_LIMIT = 25;
@@ -2891,103 +2757,6 @@
     }
     initHomeRailData();
 
-    function getDiscordIdentity(user){
-      const identities = Array.isArray(user?.identities) ? user.identities : [];
-      return identities.find(identity => normalizeSearchText(identity?.provider).toLowerCase() === "discord") || null;
-    }
-
-    function getDiscordIdFromUser(user){
-      const identity = getDiscordIdentity(user);
-      return normalizeDiscordId(
-        identity?.provider_id ||
-        identity?.identity_data?.provider_id ||
-        identity?.identity_data?.sub ||
-        identity?.identity_data?.id ||
-        user?.user_metadata?.provider_id ||
-        user?.user_metadata?.sub
-      );
-    }
-
-    function setDiscordInviteVisible(isVisible){
-      if(!homeDiscordInviteEl) return;
-      document.documentElement.dataset.discordInvite = isVisible ? "visible" : "hidden";
-      homeDiscordInviteEl.classList.toggle("is-visible", isVisible);
-      homeDiscordInviteEl.toggleAttribute("inert", !isVisible);
-      homeDiscordInviteEl.setAttribute("aria-hidden", isVisible ? "false" : "true");
-    }
-
-    async function getProfileDiscordId(user){
-      if(!user?.id) return "";
-
-      try{
-        const { data, error } = await supabase
-          .from("profiles")
-          .select("discord_user_id")
-          .eq("user_id", user.id)
-          .maybeSingle();
-        if(error) return "";
-        return normalizeDiscordId(data?.discord_user_id);
-      }catch{
-        return "";
-      }
-    }
-
-    async function userHasDiscordMemberRecord(user){
-      const discordId = normalizeDiscordId(await getProfileDiscordId(user)) || getDiscordIdFromUser(user);
-      if(!discordId) return false;
-
-      try{
-        const { data, error } = await supabase
-          .from("discord_guild_members")
-          .select("discord_user_id")
-          .eq("discord_user_id", discordId)
-          .eq("is_current_member", true)
-          .maybeSingle();
-        if(error) return null;
-        return !!data;
-      }catch{
-        return null;
-      }
-    }
-
-    const discordInviteState = window.homeDiscordInviteState;
-    let discordInviteRequest = 0;
-    setDiscordInviteVisible(discordInviteState.visible);
-
-    async function updateDiscordInviteVisibility(){
-      const request = ++discordInviteRequest;
-      try{
-        const { data: sessionData } = await supabase.auth.getSession();
-        let user = sessionData?.session?.user;
-        const userId = user?.id || "";
-        if(discordInviteState.decided && discordInviteState.userId === userId) return;
-        const userChanged = discordInviteState.userId !== userId;
-        let visible = true;
-        if(user){
-          try{
-            const { data: userData, error } = await supabase.auth.getUser();
-            if(!error && userData?.user?.id === user.id) user = userData.user;
-          }catch{
-            // Session user is enough for the membership check fallback.
-          }
-          const isMember = await userHasDiscordMemberRecord(user);
-          if(isMember === null) return;
-          visible = !isMember;
-        }
-        if(request !== discordInviteRequest) return;
-        try{
-          localStorage.setItem(discordInviteState.cacheKey, JSON.stringify({ userId, visible, expiresAt:Date.now() + 5 * 60 * 1000 }));
-        }catch{}
-        // A slow/failed first lookup must not move already-painted content.
-        // Save its result for the next visit; explicit account changes still update now.
-        if(!discordInviteState.released || userChanged) setDiscordInviteVisible(visible);
-        discordInviteState.userId = userId;
-        discordInviteState.decided = true;
-      }catch{}finally{
-        if(request === discordInviteRequest) discordInviteState.release();
-      }
-    }
-
     async function loadMemberSearchRows(){
       if(memberSearchRows.length) return memberSearchRows;
       if(memberSearchPromise) return memberSearchPromise;
@@ -3146,13 +2915,9 @@
       hidePlayerSearchResults();
     });
 
-    void updateDiscordInviteVisibility();
-    supabase.auth.onAuthStateChange(() => {
-      void updateDiscordInviteVisibility();
-    });
   </script>
-  <script type="module" src="/ranked/home.mjs?v=6fb5ea88f77e"></script>
-  <script type="module" src="/home-leagues.js?v=581f4791a97d"></script>
-  <script type="module" src="/site-topbar.js?v=f8045482cbe1"></script>
+  <script type="module" src="/ranked/home.mjs?v=b883a04939d5"></script>
+  <script type="module" src="/home-leagues.js?v=2a8381344c90"></script>
+  <script type="module" src="/site-topbar.js?v=de985d8e8557"></script>
 </body>
 </html>
