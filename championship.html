@@ -940,18 +940,20 @@
     </div>
   </main>
 
-  <script type="module" src="/site-topbar.js?v=de985d8e8557"></script>
+  <script type="module" src="/site-topbar.js?v=b8c627700383"></script>
   <script type="module">
     import { buildAuthRedirectTo, createBrowserSupabaseClient } from "/auth/supabase-auth.js";
     import { ADMIN_ROLE_ID } from "/settings-data.js";
     import {
       CURRENT_RANKED_LEAGUE_SEASON,
-    } from "/config.js?v=20260818-season-configuration";
+    } from "/config.js?v=20261208-nssr-season";
     import { mountWorldCupTabs } from "/worldcup-tabs.bundle.js";
     import { readTournamentEdition } from "/tournament-results.mjs";
     import { publishedBracket } from "/published-bracket.mjs";
     import { tournamentStandings2026 } from "/championship-2026-qualification.mjs";
     import { readProLeagueRange } from "/proleague/published-results.mjs";
+    // Team logos come from the published team rows that readProLeagueRange registers.
+    import { proLeagueTeamLogoSrc } from "/proleague/team-presentation.mjs";
     import { setAdminVisibility } from "/admin/admin-visibility.mjs?v=20260818-audited-hide";
     import { appendHiddenTournamentRows, proLeagueRosterBlocks } from "/championship-qualifier-state.mjs?v=20261205-rosters";
 
@@ -1967,11 +1969,6 @@
 
     function renderStatusPill(label, tone){
       return `<span class="status-pill${tone ? ` is-${escapeHtml(tone)}` : ""}">${escapeHtml(label)}</span>`;
-    }
-
-    function proLeagueTeamLogoSrc(teamName){
-      const slug = slugify(teamName);
-      return slug ? `/proleague/logos/${slug}.png` : "";
     }
 
     function proLeagueWinnerSourceParts(label){

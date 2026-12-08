@@ -1,6 +1,6 @@
 import { buildAuthRedirectTo, createBrowserSupabaseClient } from "/auth/supabase-auth.js?v=20260817-singleton";
 import { getTournamentAdminFlag } from "/admin/tournament-results-core.mjs?v=20260818-mobile-sticky-headers";
-import { normalizeSeasonConfiguration, seasonConfigurationRpcParams } from "/season-configuration-core.mjs?v=20260818-season-configuration";
+import { normalizeSeasonConfiguration, seasonConfigurationRpcParams } from "/season-configuration-core.mjs?v=20261208-nssr-season";
 import { forgetSavedSeasonConfiguration } from "/season-configuration-loader.mjs";
 
 const supabase = createBrowserSupabaseClient();
@@ -31,8 +31,8 @@ function parsedValues(){
   const parsed = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, Number(value)]));
   if(Object.entries(parsed).some(([key, value]) => !Number.isInteger(value)
     || value < (key === "rankedLeagueSeason" ? 7 : 1)
-    || value > (key === "shotgunProLeagueStage" ? 3 : 99))){
-    throw new Error("Ranked League must be Season 7 or later. Other seasons must be 1–99, and the Pro League stage must be 1–3.");
+    || value > 99)){
+    throw new Error("Use 7–99 for the NSS Ranked League season and 1–99 for the other seasons and the Pro League stage.");
   }
   return normalizeSeasonConfiguration(parsed);
 }
@@ -99,7 +99,7 @@ async function loadConfiguration(){
 
   const { data, error } = await supabase
     .from("season_configuration")
-    .select("ranked_league_season,shotgun_pro_league_season,shotgun_pro_league_stage,super_league_season")
+    .select("ranked_league_season,nssr_ranked_league_season,shotgun_pro_league_season,shotgun_pro_league_stage,super_league_season")
     .eq("id", "current")
     .single();
   if(error) throw error;

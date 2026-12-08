@@ -598,9 +598,11 @@ body {
 import {
   SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON,
   SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE,
-} from "/config.js?v=20260818-season-configuration";
+} from "/config.js?v=20261208-nssr-season";
 
 import { readProLeagueRange as fetchRange } from "./published-results.mjs";
+// Team colours and logos come from the published team rows.
+import { getProLeagueTeamStyle, proLeagueTeamLogoSrc } from "./team-presentation.mjs";
 
 const RANGE_PLAYER_STANDINGS_A1 = "AE4:AH101";
 const LOOKUP_RANGE_A1 = "A3:S250";
@@ -612,27 +614,6 @@ const LEGACY_SEASON_CONFIG = {
   1: { sheet: "Season 1", rosters: "A3:S38", teamRank: "U4:X10" },
 };
 const STAGED_FORMAT = { rosters: "A3:S63", teamRank: "U4:X15" };
-
-const TEAM_STYLES = {
-  "ANIMALS":         { bg: "#2b2020", fg: "#ffffff" },
-  "TERRIFIC TIGERS": { bg: "#fe6d01", fg: "#000000" },
-  "BREAKERS":        { bg: "#f1c232", fg: "#1c4487" },
-  "DAGGERS":         { bg: "#ea9999", fg: "#1d2244" },
-  "SNIPERS":         { bg: "#275318", fg: "#ffe6cd" },
-  "MCSTROKERS":      { bg: "#4d94d8", fg: "#ffffff" },
-  "INFERNIX":        { bg: "#f6b26b", fg: "#000000" },
-  "INFERNIX*":       { bg: "#f6b26b", fg: "#000000" },
-  "DOUBLE-EAGLES":   { bg: "#1c4487", fg: "#ffffff" },
-  "PHANTOM TROUPE":  { bg: "#674ea7", fg: "#ffffff" },
-  "ASTERISM":        { bg: "#ba2636", fg: "#ffffff" },
-  "CARROTS":         { bg: "#ff9966", fg: "#000000" },
-  "SPOCCO COWS":     { bg: "#78206e", fg: "#ffffff" },
-  "BURGERS":         { bg: "#7e5444", fg: "#ffffff" },
-  "TREEMEISTERS":    { bg: "#2d6316", fg: "#ffffff" },
-  "FLAG SMOKERS":    { bg: "#03384B", fg: "#ffffff" },
-  "REVERIE":         { bg: "#d9d2e9", fg: "#00367a" },
-  "DELIRIUM":        { bg: "#86c7f5", fg: "#052741" },
-};
 
 const graphic = document.getElementById("graphic");
 let slides = [];
@@ -649,10 +630,6 @@ const INITIAL_FADE_MS = 300;
 
 function rowHasAnyValue(row) {
   return Array.isArray(row) && row.some((cell) => String(cell ?? "").trim() !== "");
-}
-
-function slugify(name) {
-  return String(name).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
 function escapeHtml(value) {
@@ -740,12 +717,11 @@ function previousPeriod(period) {
 }
 
 function getTeamStyle(name) {
-  if (!name) return null;
-  return TEAM_STYLES[String(name).trim().toUpperCase()] || null;
+  return name ? getProLeagueTeamStyle(name) : null;
 }
 
 function teamLogoSrc(teamName) {
-  return `logos/${slugify(teamName)}.png`;
+  return proLeagueTeamLogoSrc(teamName);
 }
 
 function normalizeStandingsGeneric(rows) {
@@ -890,7 +866,7 @@ function playerScoreFor(player, data) {
 }
 
 function renderLogo(teamName, className = "team-logo-wrap") {
-  if (!teamName) return `<span class="${className}"></span>`;
+  if (!teamName || !teamLogoSrc(teamName)) return `<span class="${className}"></span>`;
   return `
     <span class="${className}">
       <img src="${escapeHtml(teamLogoSrc(teamName))}" alt="${escapeHtml(String(teamName).toUpperCase())} logo" decoding="async" onerror="this.style.display='none';" />
@@ -1079,7 +1055,7 @@ function setRankingsSlides(nextSlides) {
 async function preloadLogos(data) {
   const teams = new Set(data.teams.map((team) => team.name));
   for (const teamName of data.playerTeamByName.values()) teams.add(teamName);
-  const logoSources = new Set(Array.from(teams, (teamName) => teamLogoSrc(teamName)));
+  const logoSources = new Set(Array.from(teams, (teamName) => teamLogoSrc(teamName)).filter(Boolean));
   logoSources.add("/logos/golf.png");
 
   await Promise.all(Array.from(logoSources).map((src) => new Promise((resolve) => {

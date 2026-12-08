@@ -5,6 +5,8 @@
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./supabase-public-config.mjs";
 import { readProLeagueRange } from "./proleague/published-results.mjs";
 
+import { registerProLeagueTeams } from "./proleague/team-presentation.mjs";
+
 const reads = new Map();
 export function readPlayerResults(discordId, proLeagueNames = []) {
   const names = [...new Set(proLeagueNames.map(name => String(name || "").trim()).filter(Boolean))].sort();
@@ -97,6 +99,7 @@ function proLeaguePeriod(slice, stage) {
 export function proLeagueSummaries(results) {
   const summaries = [];
   for (const slice of playerEditions(results, "proleague")) {
+    registerProLeagueTeams(slice.teams);
     const playerIds = new Set(slice.player_entrant_ids);
     const teams = new Map(slice.teams.map(row => [row.id, row.name]));
     const champion = String(slice.edition.settings?.championship?.champion || "").trim();

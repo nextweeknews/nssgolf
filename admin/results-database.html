@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
   <link rel="stylesheet" href="/site-topbar.css?v=7f1fdc0c14e4" />
   <link rel="stylesheet" href="/admin/tournament-results.css?v=08f8be74d0bb" />
-  <link rel="stylesheet" href="/admin/results-database.css?v=20261207-all-competitions" />
+  <link rel="stylesheet" href="/admin/results-database.css?v=20261208-championship" />
   <link rel="stylesheet" href="/admin/dashboard-embed.css?v=e3aa6af21f67" />
   <script src="/admin/dashboard-embed.js?v=20260817-admin-scroll"></script>
 </head>
@@ -39,13 +39,9 @@
       <p class="site-banner-headline" id="resultsTitle">Results</p>
       <div class="site-banner-actions editor-head-actions">
         <span class="editor-dirty-count" id="resultsDirtyCount" aria-live="polite">No unsaved changes</span>
-        <button class="editor-button editor-action-button" id="resultsReloadBtn" type="button" aria-label="Reload" title="Reload from the database">
-          <svg class="editor-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
-          <span class="editor-button-label">Reload</span>
-        </button>
-        <button class="editor-button editor-action-button" id="resultsResetBtn" type="button" aria-label="Reset changes" title="Reset changes" disabled>
-          <svg class="editor-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-          <span class="editor-button-label">Reset</span>
+        <button class="editor-button editor-action-button" id="resultsCancelBtn" type="button" aria-label="Cancel changes" title="Cancel changes" disabled>
+          <svg class="editor-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          <span class="editor-button-label">Cancel</span>
         </button>
         <button class="editor-button editor-action-button primary" id="resultsSaveBtn" type="button" aria-label="Save changes" title="Save changes" disabled>
           <svg class="editor-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
@@ -56,7 +52,6 @@
     <nav class="site-tabs admin-page-tabs" aria-label="Admin pages">
       <a class="site-tab" href="/admin/">Dashboard</a>
       <a class="site-tab" href="/admin/?section=results-editor" aria-current="page">Tournament Results</a>
-      <a class="site-tab" href="/admin/season-configuration.html">Season Configuration</a>
       <a class="site-tab" href="/admin/action-logs.html">Action Logs</a>
     </nav>
 
@@ -69,52 +64,172 @@
     <section class="editor-panel" id="editorPanel" aria-labelledby="resultsTitle" hidden>
       <div class="editor-body">
         <div class="editor-period-controls results-db-controls">
-          <input class="editor-player-filter-input results-db-filter" id="resultsPlayerFilter" type="search" placeholder="Filter players" autocomplete="off" aria-label="Filter players" />
+          <div class="editor-player-filter" id="resultsPlayerFilter">
+            <div class="editor-player-filter-field" id="resultsPlayerFilterField">
+              <div class="editor-player-filter-entry" id="resultsPlayerFilterEntry">
+                <div class="editor-player-filter-chips" id="resultsPlayerFilterChips"></div>
+                <input class="editor-player-filter-input" id="resultsPlayerFilterInput" type="search" placeholder="Filter by individual players" autocomplete="off" aria-label="Filter players" aria-autocomplete="list" aria-controls="resultsPlayerFilterOptions" aria-expanded="false" />
+              </div>
+              <div class="editor-player-filter-options" id="resultsPlayerFilterOptions" role="listbox" hidden></div>
+            </div>
+            <button class="editor-button editor-player-filter-clear" id="resultsPlayerFilterClear" type="button" aria-label="Clear player filter" title="Clear player filter" hidden>
+              <svg class="editor-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>
+              <span class="editor-button-label">Clear</span>
+            </button>
+          </div>
           <div class="editor-period-selects">
-            <label class="editor-select-wrap">
-              <span class="editor-select-label">Event</span>
-              <select class="editor-select" id="resultsCompetitionSelect"></select>
-            </label>
             <label class="editor-select-wrap">
               <span class="editor-select-label" id="resultsEditionLabel">Season</span>
               <select class="editor-select" id="resultsEditionSelect"></select>
             </label>
-            <label class="editor-select-wrap">
+            <label class="editor-select-wrap" id="resultsStageField">
               <span class="editor-select-label">Stage</span>
               <select class="editor-select" id="resultsStageSelect"></select>
             </label>
           </div>
         </div>
 
-        <div class="results-db-status-bar" id="resultsStatusBar">
-          <span class="results-db-badge" id="resultsStatusBadge"></span>
-          <span class="results-db-status-copy" id="resultsStatusCopy"></span>
-          <label class="editor-select-wrap">
-            <span class="editor-select-label">Status</span>
-            <select class="editor-select" id="resultsStatusSelect">
-              <option value="draft">Draft</option>
-              <option value="published">Published</option>
-            </select>
-          </label>
-          <button class="editor-button" id="resultsStatusBtn" type="button" disabled>Set status</button>
-          <button class="editor-button" id="resultsCompleteBtn" type="button" hidden>Mark complete</button>
-        </div>
-
         <p class="editor-status" id="resultsMessage" role="status" hidden></p>
         <div class="editor-tables" id="resultsTables"></div>
 
-        <section class="results-db-history" aria-labelledby="resultsHistoryTitle">
-          <div class="editor-table-heading">
-            <h2 id="resultsHistoryTitle">Recent changes</h2>
-            <span>Each save is logged with the rows before and after. Undo restores them if nothing has changed since.</span>
-          </div>
-          <div class="action-log-list" id="resultsHistory"></div>
-        </section>
       </div>
     </section>
   </main>
 
-  <script type="module" src="/site-topbar.js?v=de985d8e8557"></script>
-  <script type="module" src="/admin/results-database.js?v=20261207-bracket-drafts"></script>
+  <dialog class="results-db-dialog" id="resultsTeamDialog" aria-labelledby="resultsTeamTitle">
+    <form method="dialog">
+      <h2 id="resultsTeamTitle">Add to team</h2>
+      <p class="results-db-dialog-copy" id="resultsTeamCopy"></p>
+      <div class="results-db-team-options" id="resultsTeamOptions"></div>
+      <div class="results-db-dialog-actions">
+        <button class="editor-button" value="cancel" type="submit">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="results-db-dialog" id="resultsImportDialog" aria-labelledby="resultsImportTitle">
+    <form method="dialog">
+      <h2 id="resultsImportTitle">Import teams?</h2>
+      <p class="results-db-dialog-copy" id="resultsImportCopy"></p>
+      <ul class="results-db-dialog-list" id="resultsImportList"></ul>
+      <p class="results-db-dialog-note" id="resultsImportSkipped" hidden></p>
+      <div class="results-db-dialog-actions">
+        <button class="editor-button" value="cancel" type="submit">Cancel</button>
+        <button class="editor-button primary" value="confirm" type="submit" id="resultsImportConfirm">Import teams</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="results-db-dialog" id="resultsStageDialog" aria-labelledby="resultsStageTitle">
+    <form method="dialog">
+      <h2 id="resultsStageTitle">Add stage</h2>
+      <fieldset class="results-db-stage-options">
+        <legend>Stage type</legend>
+        <label class="results-db-stage-option" id="resultsStageRegularOption">
+          <input type="radio" name="resultsStageKind" value="regular" id="resultsStageRegular" />
+          <strong id="resultsStageRegularLabel">Next stage</strong>
+        </label>
+        <label class="results-db-stage-option" id="resultsStageChampionshipOption">
+          <input type="radio" name="resultsStageKind" value="championship" id="resultsStageChampionship" />
+          <strong>Championship</strong>
+        </label>
+      </fieldset>
+      <div class="results-db-dialog-actions">
+        <button class="editor-button" value="cancel" type="submit">Cancel</button>
+        <button class="editor-button primary" value="confirm" type="submit" id="resultsStageConfirm">Add stage</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="results-db-dialog" id="resultsDeleteDialog" aria-labelledby="resultsDeleteTitle">
+    <form method="dialog" id="resultsDeleteForm">
+      <h2 id="resultsDeleteTitle">Delete stage?</h2>
+      <p class="results-db-dialog-copy" id="resultsDeleteCopy"></p>
+      <label class="results-db-brand-name results-db-delete-field">
+        <span>Type DELETE to confirm</span>
+        <input id="resultsDeleteInput" type="text" maxlength="20" autocomplete="off" spellcheck="false" autocapitalize="characters" />
+      </label>
+      <div class="results-db-dialog-actions">
+        <button class="editor-button" value="cancel" type="submit">Cancel</button>
+        <button class="editor-button is-danger" value="confirm" type="submit" id="resultsDeleteConfirm" disabled>Delete stage</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="results-db-dialog results-db-brand-dialog" id="resultsBrandDialog" aria-labelledby="resultsBrandTitle">
+    <form method="dialog" id="resultsBrandForm">
+      <h2 id="resultsBrandTitle">Edit team info</h2>
+      <p class="results-db-dialog-copy" id="resultsBrandNotice" hidden></p>
+      <div class="results-db-brand-identity">
+        <label class="results-db-brand-drop" id="resultsBrandDrop" title="Drop a PNG here, or click to choose one">
+          <input type="file" id="resultsBrandLogoInput" accept="image/png" aria-label="Team logo: drop a PNG here, or choose one" />
+          <img class="results-db-brand-logo" id="resultsBrandLogo" alt="" hidden />
+          <span class="results-db-brand-logo-empty" id="resultsBrandLogoEmpty">
+            <svg class="lucide lucide-image-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 5h6"/><path d="M19 2v6"/><path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/><circle cx="9" cy="9" r="2"/></svg>
+            <span id="resultsBrandLogoEmptyText">Add logo</span>
+          </span>
+        </label>
+        <div class="results-db-brand-identity-fields">
+          <label class="results-db-brand-name" id="resultsBrandNameRow">
+            <span>Team name</span>
+            <input class="editor-player-filter-input" id="resultsBrandNameInput" type="text" maxlength="60" autocomplete="off" spellcheck="false" />
+          </label>
+          <div class="results-db-brand-logo-actions">
+            <span class="results-db-dialog-note">Drop or click to add a logo: a square PNG, at least 512 × 512 pixels and at most 5 MB.</span>
+            <button class="editor-button" type="button" id="resultsBrandLogoRemove">Remove logo</button>
+          </div>
+        </div>
+      </div>
+      <div class="results-db-brand-preview" id="resultsBrandPreview" aria-hidden="true">
+        <img class="editor-team-logo" id="resultsBrandPreviewLogo" alt="" hidden />
+        <span id="resultsBrandPreviewName"></span>
+      </div>
+      <fieldset class="results-db-brand-section">
+        <legend>Colours</legend>
+        <label class="results-db-brand-toggle"><input type="checkbox" id="resultsBrandColorsOn" /> Use team colours</label>
+        <div class="results-db-brand-colors" id="resultsBrandColors">
+          <div class="results-db-brand-color">
+            <label for="resultsBrandBgInput">Background</label>
+            <div class="results-db-brand-hex-row">
+              <input class="results-db-brand-swatch" id="resultsBrandBgSwatch" type="color" aria-label="Background colour" />
+              <input class="editor-player-filter-input results-db-brand-hex" id="resultsBrandBgInput" type="text" maxlength="7" spellcheck="false" autocomplete="off" />
+            </div>
+          </div>
+          <div class="results-db-brand-color">
+            <label for="resultsBrandFgInput">Text</label>
+            <div class="results-db-brand-hex-row">
+              <input class="results-db-brand-swatch" id="resultsBrandFgSwatch" type="color" aria-label="Text colour" />
+              <input class="editor-player-filter-input results-db-brand-hex" id="resultsBrandFgInput" type="text" maxlength="7" spellcheck="false" autocomplete="off" />
+            </div>
+          </div>
+        </div>
+      </fieldset>
+      <p class="results-db-dialog-error" id="resultsBrandError" role="alert" hidden></p>
+      <div class="results-db-dialog-actions">
+        <button class="editor-button" value="cancel" type="submit" id="resultsBrandCancel" formnovalidate>Cancel</button>
+        <button class="editor-button primary" value="save" type="submit" id="resultsBrandSave">Save team</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="results-db-dialog" id="resultsRosterDialog" aria-labelledby="resultsRosterTitle">
+    <form method="dialog">
+      <h2 id="resultsRosterTitle">Edit roster</h2>
+      <ul class="results-db-dialog-list results-db-roster-list" id="resultsRosterList"></ul>
+      <div class="results-db-roster-add">
+        <input class="editor-player-filter-input results-db-member-input" id="resultsRosterSearch" type="search"
+          placeholder="Search to add a player" autocomplete="off" maxlength="40"
+          aria-label="Search this stage's players and the Discord server's members to add to the team"
+          aria-controls="resultsRosterResults" />
+        <div class="results-db-member-results results-db-roster-results" id="resultsRosterResults" role="listbox" aria-label="Players to add" hidden></div>
+      </div>
+      <p class="results-db-dialog-error" id="resultsRosterError" role="alert" hidden></p>
+      <p class="results-db-dialog-note" id="resultsRosterNote">Changes save as you make them and apply to this stage only.</p>
+      <div class="results-db-dialog-actions">
+        <button class="editor-button" value="close" type="submit">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/site-topbar.js?v=b8c627700383"></script>
+  <script type="module" src="/admin/results-database.js?v=20261208-championship"></script>
 </body>
 </html>

@@ -4,6 +4,7 @@ import { loadSeasonConfiguration } from "./season-configuration-loader.mjs";
 const configuration = await loadSeasonConfiguration();
 
 export const CURRENT_RANKED_LEAGUE_SEASON = `Season_${configuration.rankedLeagueSeason}`;
+export const NSSR_RANKED_LEAGUE_SEASON = configuration.nssrRankedLeagueSeason;
 export const TEAMUP_API_BASE_URL = "https://api.teamupgg.com";
 export const RANKED_LEAGUE_TEAMUP_CLIENT_ID = "DISCORD|1069003073311211601";
 export const RANKED_LEAGUE_TEAMUP_URL = "https://teamupgg.com/leaderboard/DISCORD%7C1069003073311211601";

@@ -35,7 +35,8 @@ async function loadProLeague() {
       target.innerHTML = `<div class="pro-preview-columns" aria-hidden="true"><span>Rank</span><span>${teams ? "Team" : "Player"}</span><span>Score</span></div><ol class="pro-preview-list" aria-label="${teams ? "Team" : "Individual"} rankings">${rows.map(row => {
         const team = teams ? row.name : associations.get(row.name.toUpperCase());
         const style = getProLeagueTeamStyle(team);
-        return `<li class="pro-preview-row"><span class="pro-preview-rank ${!teams && row.rank <= 10 ? "is-top-ten" : ""}" data-rank="${row.rank}">${row.rank}</span><a class="pro-preview-name" href="/proleague/index.html?season=${season}&stage=${stage}" title="${escapeHtml(row.name)}" ${style ? `style="background:${style.bg};color:${style.fg}"` : ""}>${team ? `<img class="pro-preview-logo" src="${escapeHtml(proLeagueTeamLogoSrc(team))}" alt="" width="40" height="40" loading="lazy">` : ""}<span class="league-player-name">${escapeHtml(row.name)}</span></a><span class="pro-preview-score">${escapeHtml(scoreLabel(row.score))}</span></li>`;
+        const logo = team ? proLeagueTeamLogoSrc(team) : "";
+        return `<li class="pro-preview-row"><span class="pro-preview-rank ${!teams && row.rank <= 10 ? "is-top-ten" : ""}" data-rank="${row.rank}">${row.rank}</span><a class="pro-preview-name" href="/proleague/index.html?season=${season}&stage=${stage}" title="${escapeHtml(row.name)}" ${style ? `style="background:${style.bg};color:${style.fg}"` : ""}>${logo ? `<img class="pro-preview-logo" src="${escapeHtml(logo)}" alt="" width="40" height="40" loading="lazy">` : ""}<span class="league-player-name">${escapeHtml(row.name)}</span></a><span class="pro-preview-score">${escapeHtml(scoreLabel(row.score))}</span></li>`;
       }).join("")}</ol>`;
     } catch { unavailable(target, "Shotgun Pro League standings could not be loaded.", "/proleague/index.html", loadProLeague); }
   };

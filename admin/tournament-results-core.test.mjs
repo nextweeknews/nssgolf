@@ -26,7 +26,13 @@ import {
   tournamentEditorUrlForPath,
   tournamentEditorUrlForUser,
 } from "./tournament-results-core.mjs";
-import { getProLeagueTeamStyle, proLeagueTeamLogoSrc } from "../proleague/team-presentation.mjs";
+import {
+  getProLeagueTeamStyle,
+  proLeagueTeamLogoSrc,
+  registerProLeagueTeams,
+  teamLogoUrl,
+  teamStyleOf,
+} from "../proleague/team-presentation.mjs";
 
 test("maps only supported tournament pages to the editor", () => {
   assert.equal(tournamentEditorUrlForPath("/masters.html"), "/admin/?section=results-editor&eventKey=masters");
@@ -91,10 +97,27 @@ test("maps Pro League seasons and stages to editor view keys", () => {
   assert.equal(proLeagueViewKey(7, "championship"), "season-7-championship");
   assert.equal(proLeagueViewKey(5), "season-5");
   assert.equal(proLeagueViewKey("2026-all-stars"), "2026-all-stars");
-  assert.deepEqual(getProLeagueTeamStyle("Terrific Tigers"), { bg: "#fe6d01", fg: "#000000" });
+});
+
+test("reads Pro League team colours and logos from published team rows", () => {
+  assert.equal(getProLeagueTeamStyle("Terrific Tigers"), null);
+  assert.equal(proLeagueTeamLogoSrc("Terrific Tigers"), "");
+  registerProLeagueTeams([
+    { name: "Terrific Tigers", color_bg: "#fe6d01", color_fg: "#000000", logo_path: "/proleague/logos/terrific-tigers.png" },
+    { name: "Delirium", color_bg: "#86c7f5", color_fg: "#052741", logo_path: "12/0b9f4a8e-3c1d-4e5f-9a7b-1c2d3e4f5a6b.png" },
+    { name: "Plain", color_bg: null, color_fg: null, logo_path: null },
+  ]);
+  assert.deepEqual(getProLeagueTeamStyle("TERRIFIC TIGERS"), { bg: "#fe6d01", fg: "#000000" });
   assert.equal(proLeagueTeamLogoSrc("Terrific Tigers"), "/proleague/logos/terrific-tigers.png");
   assert.deepEqual(getProLeagueTeamStyle("Delirium"), { bg: "#86c7f5", fg: "#052741" });
-  assert.equal(proLeagueTeamLogoSrc("Delirium"), "/proleague/logos/delirium.png");
+  assert.match(
+    proLeagueTeamLogoSrc("Delirium"),
+    /\/storage\/v1\/object\/public\/team-logos\/12\/0b9f4a8e-3c1d-4e5f-9a7b-1c2d3e4f5a6b\.png$/,
+  );
+  assert.equal(getProLeagueTeamStyle("Plain"), null);
+  assert.equal(proLeagueTeamLogoSrc("Plain"), "");
+  assert.deepEqual(teamStyleOf({ colorBg: "#112233", colorFg: "#ffffff" }), { bg: "#112233", fg: "#ffffff" });
+  assert.equal(teamLogoUrl(""), "");
 });
 
 test("selects a player filter token before Backspace removes it", () => {

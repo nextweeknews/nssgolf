@@ -91,6 +91,18 @@ const RESULTS_ACTION_LABELS = Object.freeze({
   stage_entry_added:"Player added",
   edition_status:"Status",
   edition_completion:"Completion",
+  entry_team:"Team",
+  player_alias:"Player mapping",
+  team_details:"Team branding",
+  entry_captain:"Captain",
+  edition_added:"Season added",
+  stage_added:"Stage added",
+  stage_deleted:"Stage deleted",
+  edition_deleted:"Season deleted",
+  team_added:"Team added",
+  team_removed:"Team removed",
+  teams_imported:"Teams imported",
+  championship_winner:"Winner",
   undo:"Undo",
 });
 
@@ -156,7 +168,22 @@ export function resultsChangeRows(change){
     afterBlank:isBlank(afterValue),
   });
   if(!fields.length) return [line(before && after ? "No value changed" : after ? "Added" : "Removed")];
-  return fields.map((field) => line(fieldLabel(field), before?.[field], after?.[field]));
+  return fields.flatMap((field) => (change.table === "results_editions" && field === "settings"
+    ? championshipSettingLines(before?.settings, after?.settings, line)
+    : [line(fieldLabel(field), before?.[field], after?.[field])]));
+}
+
+// A season's settings change as the championship's finalists and champion
+// (the Winner boxes), by team name; any other setting as it is stored.
+function championshipSettingLines(before, after, line){
+  const championship = (settings) => (isRow(settings?.championship) ? settings.championship : {});
+  const names = (value) => (Array.isArray(value) ? value.join(", ") : value);
+  const lines = ["finalists", "champion"]
+    .filter((key) => JSON.stringify(championship(before)[key] ?? null) !== JSON.stringify(championship(after)[key] ?? null))
+    .map((key) => line(fieldLabel(key), names(championship(before)[key]), names(championship(after)[key])));
+  const rest = (settings) => JSON.stringify({ ...settings, championship:{ ...championship(settings), finalists:null, champion:null } });
+  if(rest(before) !== rest(after)) lines.push(line("Settings", before, after));
+  return lines.length ? lines : [line("Settings", before, after)];
 }
 
 // What one row of the list shows, whichever log it came from.
@@ -184,9 +211,15 @@ export function describeAdminAction(log){
 
 // The badge shown in place of an Undo button, if any.
 export function adminActionStatus(log){
-  if(log?.undone_by_action_id || log?.undone_at) return { label:"Undone", className:"undone" };
+  if(log?.undone_by_action_id || log?.undone_at){
+    return { label:isResultsDeletion(log) ? "Restored" : "Undone", className:"undone" };
+  }
   if(log?.status === "failed") return { label:"Failed", className:"failed" };
   if(log?.status === "pending") return { label:"Pending", className:"pending" };
+  // A new season keeps its log rows, so it is never removed.
+  if(log?.source === "results" && log.action_type === "edition_added"){
+    return { label:"Permanent", className:"", title:"A new season cannot be undone." };
+  }
   if(log?.source === "results" && log.action_type !== "undo" && !log.can_undo){
     return { label:"Locked", className:"", title:"This edition is locked, so the change cannot be undone." };
   }
@@ -196,10 +229,30 @@ export function adminActionStatus(log){
   return null;
 }
 
+// A deleted stage or season is restored by undoing its deletion.
+function isResultsDeletion(log){
+  return log?.source === "results" && (log.action_type === "stage_deleted" || log.action_type === "edition_deleted");
+}
+
+// Lucide archive-restore, for the Restore button.
+const RESTORE_ICON = '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h2"/><path d="M20 8v11a2 2 0 0 1-2 2h-2"/><path d="m9 15 3-3 3 3"/><path d="M12 12v9"/>';
+
 // How an action is undone: the Supabase function and the words around it.
+// A deletion's undo is labelled Restore.
 // Sheet-editor history has no undo, because the results no longer live there.
 export function adminActionUndo(log){
-  if(!log?.can_undo) return null;
+  if(!log?.can_undo || (log.source === "results" && log.action_type === "edition_added")) return null;
+  if(isResultsDeletion(log)){
+    const what = log.action_type === "edition_deleted" ? "season" : "stage";
+    return {
+      rpc:"results_admin_undo",
+      label:"Restore",
+      icon:RESTORE_ICON,
+      confirm:`Restore this ${what}? It returns to the public site and the results editor with its data${what === "stage" ? ", and the stages after it take back their numbers" : ""}.`,
+      pending:`Restoring ${what}…`,
+      done:`${what === "season" ? "Season" : "Stage"} restored and logged.`,
+    };
+  }
   if(log.source === "results"){
     return {
       rpc:"results_admin_undo",

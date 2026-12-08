@@ -1,3 +1,4 @@
+import { getProLeagueTeamStyle } from "../proleague/team-presentation.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -287,4 +288,11 @@ test("GPI projects the Championship bracket from the published edition", () => {
   assert.deepEqual(projected[0].top, { seed: 32, name: "Moss Harrow", discordId: "", score: "F" });
   assert.deepEqual(championshipProjectionMatches(null, () => ""), []);
   assert.equal(normalizeChampionshipRound("Semifinals"), "R4");
+});
+
+test("player history reads Pro League colours from its own results payload", () => {
+  const team = { id: 9, name: "Profile Test Team", color_bg: "#123456", color_fg: "#ffffff" };
+  assert.equal(getProLeagueTeamStyle(team.name), null);
+  proLeagueSummaries([slice("proleague", "9", {teams: [team]})]);
+  assert.deepEqual(getProLeagueTeamStyle(team.name), {bg: team.color_bg, fg: team.color_fg});
 });

@@ -12,15 +12,21 @@ import { syntheticWorkbooks } from "./results/synthetic-workbooks.mjs";
 import { createProductionRelay, productionViewPath } from "./production-view.mjs";
 
 const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
-// `live --root <checkout>` shows another checkout of this site, such as a branch without this command.
-const root = process.argv[2] === "live" && process.argv[3] === "--root" && process.argv[4]
+// `<app|live|owner> --root <checkout>` serves another checkout of this site, such as another worktree
+// or a branch without these commands, on the same port. Supabase commands always run from this checkout.
+const root = ["app", "live", "owner"].includes(process.argv[2]) && process.argv[3] === "--root" && process.argv[4]
   ? resolve(process.argv[4])
   : repositoryRoot;
 const projectId = "nssgolf";
 const networkId = "nssgolf-local";
 const appHost = "127.0.0.1";
-const appPort = 8080;
-const liveAppPort = 8081;
+// Each server mode has one fixed port. To view another checkout, restart that mode with `--root`;
+// never move a mode to another port. Local Auth (supabase/config.toml) returns to the app port, and
+// production Auth's redirect URLs list the owner port.
+const modePorts = Object.freeze({ app: 8080, live: 8081, owner: 8082 });
+const modeNames = { app: "local app", live: "production view", owner: "owner view" };
+const appPort = modePorts.app;
+const serverInfoPath = "/__local/server";
 const localPassword = "LocalNssgolf2026!";
 const productionSupabaseHost = "kwaprkwemtxizorpnrzq.supabase.co";
 // The deployed Worker rejects browser requests from the local origin, so public sheet reads go
@@ -90,7 +96,7 @@ function redact(message) {
 
 function run(command, args, { capture = false, input } = {}) {
   const result = spawnSync(command, args, {
-    cwd: root,
+    cwd: repositoryRoot,
     encoding: "utf8",
     env: process.env,
     input,
@@ -109,7 +115,7 @@ function runSupabase(args, options = {}) {
 }
 
 function ensureLocalNetwork() {
-  const inspection = spawnSync("docker", ["network", "inspect", networkId], { cwd: root, stdio: "ignore" });
+  const inspection = spawnSync("docker", ["network", "inspect", networkId], { cwd: repositoryRoot, stdio: "ignore" });
   if (inspection.status === 0) return;
   run("docker", ["network", "create", "-o", "com.docker.network.bridge.host_binding_ipv4=127.0.0.1", networkId], { capture: true });
 }
@@ -324,7 +330,7 @@ function browserConfig(status) {
     if (origin.protocol !== "http:" || origin.hostname !== "127.0.0.1") throw new Error("The local Resort Worker must use loopback HTTP.");
     resortConfig = `window.NSSGOLF_LOCAL_RESORT_ORIGIN=${JSON.stringify(origin.origin)};`;
   }
-  return `${resortConfig}window.NSSGOLF_SUPABASE_CONFIG=${JSON.stringify({ url: status.API_URL, publishableKey: status.PUBLISHABLE_KEY, publicReads })};${(publicReads === "production" || status.livePreview) ? sheetRelayShim() : ""}`;
+  return `${resortConfig}window.NSSGOLF_SUPABASE_CONFIG=${JSON.stringify({ url: status.API_URL, publishableKey: status.PUBLISHABLE_KEY, publicReads, ...(status.livePreview ? { readOnly: true } : {}) })};${(publicReads === "production" || status.livePreview) ? sheetRelayShim() : ""}`;
 }
 
 // Pages read public sheets from the Worker by URL or JSON body; both become one local GET.
@@ -376,7 +382,7 @@ document.querySelector("#signout").addEventListener("click",async()=>{await clie
 
 // With `productionRelay`, the server is the production view: no local accounts, and the pages'
 // Supabase address is the relay.
-function createAppServer(status, { productionRelay } = {}) {
+function createAppServer(status, { productionRelay, mode = "app" } = {}) {
   return createServer((request, response) => {
     let url;
     let pathname;
@@ -406,6 +412,12 @@ function createAppServer(status, { productionRelay } = {}) {
       void relaySheetRead(request, response, enabled);
       return;
     }
+    if (pathname === serverInfoPath) {
+      // Lets a server that finds this mode's port taken say what holds it.
+      response.writeHead(200, { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" });
+      response.end(request.method === "HEAD" ? undefined : JSON.stringify({ mode, root }));
+      return;
+    }
     if (pathname.toLowerCase().startsWith("/__local/")) {
       response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("Not found\n");
       return;
@@ -423,28 +435,72 @@ function createAppServer(status, { productionRelay } = {}) {
   });
 }
 
-function startApp() {
+// Starts `mode` on its own port. A taken port is reported, never swapped for another.
+async function listenOnModePort(server, mode, ready) {
+  const port = modePorts[mode];
+  const listening = await new Promise((resolveListen, reject) => {
+    server.once("error", (error) => error.code === "EADDRINUSE" ? resolveListen(false) : reject(error));
+    server.listen(port, appHost, () => resolveListen(true));
+  });
+  if (listening) {
+    ready(`http://${appHost}:${port}`);
+    return;
+  }
+  let holder = null;
+  try {
+    const answer = await fetch(`http://${appHost}:${port}${serverInfoPath}`, { signal: AbortSignal.timeout(2000) });
+    if (answer.ok) holder = await answer.json();
+  } catch {
+    // Not one of these servers, or not answering.
+  }
+  if (holder?.mode === mode && holder.root === root) {
+    console.log(`The ${modeNames[mode]} of ${root} is already running at http://${appHost}:${port}.`);
+    return;
+  }
+  const what = holder?.mode ? `the ${modeNames[holder.mode] ?? holder.mode} of ${holder.root}` : "another program";
+  throw new Error(`Port ${port} is the ${modeNames[mode]}'s port and is in use by ${what}. Stop that server (\`lsof -nP -iTCP:${port} -sTCP:LISTEN\` shows its process), then run this command again; modes never move to another port.`);
+}
+
+async function startApp() {
+  if (!existsSync(join(root, "index.html"))) throw new Error(`${root} is not a checkout of this site.`);
   startStack();
   const server = createAppServer(parseStatus());
-  server.listen(appPort, appHost, () => {
-    console.log(`Local preview: http://${appHost}:${appPort}`);
-    console.log(`Local accounts: http://${appHost}:${appPort}/__local/login`);
+  await listenOnModePort(server, "app", (address) => {
+    console.log(`Local preview of ${root}: ${address}`);
+    console.log(`Local accounts: ${address}/__local/login`);
     console.log(`Public data: ${process.env.NSSGOLF_DEV_PUBLIC_DATA || "production"}; authentication and edits: local`);
     if ((process.env.NSSGOLF_DEV_PUBLIC_DATA || "production") === "production") console.log(`Public sheet reads: relayed through ${sheetRelayPath}`);
   });
 }
 
-function startLiveApp() {
+async function startLiveApp() {
   if (!existsSync(join(root, "index.html"))) throw new Error(`${root} is not a checkout of this site.`);
-  const address = `http://${appHost}:${liveAppPort}`;
+  const address = `http://${appHost}:${modePorts.live}`;
   // An empty publishable key leaves the pages on their own production key.
   const server = createAppServer(
     { API_URL: `${address}${productionViewPath}`, PUBLISHABLE_KEY: "", publicReads: "local", livePreview: true },
-    { productionRelay: createProductionRelay({ upstream: `https://${productionSupabaseHost}` }) },
+    { productionRelay: createProductionRelay({ upstream: `https://${productionSupabaseHost}` }), mode: "live" },
   );
-  server.listen(liveAppPort, appHost, () => {
-    console.log(`Production view: ${address}`);
+  await listenOnModePort(server, "live", () => {
+    console.log(`Production view of ${root}: ${address}`);
     console.log("Public data is read from production, anonymously and read-only. Sign-in and edits are unavailable here; use `npm run dev` for those.");
+  });
+}
+
+async function startOwnerApp() {
+  if (!existsSync(join(root, "index.html"))) throw new Error(`${root} is not a checkout of this site.`);
+  const ownerDiscordId = String(process.env.NSSGOLF_DEV_OWNER_DISCORD_ID ?? "").trim();
+  if (!/^\d{15,25}$/.test(ownerDiscordId)) {
+    throw new Error("Set NSSGOLF_DEV_OWNER_DISCORD_ID to your numeric Discord user ID; only that account can sign in to the owner view.");
+  }
+  const address = `http://${appHost}:${modePorts.owner}`;
+  const server = createAppServer(
+    { API_URL: `${address}${productionViewPath}`, PUBLISHABLE_KEY: "", publicReads: "local", livePreview: true },
+    { productionRelay: createProductionRelay({ upstream: `https://${productionSupabaseHost}`, ownerDiscordId }), mode: "owner" },
+  );
+  await listenOnModePort(server, "owner", () => {
+    console.log(`Owner view of ${root}: ${address}`);
+    console.log(`Production data and Discord sign-in, for Discord user ${ownerDiscordId} only. Everything is read-only: writes are refused before they reach production.`);
   });
 }
 
@@ -458,7 +514,7 @@ async function signIn(status, email) {
 // The production view's wiring, checked against the local stack so the check never reaches production.
 async function smokeProductionView(status) {
   const view = { PUBLISHABLE_KEY: "", publicReads: "local", livePreview: true };
-  const server = createAppServer(view, { productionRelay: createProductionRelay({ upstream: status.API_URL }) });
+  const server = createAppServer(view, { productionRelay: createProductionRelay({ upstream: status.API_URL }), mode: "live" });
   await new Promise((resolveListen, reject) => {
     server.once("error", reject);
     server.listen(0, appHost, resolveListen);
@@ -470,7 +526,9 @@ async function smokeProductionView(status) {
     if (!homepage.includes(view.API_URL) || homepage.includes(status.API_URL)) {
       throw new Error("Production view did not point its pages at the read-only relay.");
     }
+    if (!homepage.includes('"readOnly":true')) throw new Error("Production view did not tell its pages they are read-only.");
     if ((await fetch(`${viewUrl}/__local/login`)).status !== 404) throw new Error("Production view offered the local accounts.");
+    if ((await (await fetch(`${viewUrl}${serverInfoPath}`)).json())?.mode !== "live") throw new Error("Production view did not identify its mode.");
     const rows = await requestJson(`${view.API_URL}/rest/v1/internal_ranked_gpi_ratings?run_id=eq.9001&select=discord_user_id`, {
       key: status.PUBLISHABLE_KEY,
       method: "GET",
@@ -480,6 +538,52 @@ async function smokeProductionView(status) {
     const write = await fetch(`${view.API_URL}/rest/v1/internal_ranked_gpi_ratings`, { method: "POST", headers, body: "{}" });
     const session = await fetch(`${view.API_URL}/auth/v1/user`, { headers });
     if (write.status !== 405 || session.status !== 403) throw new Error("Production view relay accepted a write or an Auth request.");
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
+  }
+}
+
+// The owner view's session gate, checked against the local stack with the synthetic admin as owner.
+async function smokeOwnerView(status) {
+  const [admin, player] = users;
+  const relay = createProductionRelay({ upstream: status.API_URL, ownerDiscordId: admin.discordId });
+  const server = createServer((request, response) => {
+    const url = new URL(request.url, `http://${appHost}`);
+    void relay(request, response, url.pathname.slice(productionViewPath.length), url.search);
+  });
+  await new Promise((resolveListen, reject) => {
+    server.once("error", reject);
+    server.listen(0, appHost, resolveListen);
+  });
+  const viewApi = `http://${appHost}:${server.address().port}${productionViewPath}`;
+  try {
+    const [adminSession, playerSession] = await Promise.all([admin, player].map((user) => signIn(status, user.email)));
+    const read = (session) => fetch(`${viewApi}/rest/v1/rpc/get_my_discord_actor`, {
+      method: "POST",
+      headers: { apikey: status.PUBLISHABLE_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const [ownerRead, otherRead] = await Promise.all([read(adminSession), read(playerSession)]);
+    if (!ownerRead.ok || (await ownerRead.json())?.[0]?.is_admin !== true) throw new Error("Owner view did not read as its owner.");
+    if (otherRead.status !== 403) throw new Error("Owner view accepted another account's session.");
+    const refresh = await fetch(`${viewApi}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST",
+      headers: { apikey: status.PUBLISHABLE_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: playerSession.refresh_token }),
+    });
+    if (refresh.status !== 403 || "access_token" in await refresh.json()) throw new Error("Owner view issued another account a session.");
+    const write = await fetch(`${viewApi}/rest/v1/internal_ranked_gpi_ratings`, {
+      method: "POST",
+      headers: { apikey: status.PUBLISHABLE_KEY, Authorization: `Bearer ${adminSession.access_token}`, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const password = await fetch(`${viewApi}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: { apikey: status.PUBLISHABLE_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: admin.email, password: localPassword }),
+    });
+    if (write.status !== 405 || password.status !== 403) throw new Error("Owner view accepted a write or a password sign-in.");
   } finally {
     server.closeAllConnections?.();
     await new Promise((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
@@ -505,6 +609,7 @@ async function smoke() {
     if (!homepage.includes(`"publicReads":"${process.env.NSSGOLF_DEV_PUBLIC_DATA || "production"}"`)) {
       throw new Error("Local preview did not select the requested public-data source.");
     }
+    if (homepage.includes('"readOnly":true')) throw new Error("Local preview marked its editable pages read-only.");
     for (const path of ["/AGENTS.md", "/package.json", "/supabase/config.toml", "/scripts/local-development.mjs", "/%2e%2e/supabase/config.toml"]) {
       if ((await fetch(`${previewUrl}${path}`)).status !== 404) throw new Error(`${path} exposed a protected repository file.`);
     }
@@ -556,6 +661,7 @@ async function smoke() {
     await new Promise((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
   }
   await smokeProductionView(status);
+  await smokeOwnerView(status);
   console.log("Verified local authentication, public-data source selection, protected files, fixtures, and admin isolation.");
 }
 
@@ -564,6 +670,7 @@ async function main() {
   if (command === "app") return startApp();
   if (command === "check") return check();
   if (command === "live") return startLiveApp();
+  if (command === "owner") return startOwnerApp();
   if (command === "reset") return reset();
   if (command === "smoke") return smoke();
   if (command === "start") return startStack();
@@ -575,7 +682,7 @@ async function main() {
     runSupabase(["stop", "--project-id", projectId]);
     return console.log("Local NSS Golf stack stopped; its data volume was preserved.");
   }
-  throw new Error("Usage: node scripts/local-development.mjs <app|check|live|reset|smoke|start|stop|verify>");
+  throw new Error("Usage: node scripts/local-development.mjs <app|check|live|owner|reset|smoke|start|stop|verify>");
 }
 
 try {

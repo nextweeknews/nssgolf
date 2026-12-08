@@ -1,36 +1,49 @@
-const TEAM_STYLES = {
-  "ANIMALS": { bg: "#2b2020", fg: "#ffffff" },
-  "TERRIFIC TIGERS": { bg: "#fe6d01", fg: "#000000" },
-  "BREAKERS": { bg: "#f1c232", fg: "#1c4487" },
-  "DAGGERS": { bg: "#ea9999", fg: "#1d2244" },
-  "SNIPERS": { bg: "#275318", fg: "#ffe6cd" },
-  "MCSTROKERS": { bg: "#4d94d8", fg: "#ffffff" },
-  "INFERNIX": { bg: "#f6b26b", fg: "#000000" },
-  "INFERNIX*": { bg: "#f6b26b", fg: "#000000" },
-  "DOUBLE-EAGLES": { bg: "#1c4487", fg: "#ffffff" },
-  "PHANTOM TROUPE": { bg: "#674ea7", fg: "#ffffff" },
-  "ASTERISM": { bg: "#ba2636", fg: "#ffffff" },
-  "CARROTS": { bg: "#ff9966", fg: "#000000" },
-  "SPOCCO COWS": { bg: "#78206e", fg: "#ffffff" },
-  "BURGERS": { bg: "#7e5444", fg: "#ffffff" },
-  "TREEMEISTERS": { bg: "#2d6316", fg: "#ffffff" },
-  "FLAG SMOKERS": { bg: "#03384B", fg: "#ffffff" },
-  "REVERIE": { bg: "#d9d2e9", fg: "#00367a" },
-  "DELIRIUM": { bg: "#86c7f5", fg: "#052741" },
-};
+// Pro League team colours and logos come from the results database: one
+// choice per exact team name, shared by every season and stage with that
+// name. The published results carry them on each team row (color_bg,
+// color_fg, logo_path). A logo is either a file the site has always served
+// (/proleague/logos/...) or a PNG an admin uploaded to the public team-logos
+// bucket.
+import { SUPABASE_URL } from "../supabase-public-config.mjs";
 
-function slugify(value){
-  return String(value || "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+const TEAM_LOGO_BUCKET = "team-logos";
+
+// The URL of a team's logo, or "" when it has none.
+export function teamLogoUrl(logoPath){
+  const path = String(logoPath || "").trim();
+  if(!path) return "";
+  if(path.startsWith("/")) return path;
+  return `${SUPABASE_URL}/storage/v1/object/public/${TEAM_LOGO_BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+// A team row's colours, or null when it has none.
+export function teamStyleOf(team){
+  const bg = team?.color_bg ?? team?.colorBg;
+  const fg = team?.color_fg ?? team?.colorFg;
+  return bg && fg ? { bg, fg } : null;
+}
+
+// Teams by name, filled by readProLeagueRange from each published season it
+// reads, for the pages that look a team up by the name in their tables. Every
+// page imports this module without a version query, as published-results.mjs
+// does, so they share one registry. Pages may show a name in capitals, so the
+// lookup ignores case.
+const teamsByName = new Map();
+const nameKey = (name) => String(name || "").trim().toUpperCase();
+
+export function registerProLeagueTeams(teams){
+  (teams ?? []).forEach((team) => {
+    const key = nameKey(team?.name);
+    if(key) teamsByName.set(key, team);
+  });
+}
+
+// A team's colours by name, or null.
 export function getProLeagueTeamStyle(name){
-  return TEAM_STYLES[String(name || "").trim().toUpperCase()] || null;
+  return teamStyleOf(teamsByName.get(nameKey(name)));
 }
 
+// A team's logo URL by name, or "".
 export function proLeagueTeamLogoSrc(name){
-  return `/proleague/logos/${slugify(name)}.png`;
+  return teamLogoUrl(teamsByName.get(nameKey(name))?.logo_path);
 }

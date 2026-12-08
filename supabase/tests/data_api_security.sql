@@ -206,6 +206,10 @@ BEGIN
     'EXECUTE'
   ) OR has_function_privilege(
     'anon',
+    'public.update_season_configuration(integer,integer,integer,integer,integer,jsonb)',
+    'EXECUTE'
+  ) OR has_function_privilege(
+    'anon',
     'public.undo_season_configuration_action(uuid)',
     'EXECUTE'
   ) OR has_function_privilege('anon', 'public.handle_new_user()', 'EXECUTE')
@@ -231,6 +235,10 @@ BEGIN
     'EXECUTE'
   ) OR NOT has_function_privilege(
     'authenticated',
+    'public.update_season_configuration(integer,integer,integer,integer,integer,jsonb)',
+    'EXECUTE'
+  ) OR NOT has_function_privilege(
+    'authenticated',
     'public.undo_season_configuration_action(uuid)',
     'EXECUTE'
   ) THEN
@@ -239,6 +247,7 @@ BEGIN
 
   IF NOT has_column_privilege('anon', 'public.season_configuration', 'ranked_league_season', 'SELECT')
     OR NOT has_column_privilege('authenticated', 'public.season_configuration', 'shotgun_pro_league_stage', 'SELECT')
+    OR NOT has_column_privilege('anon', 'public.season_configuration', 'nssr_ranked_league_season', 'SELECT')
   THEN
     RAISE EXCEPTION 'public season configuration values are not readable';
   END IF;

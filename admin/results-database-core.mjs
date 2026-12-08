@@ -101,7 +101,7 @@ export function isConflictError(error){
 
 export function rpcErrorMessage(error, fallback = "The save did not complete."){
   if(!error) return fallback;
-  if(isConflictError(error)) return "Someone changed this since you loaded it. Reload to see the latest values, then enter your change again.";
+  if(isConflictError(error)) return "Someone changed this since you loaded it. The latest values are shown; enter your change again.";
   if(error.code === "42501") return "Admin access is required.";
   return error.message || fallback;
 }
@@ -584,9 +584,14 @@ export function strokeStageModel(payload, stageId){
       const teamId = entry.team_id ?? entrant?.team_id ?? null;
       return {
         entrantId:entry.entrant_id,
+        entryId:entry.id,
+        entryVersion:entry.row_version ?? null,
         name:entry.display_name || entrant?.display_name || "",
+        teamId,
         teamName:teamId ? teams.get(teamId)?.name ?? "" : "",
         slot:entry.slot,
+        isCaptain:entry.is_captain === true,
+        teamCountingRounds:entry.team_counting_rounds ?? null,
         total:total?.total ?? null,
         rank:total?.total_rank ?? null,
         listPosition:total?.list_position ?? null,
@@ -599,7 +604,442 @@ export function strokeStageModel(payload, stageId){
     // The order of the public page: each stage lists its players by slot.
     .sort((left, right) => (left.slot ?? Number.MAX_SAFE_INTEGER) - (right.slot ?? Number.MAX_SAFE_INTEGER)
       || left.name.localeCompare(right.name));
-  return { stage, rounds, groups, players, hasTeams:players.some((player) => player.teamName) };
+  // Teams that play in this stage: each has its own team entry, in list order.
+  const stageTeams = (payload.stage_entries ?? [])
+    .filter((entry) => entry.stage_id === stageId && !entry.entrant_id && !entry.from_match_id && entry.team_id && teams.has(entry.team_id))
+    .sort((left, right) => (left.slot ?? Number.MAX_SAFE_INTEGER) - (right.slot ?? Number.MAX_SAFE_INTEGER) || left.id - right.id)
+    .map((entry) => ({
+      ...strokeTeam(teams.get(entry.team_id)),
+      entryId:entry.id,
+      entryVersion:entry.row_version ?? null,
+      slot:entry.slot ?? null,
+      seed:entry.seed ?? null,
+    }));
+  return {
+    stage, rounds, groups, players, stageTeams,
+    // The edition's settings: the championship's ticked winners.
+    settings:payload.edition?.settings ?? {},
+    teams:new Map([...teams.values()].map((team) => [team.id, strokeTeam(team)])),
+    hasTeams:stageTeams.length > 0 || players.some((player) => player.teamName),
+  };
+}
+
+// A team of the edition with its branding: colours as #rrggbb and its logo's path.
+function strokeTeam(team){
+  return {
+    id:team.id,
+    name:team.name,
+    colorBg:team.color_bg ?? null,
+    colorFg:team.color_fg ?? null,
+    logoPath:team.logo_path ?? null,
+    brandVersion:team.brand_version ?? null,
+  };
+}
+
+// The Pro League table's sortable columns. `sort` is { key, direction } or
+// null for the list order of the public page. Players without a value (no
+// team, no total, no rank) stay last in either direction; ties keep list order.
+export const STROKE_SORT_KEYS = Object.freeze(["team", "player", "total", "rank"]);
+
+export function sortStrokePlayers(players, sort, nameOf = (player) => player.name){
+  const listed = [...players];
+  if(!sort || !STROKE_SORT_KEYS.includes(sort.key)) return listed;
+  const sign = sort.direction === "desc" ? -1 : 1;
+  const valueOf = {
+    team:(player) => player.teamName || null,
+    player:(player) => nameOf(player) || null,
+    total:(player) => player.total ?? null,
+    rank:(player) => player.rank ?? null,
+  }[sort.key];
+  const order = new Map(listed.map((player, index) => [player, index]));
+  return listed.sort((left, right) => {
+    const [a, b] = [valueOf(left), valueOf(right)];
+    if(a === null || b === null) return (a === null) - (b === null) || order.get(left) - order.get(right);
+    const compared = typeof a === "number" ? a - b : a.localeCompare(b, undefined, { sensitivity:"base", numeric:true });
+    return sign * compared || order.get(left) - order.get(right);
+  });
+}
+
+// The next sort after a header click: ascending, then descending, then the list order.
+export function nextStrokeSort(current, key){
+  if(current?.key !== key) return { key, direction:"asc" };
+  return current.direction === "asc" ? { key, direction:"desc" } : null;
+}
+
+// A stage rule that is a whole number, as the stroke views read it.
+function wholeRule(value){
+  return /^[0-9]+$/.test(String(value ?? "")) ? Number(value) : null;
+}
+
+// A player's stage total from their round scores, as results_stroke_player_totals
+// computes it: the lowest counting_rounds scores (every score without the rule),
+// 0 when require_counting_rounds is short, blank with blank_unplayed_total and no
+// rounds, and blank throughout when total_scoring is none.
+export function strokeTotal(scores, rules = {}, { countingRounds } = {}){
+  if((rules?.total_scoring ?? "counting") === "none") return null;
+  const counting = wholeRule(rules?.counting_rounds);
+  // A player's team_counting_rounds changes how many rounds count, not the rules for a short or blank total.
+  const counted = countingRounds === undefined || countingRounds === null ? counting : wholeRule(countingRounds);
+  const played = scores.filter((score) => typeof score === "number");
+  if(String(rules?.require_counting_rounds) === "true" && played.length < (counting ?? 0)) return 0;
+  if(String(rules?.blank_unplayed_total) === "true" && !played.length) return null;
+  const lowest = played.sort((left, right) => left - right);
+  return (counted === null ? lowest : lowest.slice(0, counted)).reduce((sum, score) => sum + score, 0);
+}
+
+// rank() over the totals that are not blank, lowest first; blank totals have no rank.
+function rankTotals(totals){
+  const values = [...totals.values()].filter((total) => total !== null).sort((left, right) => left - right);
+  return new Map([...totals].map(([key, total]) => [key, total === null ? null : values.indexOf(total) + 1]));
+}
+
+// The score a round cell has with the unsaved edits typed over it. A cell
+// whose edit is not a valid score keeps its saved score.
+function editedScore(player, roundKey, edits){
+  const edit = edits?.get(`${player.entrantId}:${roundKey}`);
+  if(edit){
+    const parsed = parseStrokeScore(edit.text);
+    if(parsed.ok) return parsed.value;
+  }
+  return player.cells[roundKey]?.score ?? null;
+}
+
+// Each player's and each team's total and rank in a stroke stage, with the
+// unsaved edits applied. A team's total is the sum of its players' team
+// totals (their rounds counted by team_counting_rounds when it is set), as
+// results_stroke_team_totals computes it.
+export function strokeStandings(model, edits = new Map()){
+  const rules = model?.stage?.rules ?? {};
+  const scoresOf = (player) => (model.rounds ?? []).map((round) => editedScore(player, round.round_key, edits));
+  const playerTotals = new Map((model?.players ?? []).map((player) => [player.entrantId, strokeTotal(scoresOf(player), rules)]));
+  const teamTotals = new Map(strokeTeams(model).map((team) => [team.id, rules.total_scoring === "none" ? null : 0]));
+  (model?.players ?? []).forEach((player) => {
+    const total = strokeTotal(scoresOf(player), rules, { countingRounds:player.teamCountingRounds });
+    if(player.teamId && teamTotals.get(player.teamId) !== null && total !== null){
+      teamTotals.set(player.teamId, teamTotals.get(player.teamId) + total);
+    }
+  });
+  const ranked = (totals) => {
+    const ranks = rankTotals(totals);
+    return new Map([...totals].map(([key, total]) => [key, { total, rank:ranks.get(key) }]));
+  };
+  return { players:ranked(playerTotals), teams:ranked(teamTotals) };
+}
+
+// The teams of a stroke stage: those with a team entry, then any other team a player is on.
+function strokeTeams(model){
+  const teams = new Map((model?.stageTeams ?? []).map((team) => [team.id, team]));
+  (model?.players ?? []).forEach((player) => {
+    if(player.teamId && !teams.has(player.teamId)) teams.set(player.teamId, model.teams?.get(player.teamId) ?? { id:player.teamId, name:player.teamName });
+  });
+  return [...teams.values()];
+}
+
+// The default view of a stroke stage with teams: each team's section, best
+// team first, then the solo players. Teams and players are listed by rank,
+// blank last, then by name. It is ordered by the saved scores, so typing a
+// score changes the totals shown but not the order until it is saved.
+export function strokeDefaultSections(model, nameOf = (player) => player.name){
+  const standings = strokeStandings(model);
+  const byName = (left, right) => left.localeCompare(right, undefined, { sensitivity:"base", numeric:true });
+  const byRank = (left, right) => (left === null) - (right === null) || (left ?? 0) - (right ?? 0);
+  const players = (list) => [...list].sort((left, right) => byRank(
+    standings.players.get(left.entrantId)?.rank ?? null,
+    standings.players.get(right.entrantId)?.rank ?? null,
+  ) || byName(nameOf(left) || "", nameOf(right) || ""));
+  // A championship lists its teams in bracket order: each semifinal's two teams together.
+  const bracket = isChampionshipStage(model?.stage) ? championshipBracket(model) : null;
+  const bracketIndex = (team) => {
+    const index = bracket?.order.findIndex((candidate) => candidate.id === team.id) ?? -1;
+    return index < 0 ? Number.MAX_SAFE_INTEGER : index;
+  };
+  const sections = strokeTeams(model)
+    .sort((left, right) => (bracket ? bracketIndex(left) - bracketIndex(right) : 0)
+      || byRank(standings.teams.get(left.id)?.rank ?? null, standings.teams.get(right.id)?.rank ?? null)
+      || byName(left.name, right.name))
+    .map((team) => ({ team, players:players(model.players.filter((player) => player.teamId === team.id)) }));
+  // Each championship seed without a team keeps its place in the bracket, empty.
+  if(bracket){
+    const seeded = new Set(bracket.order.map((team) => team.seed));
+    CHAMPIONSHIP_SEED_ORDER.forEach((seed, index) => {
+      if(!seeded.has(seed)) sections.splice(index, 0, { team:null, seed, players:[] });
+    });
+  }
+  const solo = model?.players?.filter((player) => !player.teamId) ?? [];
+  if(solo.length) sections.push({ team:null, players:players(solo) });
+  return sections;
+}
+
+// The Pro League championship: two semifinal weeks ("sf") and the final ("f").
+export function isChampionshipStage(stage){
+  return stage?.format === "stroke" && stage?.stage_key === "championship";
+}
+
+// The seeds top to bottom: seed 1 plays seed 4, seed 2 plays seed 3.
+export const CHAMPIONSHIP_SEED_ORDER = Object.freeze([1, 4, 2, 3]);
+
+// Each player's and each team's score for each week (round group), with the
+// unsaved edits applied, as results_stroke_player_group_totals and
+// results_stroke_team_group_totals compute them: a player's week is their
+// lowest round with group_scoring "min", else the sum of their rounds; a
+// team's week is the sum of its players' weeks. A player who has not played
+// that week, and a team none of whose players has, is blank here.
+export function strokeGroupTotals(model, edits = new Map()){
+  const lowest = model?.stage?.rules?.group_scoring === "min";
+  const players = new Map();
+  const teams = new Map();
+  (model?.players ?? []).forEach((player) => {
+    const weeks = new Map();
+    (model.groups ?? []).forEach((group) => {
+      const played = group.rounds.map((round) => editedScore(player, round.round_key, edits)).filter((score) => typeof score === "number");
+      const score = !played.length ? null : lowest ? Math.min(...played) : played.reduce((sum, value) => sum + value, 0);
+      weeks.set(group.key, score);
+      if(player.teamId && score !== null){
+        const team = teams.get(player.teamId) ?? new Map();
+        team.set(group.key, (team.get(group.key) ?? 0) + score);
+        teams.set(player.teamId, team);
+      }
+    });
+    players.set(player.entrantId, weeks);
+  });
+  return { players, teams };
+}
+
+// The championship bracket from the stage's seeded teams and the winners the
+// editor ticked (results_editions.settings.championship, by team name):
+// `order` lists the seeded teams in CHAMPIONSHIP_SEED_ORDER; each team's
+// `status` is "champion", "runner-up", "finalist", "out" (lost its
+// semifinal) or "" while its semifinal is undecided.
+export function championshipBracket(model, settings = model?.settings){
+  const championship = settings?.championship ?? {};
+  const seeded = (model?.stageTeams ?? []).filter((team) => [1, 2, 3, 4].includes(team.seed));
+  const named = new Map(seeded.map((team) => [team.name, team]));
+  const finalists = new Set((Array.isArray(championship.finalists) ? championship.finalists : [])
+    .map((name) => named.get(name)?.id).filter(Boolean));
+  const champion = named.get(championship.champion)?.id ?? null;
+  const bySeed = new Map(seeded.map((team) => [team.seed, team]));
+  const opponent = (team) => bySeed.get(5 - team.seed) ?? null;
+  const status = new Map(seeded.map((team) => {
+    if(champion === team.id) return [team.id, "champion"];
+    if(finalists.has(team.id)) return [team.id, champion ? "runner-up" : "finalist"];
+    const other = opponent(team);
+    return [team.id, other && finalists.has(other.id) ? "out" : ""];
+  }));
+  return {
+    order:CHAMPIONSHIP_SEED_ORDER.map((seed) => bySeed.get(seed)).filter(Boolean),
+    finalists,
+    champion,
+    status,
+    opponent:(teamId) => {
+      const team = seeded.find((candidate) => candidate.id === teamId);
+      return team ? opponent(team) : null;
+    },
+  };
+}
+
+// Summarises results_admin_stage_team_import_preview for the confirm dialog:
+// each team of the source stage with its players and what the import does to
+// them ("add", "move" onto the team, or "keep"), and the counts it changes.
+export function teamImportSummary(preview){
+  const source = preview?.source ?? null;
+  const players = preview?.players ?? [];
+  const teams = (preview?.teams ?? []).map((team) => ({
+    name:team.name,
+    listed:Boolean(team.listed),
+    players:players.filter((player) => player.team === team.name).map((player) => ({
+      name:player.name,
+      action:player.action,
+      captain:Boolean(player.captain),
+    })),
+  }));
+  const counts = {
+    teamsAdded:teams.filter((team) => !team.listed).length,
+    playersAdded:players.filter((player) => player.action === "add").length,
+    playersMoved:players.filter((player) => player.action === "move").length,
+  };
+  return {
+    kind:preview?.kind ?? "",
+    source,
+    sourceLabel:source ? `${source.edition_label} ${source.stage_label}` : "",
+    teams,
+    counts,
+    changes:counts.teamsAdded + counts.playersAdded + counts.playersMoved,
+  };
+}
+
+// A Pro League stage that holds teams: "regular" for a regular-season stage,
+// "championship" for the championship, "" for any other stage.
+export function teamStageKind(stage, competition = "proleague"){
+  if(competition !== "proleague" || stage?.format !== "stroke") return "";
+  if(stage.stage_key === "championship") return "championship";
+  return /^(season|stage-\d+)$/.test(stage.stage_key ?? "") ? "regular" : "";
+}
+
+// A numbered Pro League season (not an All-Stars event).
+export function isNumberedSeason(edition){
+  return /^\d+$/.test(String(edition?.edition_key ?? ""));
+}
+
+// The number results_admin_add_season gives the next Pro League season.
+export function nextSeasonNumber(editions = []){
+  return editions.filter(isNumberedSeason)
+    .reduce((highest, edition) => Math.max(highest, Number(edition.edition_key)), 0) + 1;
+}
+
+// What the Delete button deletes in a Pro League season: the stage on screen
+// while the season has another stage, else the whole season. A deleted
+// numbered stage moves each later numbered stage up a number, as
+// results_admin_delete_stage does; openStageKey is the stage to show after:
+// the one before the deleted stage, or else the one that takes its number.
+export function deleteTarget(payload, stage){
+  const edition = payload?.edition;
+  if(!isNumberedSeason(edition) || !stage) return null;
+  const stages = payload.stages ?? [];
+  if(stages.length < 2) return { kind:"season", name:edition.label, button:"Delete season", moves:[] };
+  const number = (key) => Number(/^stage-(\d+)$/.exec(key ?? "")?.[1] ?? NaN);
+  const gone = number(stage.stage_key);
+  const renumbered = (key) => number(key) > gone ? `stage-${number(key) - 1}` : key;
+  const others = stages.filter((candidate) => candidate.id !== stage.id)
+    .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+  const next = others.filter((candidate) => candidate.sort_order < stage.sort_order).at(-1) ?? others[0];
+  const moves = others.filter((candidate) => number(candidate.stage_key) > gone)
+    .sort((a, b) => number(a.stage_key) - number(b.stage_key))
+    .map((candidate) => `${candidate.label} becomes Stage ${number(candidate.stage_key) - 1}`);
+  return {
+    kind:"stage", name:`${edition.label} · ${stage.label}`, button:"Delete stage",
+    openStageKey:renumbered(next.stage_key), moves,
+  };
+}
+
+// The stages results_admin_add_stage can add to a season: the next numbered
+// regular-season stage, and the championship if the season has none.
+export function stageAddOptions(payload){
+  const stages = payload?.stages ?? [];
+  const numbers = stages.map((stage) => /^stage-(\d+)$/.exec(stage.stage_key ?? "")?.[1]).filter(Boolean).map(Number);
+  const editionKey = payload?.edition?.edition_key;
+  const singleStage = (isNumberedSeason(payload?.edition) && Number(editionKey) < 6)
+    || stages.some((stage) => stage.stage_key === "season");
+  const singleStageReason = "This season is played as a single stage.";
+  const regularNumber = Math.max(0, ...numbers) + 1;
+  return {
+    regular:{
+      number:regularNumber,
+      label:`Stage ${regularNumber}`,
+      available:!singleStage && regularNumber <= 99,
+      reason:singleStage ? singleStageReason : regularNumber > 99 ? "This season has reached Stage 99." : "",
+    },
+    championship:(() => {
+      const exists = stages.some((stage) => stage.stage_key === "championship");
+      return {
+        label:"Championship",
+        available:!singleStage && !exists,
+        reason:singleStage ? singleStageReason : exists ? "This season already has a championship." : "",
+      };
+    })(),
+  };
+}
+
+// The teams of a season an empty championship seed can take: those not yet in
+// the championship, by name.
+export function championshipTeamChoices(payload, model){
+  const taken = new Set((model?.stageTeams ?? []).map((team) => team.id));
+  return [...(payload?.teams ?? [])]
+    .filter((team) => !taken.has(team.id))
+    .map((team) => ({ id:team.id, name:team.name }))
+    .sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity:"base", numeric:true }));
+}
+
+// public.normalize_player_alias_key: lowercase letters and digits only.
+export function normalizePlayerAliasKey(name){
+  return String(name ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+// Each Discord member's best row: a current member first, then the latest update.
+export function bestMemberRows(members){
+  const best = new Map();
+  (members ?? []).forEach((member) => {
+    const id = String(member?.discord_user_id ?? "");
+    if(!id) return;
+    const current = best.get(id);
+    const better = !current
+      || (Boolean(member.is_current_member) !== Boolean(current.is_current_member)
+        ? Boolean(member.is_current_member)
+        : String(member.updated_at ?? "") > String(current.updated_at ?? ""));
+    if(better) best.set(id, member);
+  });
+  return best;
+}
+
+// Entrant identities from public data, shaped like results_admin_entrant_identities:
+// a Pro League player's active league alias (matched as the database matches
+// it) and that member's server name and avatar. Used when the editor function
+// cannot be called, such as before its migration is released or in the
+// read-only owner preview. Without row versions these cannot be used to map.
+export function aliasIdentities(entrants, aliases, members){
+  const byKey = new Map();
+  [...(aliases ?? [])]
+    .sort((left, right) => String(right.updated_at ?? "").localeCompare(String(left.updated_at ?? "")))
+    .forEach((alias) => {
+      if(alias?.discord_user_id && alias.league_player_key && !byKey.has(alias.league_player_key)) byKey.set(alias.league_player_key, String(alias.discord_user_id));
+    });
+  const memberRows = bestMemberRows(members);
+  const identities = new Map();
+  (entrants ?? []).forEach((entrant) => {
+    const discordId = byKey.get(normalizePlayerAliasKey(entrant.display_name)) ?? null;
+    const member = discordId ? memberRows.get(discordId) : null;
+    identities.set(entrant.id, {
+      entrant_id:entrant.id,
+      row_version:null,
+      discord_user_id:null,
+      resolved_discord_user_id:discordId,
+      mapped_by:discordId ? "alias" : null,
+      member_display_name:member?.display_name ?? null,
+      member_username:member?.username ?? null,
+      avatar_url:member ? member.server_avatar_url || member.avatar_url || null : null,
+    });
+  });
+  return identities;
+}
+
+// A member search typed by an admin, reduced to characters that are safe in
+// a PostgREST or-filter (letters, digits, spaces, dots, dashes, underscores).
+export function memberSearchTerm(text){
+  return String(text ?? "").normalize("NFKC").replace(/[^\p{L}\p{N} ._-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+}
+
+// Server members found by a search, closest first: a display name equal to
+// the term, then one starting with it, then a username starting with it, then
+// a word of the display name starting with it, then any other match; by
+// display name within each.
+export function rankMemberMatches(members, text){
+  const term = String(text ?? "").trim().toLowerCase();
+  const score = (member) => {
+    const name = String(member?.display_name ?? "").toLowerCase();
+    const username = String(member?.username ?? "").toLowerCase();
+    if(name === term) return 0;
+    if(name.startsWith(term)) return 1;
+    if(username.startsWith(term)) return 2;
+    if(name.split(/[\s._-]+/).some((word) => word.startsWith(term))) return 3;
+    return 4;
+  };
+  return [...(members ?? [])]
+    .map((member) => ({ member, score:score(member) }))
+    .sort((left, right) => left.score - right.score
+      || String(left.member.display_name ?? "").localeCompare(String(right.member.display_name ?? ""), undefined, { sensitivity:"base" }))
+    .map(({ member }) => member);
+}
+
+// Names in a sentence: "A", "A and B", "A, B and C".
+export function joinNames(names){
+  const list = [...(names ?? [])].map(String);
+  return list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
+}
+
+// Whether a table row shows under the chip filter: every row with no chips,
+// otherwise a row naming one of the chosen players.
+export function rowMatchesPlayerFilter(rowNames, selected){
+  if(!selected?.size) return true;
+  return rowNames.some((name) => selected.has(String(name).toLowerCase()));
 }
 
 // Cells whose typed value differs from what was loaded, as the RPC expects
@@ -608,13 +1048,15 @@ export function strokeChanges(model, edits){
   const changes = [];
   const errors = [];
   for(const [key, { text, version }] of edits){
+    // A new player's scores are saved with the player (newPlayerSaves).
+    if(isNewPlayerEdit(key)) continue;
     const separator = key.indexOf(":");
     const entrantId = Number(key.slice(0, separator));
     const roundKey = key.slice(separator + 1);
     const player = model.players.find((candidate) => candidate.entrantId === entrantId);
     const cell = player?.cells[roundKey];
     if(!cell){
-      errors.push("This round is no longer present. Reload before editing.");
+      errors.push("This round was removed since you loaded it. Cancel to see the latest results.");
       continue;
     }
     const parsed = parseStrokeScore(text);
@@ -626,6 +1068,66 @@ export function strokeChanges(model, edits){
     changes.push({ entrant_id:entrantId, round_key:roundKey, expected_version:version, score:parsed.value });
   }
   return { changes, errors };
+}
+
+// New players: server members chosen in the player filter of a Pro League
+// regular-season stage who are not in it yet. Each has a row of its own until
+// changes are saved; its scores are edits keyed by its own id, new-<Discord ID>.
+export const NEW_PLAYER_PREFIX = "new-";
+
+export function newPlayerId(member){
+  return `${NEW_PLAYER_PREFIX}${member.discord_user_id}`;
+}
+
+export function isNewPlayerEdit(key){
+  return String(key).startsWith(NEW_PLAYER_PREFIX);
+}
+
+// The rows of the new players, shaped as the stage's players are, with blank
+// rounds. A member's teamId is the team chosen for them, not yet saved.
+export function newPlayerRows(model, members){
+  return [...(members ?? [])].map((member) => {
+    const teamId = model?.stageTeams?.some((team) => team.id === member.teamId) ? member.teamId : null;
+    return {
+      entrantId:newPlayerId(member),
+      entryId:null,
+      entryVersion:null,
+      isNew:true,
+      member,
+      name:String(member.display_name ?? ""),
+      teamId,
+      teamName:teamId ? model.teams?.get(teamId)?.name ?? "" : "",
+      slot:null,
+      isCaptain:false,
+      teamCountingRounds:null,
+      total:null,
+      rank:null,
+      listPosition:null,
+      cells:Object.fromEntries((model?.rounds ?? []).map((round) => [round.round_key, { score:null, version:null }])),
+    };
+  });
+}
+
+// What Save does with the new players: one with a score or a team joins the
+// stage, on that team or as a solo player, with the scores typed for it. One
+// with neither is dropped.
+export function newPlayerSaves(model, members, edits){
+  const plans = [];
+  const dropped = [];
+  const errors = [];
+  for(const row of newPlayerRows(model, members)){
+    const scores = [];
+    for(const round of model?.rounds ?? []){
+      const edit = edits?.get(`${row.entrantId}:${round.round_key}`);
+      if(!edit) continue;
+      const parsed = parseStrokeScore(edit.text);
+      if(!parsed.ok) errors.push(`${row.name}, ${round.label}: ${parsed.error}`);
+      else if(parsed.value !== null) scores.push({ round_key:round.round_key, score:parsed.value });
+    }
+    if(scores.length || row.teamId) plans.push({ member:row.member, teamId:row.teamId, scores });
+    else dropped.push(row.member);
+  }
+  return { plans, dropped, errors };
 }
 
 export function chunk(list, size = STROKE_SAVE_LIMIT){
@@ -658,6 +1160,18 @@ const ACTION_LABELS = Object.freeze({
   stage_entry_added:"Player added",
   edition_status:"Status",
   edition_completion:"Completion",
+  entry_team:"Team",
+  player_alias:"Player mapping",
+  team_details:"Team branding",
+  entry_captain:"Captain",
+  edition_added:"Season added",
+  stage_added:"Stage added",
+  stage_deleted:"Stage deleted",
+  edition_deleted:"Season deleted",
+  team_added:"Team added",
+  team_removed:"Team removed",
+  teams_imported:"Teams imported",
+  championship_winner:"Winner",
   undo:"Undo",
 });
 
@@ -773,20 +1287,4 @@ export function settledConfirmPrompt(notice, action = "Save these changes"){
 function actionDate(value, locale = undefined){
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString(locale, { dateStyle:"medium" });
-}
-
-// The Mark complete / Reopen control for a stroke-play event or season. The
-// database decides readiness (results_admin_edition returns edition.completion);
-// this only shapes it for the page. Null when the edition cannot be marked.
-export function completionControl(edition){
-  if(!edition?.completion?.eligible) return null;
-  if(edition.completed_at){
-    return { action:"reopen", label:"Reopen", enabled:true, hint:"Marked complete. Reopen it if it is still being played." };
-  }
-  return {
-    action:"complete",
-    label:"Mark complete",
-    enabled:edition.completion.ready === true,
-    hint:edition.completion.ready ? "Every stage has scores and the last round has been played." : edition.completion.reason ?? "",
-  };
 }

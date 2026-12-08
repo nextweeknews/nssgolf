@@ -6,6 +6,7 @@ BEGIN;
 -- Own the baseline within this rolled-back test; keep active preview seasons intact.
 UPDATE public.season_configuration
 SET ranked_league_season = 13,
+    nssr_ranked_league_season = 1,
     shotgun_pro_league_season = 7,
     shotgun_pro_league_stage = 3,
     super_league_season = 6
@@ -310,10 +311,11 @@ BEGIN
   BEGIN
     PERFORM public.update_season_configuration(
       6,
+      2,
       8,
       2,
       7,
-      '{"rankedLeagueSeason":13,"shotgunProLeagueSeason":7,"shotgunProLeagueStage":3,"superLeagueSeason":6}'::jsonb
+      '{"rankedLeagueSeason":13,"nssrRankedLeagueSeason":1,"shotgunProLeagueSeason":7,"shotgunProLeagueStage":3,"superLeagueSeason":6}'::jsonb
     );
     RAISE EXCEPTION 'unsupported Ranked League season was accepted';
   EXCEPTION
@@ -324,10 +326,11 @@ BEGIN
   INTO configuration_action_id
   FROM public.update_season_configuration(
     14,
-    8,
     2,
+    8,
+    4,
     7,
-    '{"rankedLeagueSeason":13,"shotgunProLeagueSeason":7,"shotgunProLeagueStage":3,"superLeagueSeason":6}'::jsonb
+    '{"rankedLeagueSeason":13,"nssrRankedLeagueSeason":1,"shotgunProLeagueSeason":7,"shotgunProLeagueStage":3,"superLeagueSeason":6}'::jsonb
   ) AS result;
 
   IF NOT EXISTS (
@@ -335,8 +338,9 @@ BEGIN
     FROM public.season_configuration
     WHERE id = 'current'
       AND ranked_league_season = 14
+      AND nssr_ranked_league_season = 2
       AND shotgun_pro_league_season = 8
-      AND shotgun_pro_league_stage = 2
+      AND shotgun_pro_league_stage = 4
       AND super_league_season = 7
   ) OR NOT EXISTS (
     SELECT 1
@@ -345,9 +349,12 @@ BEGIN
       AND action_type = 'configuration'
       AND event_key = 'season-configuration'
       AND event_display_name = 'Season Configuration'
-      AND jsonb_array_length(changes) = 4
-      AND changes->0->>'playerName' = 'Ranked League'
-      AND changes->2->'headers' = '["Stage"]'::jsonb
+      AND jsonb_array_length(changes) = 5
+      AND changes->0->>'playerName' = 'NSS Ranked League'
+      AND changes->1->>'playerName' = 'NSSR Ranked League'
+      AND changes->1->>'range' = 'season-configuration:nssr-ranked-league-season'
+      AND changes->3->'headers' = '["Stage"]'::jsonb
+      AND route_path = '/admin/'
       AND can_undo
   ) THEN
     RAISE EXCEPTION 'season configuration update was not applied and logged';
@@ -356,27 +363,40 @@ BEGIN
   BEGIN
     PERFORM public.update_season_configuration(
       15,
+      2,
       8,
       2,
       7,
-      '{"rankedLeagueSeason":13,"shotgunProLeagueSeason":7,"shotgunProLeagueStage":3,"superLeagueSeason":6}'::jsonb
+      '{"rankedLeagueSeason":13,"nssrRankedLeagueSeason":1,"shotgunProLeagueSeason":7,"shotgunProLeagueStage":3,"superLeagueSeason":6}'::jsonb
     );
     RAISE EXCEPTION 'stale season configuration snapshot overwrote newer values';
   EXCEPTION
     WHEN object_not_in_prerequisite_state THEN NULL;
   END;
 
+  -- A page loaded before the NSSR season existed saves with the earlier call.
   SELECT result.action_id
   INTO newer_configuration_action_id
   FROM public.update_season_configuration(
     15,
     8,
-    2,
+    4,
     7,
-    '{"rankedLeagueSeason":14,"shotgunProLeagueSeason":8,"shotgunProLeagueStage":2,"superLeagueSeason":7}'::jsonb
+    '{"rankedLeagueSeason":14,"shotgunProLeagueSeason":8,"shotgunProLeagueStage":4,"superLeagueSeason":7}'::jsonb
   ) AS result;
 
-  IF EXISTS (
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.season_configuration
+    WHERE id = 'current'
+      AND ranked_league_season = 15
+      AND nssr_ranked_league_season = 2
+  ) OR NOT EXISTS (
+    SELECT 1
+    FROM public.list_admin_action_logs(20)
+    WHERE action_id = newer_configuration_action_id
+      AND jsonb_array_length(changes) = 1
+  ) OR EXISTS (
     SELECT 1
     FROM public.list_admin_action_logs(20)
     WHERE action_id = configuration_action_id
@@ -397,8 +417,9 @@ BEGIN
     FROM public.season_configuration
     WHERE id = 'current'
       AND ranked_league_season = 14
+      AND nssr_ranked_league_season = 2
       AND shotgun_pro_league_season = 8
-      AND shotgun_pro_league_stage = 2
+      AND shotgun_pro_league_stage = 4
       AND super_league_season = 7
   ) OR NOT EXISTS (
     SELECT 1
@@ -423,6 +444,7 @@ BEGIN
     FROM public.season_configuration
     WHERE id = 'current'
       AND ranked_league_season = 13
+      AND nssr_ranked_league_season = 1
       AND shotgun_pro_league_season = 7
       AND shotgun_pro_league_stage = 3
       AND super_league_season = 6
@@ -1128,6 +1150,57 @@ BEGIN
   EXCEPTION
     WHEN invalid_parameter_value THEN NULL;
   END;
+END;
+$$;
+
+-- An action logged before the NSSR season was configured names only the other
+-- seasons: it stays undoable, and undo leaves the NSSR season as it is.
+RESET ROLE;
+UPDATE public.season_configuration
+SET ranked_league_season = 16, nssr_ranked_league_season = 4
+WHERE id = 'current';
+INSERT INTO private.season_configuration_action_logs (
+  id, action_type, actor_user_id, actor_discord_user_id, actor_username,
+  changes, before_configuration, after_configuration
+) VALUES (
+  'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'configuration',
+  '11111111-1111-1111-1111-111111111111', '900000000000000001', 'Legacy Admin',
+  '[{"range":"season-configuration:ranked-league-season","before":[[13]],"after":[[16]],"playerName":"Ranked League","headers":["Season"]}]'::jsonb,
+  '{"rankedLeagueSeason":13,"shotgunProLeagueSeason":7,"shotgunProLeagueStage":3,"superLeagueSeason":6}'::jsonb,
+  '{"rankedLeagueSeason":16,"shotgunProLeagueSeason":7,"shotgunProLeagueStage":3,"superLeagueSeason":6}'::jsonb
+);
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
+SELECT set_config('request.jwt.claim.session_id', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', true);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.list_admin_action_logs(20)
+    WHERE action_id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+      AND can_undo
+  ) OR NOT EXISTS (
+    SELECT 1
+    FROM public.list_admin_actions(20)
+    WHERE action_id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+      AND can_undo
+  ) THEN
+    RAISE EXCEPTION 'a configuration action logged before the NSSR season is not undoable';
+  END IF;
+
+  PERFORM public.undo_season_configuration_action('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee');
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.season_configuration
+    WHERE id = 'current'
+      AND ranked_league_season = 13
+      AND nssr_ranked_league_season = 4
+  ) THEN
+    RAISE EXCEPTION 'undo of an action logged before the NSSR season changed the NSSR season';
+  END IF;
 END;
 $$;
 

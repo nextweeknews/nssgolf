@@ -115,6 +115,19 @@ test("sheet, visibility and configuration rows keep their cell description", () 
   assert.equal(describeAdminAction({ source:"configuration", changes:[] }).eventLabel, "Unknown event");
 });
 
+test("a deleted stage or season is restored from its log", () => {
+  for(const action_type of ["stage_deleted", "edition_deleted"]){
+    const undo = adminActionUndo(resultsLog({ action_type }));
+    assert.equal(undo.rpc, "results_admin_undo");
+    assert.equal(undo.label, "Restore");
+    assert.match(undo.icon, /<rect/);
+    assert.match(undo.confirm, /^Restore this (stage|season)\?/);
+    assert.equal(adminActionStatus(resultsLog({ action_type, undone_by_action_id:"x" })).label, "Restored");
+  }
+  assert.equal(adminActionUndo(resultsLog()).label, undefined);
+  assert.equal(adminActionStatus(resultsLog({ undone_by_action_id:"x" })).label, "Undone");
+});
+
 test("each log is undone by its own Supabase function, and sheet history by none", () => {
   assert.equal(adminActionUndo(resultsLog()).rpc, "results_admin_undo");
   assert.equal(adminActionUndo({ source:"visibility", can_undo:true }).rpc, "undo_admin_visibility_action");
@@ -132,6 +145,9 @@ test("the badge names why a row has no undo", () => {
   assert.equal(adminActionStatus(resultsLog()), null);
   assert.equal(adminActionStatus(resultsLog({ can_undo:false, undone_by_action_id:"a2" })).label, "Undone");
   assert.equal(adminActionStatus(resultsLog({ can_undo:false })).label, "Locked");
+  // A new season can never be undone, whatever the list says.
+  assert.equal(adminActionStatus(resultsLog({ action_type:"edition_added", can_undo:true })).label, "Permanent");
+  assert.equal(adminActionUndo(resultsLog({ action_type:"edition_added", can_undo:true })), null);
   assert.equal(adminActionStatus(resultsLog({ action_type:"undo", can_undo:false })), null);
   assert.equal(adminActionStatus({ source:"sheet", status:"succeeded", can_undo:false }).label, "Sheet edit");
   assert.equal(adminActionStatus({ source:"sheet", status:"failed", can_undo:false }).label, "Failed");
@@ -171,6 +187,18 @@ test("a Results Editor undo keeps its own rows when its target is on the page", 
   const target = resultsLog({ action_id:"a1" });
   const undo = resultsLog({ action_id:"a2", action_type:"undo", target_action_id:"a1", changes:[{ table:"results_matches", id:11, before:{ status:"played" }, after:{ status:"pending" } }] });
   assert.deepEqual(addUndoChangeContext([undo, target])[0], undo);
+});
+
+test("shows a championship winner as its finalists and champion, by team name", () => {
+  const rows = resultsChangeRows({
+    table:"results_editions", id:2,
+    before:{ id:2, settings:{ championship:{ qualified:[], finalists:["Blue"], champion:null } } },
+    after:{ id:2, settings:{ championship:{ qualified:[], finalists:["Blue", "Red"], champion:"Red" } } },
+  });
+  assert.deepEqual(rows.map((row) => [row.header, row.before, row.after]), [
+    ["Finalists", "Blue", "Blue, Red"],
+    ["Champion", "blank", "Red"],
+  ]);
 });
 
 test("the Action Logs page reads and undoes in Supabase only", async () => {

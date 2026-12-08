@@ -65,18 +65,25 @@ export function forgetSavedSeasonConfiguration(storage = browserStorage()){
   }
 }
 
+const SEASON_COLUMNS = "ranked_league_season,nssr_ranked_league_season,shotgun_pro_league_season,shotgun_pro_league_stage,super_league_season";
+const SEASON_COLUMNS_BEFORE_NSSR = "ranked_league_season,shotgun_pro_league_season,shotgun_pro_league_stage,super_league_season";
+
 async function fetchSeasonConfiguration(){
   const controller = new AbortController();
   const timeout = globalThis.setTimeout(() => controller.abort(), 2500);
+  const request = (columns) => fetch(
+    `${SEASON_CONFIGURATION_URL}/rest/v1/season_configuration?id=eq.current&select=${columns}`,
+    {
+      headers:{ apikey:SEASON_CONFIGURATION_KEY },
+      cache:"no-store",
+      signal:controller.signal,
+    },
+  );
   try{
-    const response = await fetch(
-      `${SEASON_CONFIGURATION_URL}/rest/v1/season_configuration?id=eq.current&select=ranked_league_season,shotgun_pro_league_season,shotgun_pro_league_stage,super_league_season`,
-      {
-        headers:{ apikey:SEASON_CONFIGURATION_KEY },
-        cache:"no-store",
-        signal:controller.signal,
-      },
-    );
+    let response = await request(SEASON_COLUMNS);
+    // A database without the NSSR season yet (a local preview reading production
+    // before its release) refuses the column: read the other seasons alone.
+    if(response.status === 400) response = await request(SEASON_COLUMNS_BEFORE_NSSR);
     if(!response.ok) throw new Error(`Season configuration request failed (${response.status}).`);
     const [row] = await response.json();
     return normalizeSeasonConfiguration(row);

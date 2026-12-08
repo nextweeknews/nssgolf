@@ -45,6 +45,12 @@ VALUES (
 INSERT INTO public.discord_guild_sync_state (guild_id, completed_at)
 VALUES ('980000000000000001', '2026-08-24T00:00:00Z');
 
+-- Two synthetic Pro League names linked to members, as the alias review links real ones.
+INSERT INTO public.player_league_aliases (league_key, league_player_name, guild_id, discord_user_id, source)
+VALUES
+  ('shotgun_pro_league', 'Rae Red', '980000000000000001', '990000000000000002', 'manual'),
+  ('shotgun_pro_league', 'Bea Blue', '980000000000000001', '990000000000000003', 'manual');
+
 -- Two identities shared with NSS Golf, with different nicknames and rank authority.
 SELECT public.sync_nssr_discord_members('2026-08-24T00:00:00Z',
   '[{"guild_id":"1550493522451234847","discord_user_id":"990000000000000001","username":"local-admin","display_name":"Avery at NSSR","is_bot":false,"joined_at":"2026-01-08T18:00:00Z"},

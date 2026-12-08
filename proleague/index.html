@@ -380,10 +380,11 @@
       SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON,
       SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE,
       SHOTGUN_PRO_LEAGUE_MAX_SEASON_TO_CHECK,
-    } from "/config.js?v=20260818-season-configuration";
-    import { getProLeagueTeamStyle, proLeagueTeamLogoSrc } from "./team-presentation.mjs?v=20260818-delirium";
+    } from "/config.js?v=20261208-nssr-season";
+    // Unversioned, as published-results.mjs imports it: both share the teams it registers.
+    import { getProLeagueTeamStyle, proLeagueTeamLogoSrc } from "./team-presentation.mjs";
 
-    import { readProLeagueRange as fetchRange } from "./published-results.mjs";
+    import { readProLeagueRange as fetchRange, readProLeagueCaptains, listedProLeagueSeasons, listedProLeagueStages, readProLeagueStageValues, readProLeagueSeasons } from "./published-results.mjs";
     const ALL_STARS_SEASON = "2026-all-stars";
     const ALL_STARS_LABEL = "2026 All-Stars";
     const ALL_STARS_RANGE = "B3:G";
@@ -534,9 +535,7 @@
       const byTeam = new Map();
       const byPlayer = new Map();
       const playerTeamByName = new Map();
-      const captains = new Set();
-
-      if(!cleaned.length) return { byTeam, byPlayer, playerTeamByName, captains };
+      if(!cleaned.length) return { byTeam, byPlayer, playerTeamByName };
 
       const rows = cleaned.slice(1); // drop header row
 
@@ -568,13 +567,10 @@
           return stat;
         });
 
-        const capName = String(playerRows?.[0]?.[2] ?? "").trim();
-        if (capName) captains.add(capName);
-
         byTeam.set(teamName, { teamName, displayTeamName: teamName.toUpperCase(), players });
       }
 
-      return { byTeam, byPlayer, playerTeamByName, captains };
+      return { byTeam, byPlayer, playerTeamByName };
     }
 
     function parseLookupStats(values){
@@ -727,6 +723,7 @@
     let champSemis = { s1:"", s2:"", s3:"", s4:"", p1:null, p2:null, p3:null, p4:null };
     let champFinals = { t1:"", t2:"", s1:null, s2:null };
     let champChampionName = "";
+    let champCaptains = new Set();
 
     // only for bracket expand/collapse (NOT champion row)
     const expandedChampTeams = new Set();
@@ -761,7 +758,7 @@
       const params = new URLSearchParams(window.location.search);
       params.set("season", String(season));
 
-      if (isStagedSeason(season)){
+      if (isStagedSeason(season) && !singleStageOf(season)){
         params.set("stage", stage === "championship" ? "championship" : String(stage));
       } else {
         params.delete("stage");
@@ -780,7 +777,7 @@
       const season = currentSelectedSeason();
       let label;
       if (isAllStarsSeason(season)) label = ALL_STARS_LABEL;
-      else if (!isStagedSeason(season)) label = `Season ${season}`;
+      else if (!isStagedSeason(season) || singleStageOf(season)) label = `Season ${season}`;
       else {
         const stage = currentSelectedStage();
         label = `Season ${season} · ${stage === "championship" ? "Championship" : `Stage ${stage}`}`;
@@ -858,14 +855,14 @@
 
       const tbody = table.querySelector("tbody");
 
-      roster.players.forEach((p, idxOnTeam)=>{
+      roster.players.forEach((p)=>{
         const rounds = (p.rounds || Array(8).fill(null));
         const highlightIdx = pickTop3RoundIndices(rounds);
 
         const weekTotals = (p.weekTotals || [null,null,null,null]);
         const best = (p.best || [null,null,null]);
 
-        const isCaptain = (idxOnTeam === 0);
+        const isCaptain = captainsSet.has(p.name);
         const captainMark = isCaptain ? `<span class="captain-icon" aria-label="Captain" title="Captain"></span>` : ``;
 
         const cells = [];
@@ -1399,12 +1396,12 @@
       const players = (teamObj?.players && Array.isArray(teamObj.players)) ? teamObj.players.slice(0,4) : [];
       while (players.length < 4) players.push({ name:"", semi1:null, semi2:null, fin1:null, fin2:null });
 
-      players.forEach((p, idxOnTeam)=>{
+      players.forEach((p)=>{
         const a = (mode === "final") ? toNum(p.fin1) : toNum(p.semi1);
         const b = (mode === "final") ? toNum(p.fin2) : toNum(p.semi2);
         const cls = countedPairClasses(a, b);
         const name = String(p.name || "").trim();
-        const isCaptain = idxOnTeam === 0 && name;
+        const isCaptain = Boolean(name) && champCaptains.has(name);
         const captainMark = isCaptain ? `<span class="captain-icon" aria-label="Captain" title="Captain"></span>` : ``;
 
         const tr = document.createElement("tr");
@@ -1731,11 +1728,12 @@
         playerStandings: `'${sheet}'!${RANGE_PLAYER_STANDINGS_A1}`,
       };
 
-      const [teamRows, rosterRows, lookupRows, playerRows] = await Promise.all([
+      const [teamRows, rosterRows, lookupRows, playerRows, captains] = await Promise.all([
         fetchRange(ranges.teamStandings),
         fetchRange(ranges.rosters),
         fetchRange(ranges.lookup),
         fetchRange(ranges.playerStandings),
+        readProLeagueCaptains(sheet),
       ]);
 
       const teamList = normalizeStandingsGeneric(teamRows);
@@ -1759,7 +1757,7 @@
         playerMap,
         playerToTeam: parsed.playerTeamByName,
         playerStatsMap,
-        captains: parsed.captains
+        captains
       };
 
       periodCache.set(key, data);
@@ -1880,7 +1878,7 @@
       const archivedSeason = 8;
       DETECTED_CURRENT_SEASON = Math.max(archivedSeason, configuredSeason || 0);
       DETECTED_CURRENT_STAGE = DETECTED_CURRENT_SEASON === archivedSeason
-        ? 3 : (configuredStage || 1);
+        ? Math.max(3, configuredSeason === archivedSeason ? configuredStage || 1 : 1) : (configuredStage || 1);
 
       const manualSeason = MANUAL_INITIAL_PERIOD?.enabled ? Number(MANUAL_INITIAL_PERIOD.season) : NaN;
       const maxSeason = Math.max(
@@ -1940,21 +1938,60 @@
     }
 
     // -------------------- Dropdowns --------------------
+    // The published seasons, once read. A season deleted in the results editor
+    // is not published, so it leaves the dropdown.
+    let PUBLISHED_SEASONS = null;
+    function listedSeasons(){
+      return listedProLeagueSeasons(PUBLISHED_SEASONS, AVAILABLE_SEASONS);
+    }
+    function isListedSeason(season){
+      return isAllStarsSeason(season) || listedSeasons().includes(Number(season));
+    }
+
     function buildSeasonDropdown(){
       seasonSelect.innerHTML = "";
-      const seasonsDesc = AVAILABLE_SEASONS.slice().sort((a,b)=>b-a);
-      for (const s of seasonsDesc){
-        if (s === 7){
-          const allStars = document.createElement("option");
-          allStars.value = ALL_STARS_SEASON;
-          allStars.textContent = ALL_STARS_LABEL;
+      const allStars = document.createElement("option");
+      allStars.value = ALL_STARS_SEASON;
+      allStars.textContent = ALL_STARS_LABEL;
+      let allStarsListed = false;
+      for (const s of listedSeasons()){
+        if (!allStarsListed && s <= 7){
           seasonSelect.appendChild(allStars);
+          allStarsListed = true;
         }
         const opt = document.createElement("option");
         opt.value = String(s);
         opt.textContent = `Season ${s}`;
         seasonSelect.appendChild(opt);
       }
+      if (!allStarsListed) seasonSelect.appendChild(allStars);
+    }
+
+    // A staged season with a single published stage shows like a legacy season,
+    // without the stage dropdown, until it has a second stage. Its one stage (by
+    // dropdown value) is kept here once the season's results are read.
+    // Every published stage of a season, once read: the dropdown lists only
+    // these, so a deleted stage leaves it.
+    const SEASON_STAGE_VALUES = new Map();
+    const seasonStageReads = new Map();
+    function singleStageOf(seasonNum){
+      const values = SEASON_STAGE_VALUES.get(Number(seasonNum));
+      return values?.length === 1 ? values[0] : null;
+    }
+    function stageValues(s){
+      const fallback = s === DETECTED_CURRENT_SEASON ? Number(DETECTED_CURRENT_STAGE || 1) : Number(STAGE_DATA_BY_SEASON.get(s) || 3);
+      return listedProLeagueStages(SEASON_STAGE_VALUES.get(s), fallback);
+    }
+    function readSeasonStages(s){
+      if(SEASON_STAGE_VALUES.has(s)) return Promise.resolve(SEASON_STAGE_VALUES.get(s));
+      if(!seasonStageReads.has(s)){
+        const read = readProLeagueStageValues(s).then(values => {
+          SEASON_STAGE_VALUES.set(s, values);
+          return values;
+        }).catch(() => null).finally(() => seasonStageReads.delete(s));
+        seasonStageReads.set(s, read);
+      }
+      return seasonStageReads.get(s);
     }
 
     function applyStageDropdownForSeason(seasonNum, resetIfInvalid){
@@ -1970,33 +2007,21 @@
         return;
       }
 
-      stageWrap.classList.remove("hidden");
-      stageSelect.innerHTML = "";
-
-      let maxStage = 3;
-      if (s === DETECTED_CURRENT_SEASON){
-        maxStage = Number(DETECTED_CURRENT_STAGE || 1);
-      }
-
-      for (let st=1; st<=3; st++){
-        if (s === DETECTED_CURRENT_SEASON && st > maxStage) continue;
-        const opt = document.createElement("option");
-        opt.value = String(st);
-        opt.textContent = `Stage ${st}`;
-        stageSelect.appendChild(opt);
-      }
-
-      const optC = document.createElement("option");
-      optC.value = "championship";
-      optC.textContent = "Championship";
-      stageSelect.appendChild(optC);
-
-      const curVal = (stageSelect.value || "").toLowerCase();
-      if (resetIfInvalid || !curVal || !Array.from(stageSelect.options).some(o=>o.value===curVal)){
-        const desired = (s === DETECTED_CURRENT_SEASON) ? String(DETECTED_CURRENT_STAGE) : "1";
-        if (Array.from(stageSelect.options).some(o=>o.value===desired)) stageSelect.value = desired;
-        else stageSelect.value = stageSelect.options[0]?.value || "championship";
-      }
+      const previous = stageSelect.value;
+      const values = stageValues(s);
+      stageSelect.replaceChildren(...values.map(value =>
+        new Option(value === "championship" ? "Championship" : `Stage ${value}`, value)));
+      stageWrap.classList.toggle("hidden", values.length <= 1);
+      const preferred = s === DETECTED_CURRENT_SEASON ? String(DETECTED_CURRENT_STAGE) : "1";
+      stageSelect.value = !resetIfInvalid && values.includes(previous) ? previous
+        : values.includes(preferred) ? preferred : values[0] ?? "";
+      if(!SEASON_STAGE_VALUES.has(s)) void readSeasonStages(s).then(published => {
+        if(!published || currentSelectedSeason() !== s) return;
+        const before = stageSelect.value;
+        applyStageDropdownForSeason(s, false);
+        if(stageSelect.value !== before) stageSelect.dispatchEvent(new Event("change"));
+        else syncUrlToSelection();
+      });
     }
 
     seasonSelect.addEventListener("change", ()=>{
@@ -2306,19 +2331,12 @@
 
       try{
         const periods = [];
-        const maxSeason = Math.max(...AVAILABLE_SEASONS);
-
-        for (let s=1; s<=maxSeason; s++){
-          if (!isStagedSeason(s)){
-            periods.push({ season: s, stage: null });
-          } else {
-            const maxStage = (s === DETECTED_CURRENT_SEASON)
-              ? Number(DETECTED_CURRENT_STAGE || 1)
-              : Number(STAGE_DATA_BY_SEASON.get(s) || 3);
-            for (let st=1; st<=maxStage; st++){
-              periods.push({ season: s, stage: st });
-            }
-            periods.push({ season: s, stage: "championship" });
+        const seasons = listedSeasons().reverse();
+        await Promise.all(seasons.filter(isStagedSeason).map(readSeasonStages));
+        for(const season of seasons){
+          if(!isStagedSeason(season)) periods.push({season, stage:null});
+          else for(const value of stageValues(season)){
+            periods.push({season, stage:value === "championship" ? value : Number(value)});
           }
         }
 
@@ -2333,12 +2351,11 @@
         const seasonChampionTeams = new Map();
 
         let headerTeam = null;
-        if (DETECTED_CURRENT_SEASON < 6){
-          const curData = await getPeriodHistoryData(DETECTED_CURRENT_SEASON, null);
-          headerTeam = curData.playerToTeam.get(cleanName) || null;
-        } else {
-          const curData = await getPeriodHistoryData(DETECTED_CURRENT_SEASON, DETECTED_CURRENT_STAGE);
-          headerTeam = curData.playerToTeam.get(cleanName) || null;
+        const headerPeriod = periods.find(p => p.season === DETECTED_CURRENT_SEASON && (p.stage ?? 1) === DETECTED_CURRENT_STAGE)
+          ?? periods.filter(p => p.stage !== "championship").at(-1);
+        if(headerPeriod){
+          const current = await getPeriodHistoryData(headerPeriod.season, headerPeriod.stage);
+          headerTeam = current.playerToTeam.get(cleanName) || null;
         }
 
         for (const p of periods){
@@ -2626,6 +2643,7 @@
           champSemis = ch?.semis || { s1:"",s2:"",s3:"",s4:"",p1:null,p2:null,p3:null,p4:null };
           champFinals = ch?.finals || { t1:"",t2:"",s1:null,s2:null };
           champChampionName = ch?.championName || "";
+          champCaptains = await readProLeagueCaptains(`Season ${seasonNum}, Championship`).catch(() => new Set());
 
           renderChampionship();
 
@@ -2665,7 +2683,7 @@
 
         const [
           teamRows, rosterRows, lookupRows,
-          playerRows, wk1, wk2, wk3, wk4
+          playerRows, wk1, wk2, wk3, wk4, captains
         ] = await Promise.all([
           fetchRange(ranges.teamStandings),
           fetchRange(ranges.rosters),
@@ -2676,6 +2694,7 @@
           fetchRange(ranges.week2),
           fetchRange(ranges.week3),
           fetchRange(ranges.week4),
+          readProLeagueCaptains(sheet),
         ]);
 
         teamStandings = normalizeStandingsGeneric(teamRows);
@@ -2684,7 +2703,7 @@
         const parsedTeams = parseTeamRosters(rosterRows);
         rosterByTeam = parsedTeams.byTeam;
         playerTeamByName = parsedTeams.playerTeamByName;
-        captainsSet = parsedTeams.captains;
+        captainsSet = captains;
 
         const lookupMap = parseLookupStats(lookupRows);
 
@@ -2727,6 +2746,14 @@
 
       initializeCurrentPeriodFromConfig();
 
+      // The published seasons, so a deleted season is not listed. The page
+      // goes on with every season when the list is slow or cannot be read.
+      const publishedSeasons = await Promise.race([
+        readProLeagueSeasons().catch(() => null),
+        new Promise(resolve => setTimeout(() => resolve(null), 1500)),
+      ]);
+      if (publishedSeasons) PUBLISHED_SEASONS = new Set(publishedSeasons);
+
       buildSeasonDropdown();
 
       const params = new URLSearchParams(location.search);
@@ -2734,7 +2761,7 @@
       const seasonParam = isAllStarsSeason(seasonParamRaw) ? ALL_STARS_SEASON : Number(seasonParamRaw);
       const stageParamRaw = (params.get("stage") || "").toLowerCase();
 
-      const hasUrlSeason = isAllStarsSeason(seasonParam) || (Number.isFinite(seasonParam) && AVAILABLE_SEASONS.includes(seasonParam));
+      const hasUrlSeason = isAllStarsSeason(seasonParam) || (Number.isFinite(seasonParam) && isListedSeason(seasonParam));
       const hasUrlStage = !!stageParamRaw;
 
       let seasonInit = DETECTED_CURRENT_SEASON;
@@ -2742,10 +2769,13 @@
         seasonInit = seasonParam;
       } else if (MANUAL_INITIAL_PERIOD?.enabled && Number.isFinite(Number(MANUAL_INITIAL_PERIOD.season))){
         const ms = Number(MANUAL_INITIAL_PERIOD.season);
-        if (AVAILABLE_SEASONS.includes(ms)) seasonInit = ms;
+        if (isListedSeason(ms)) seasonInit = ms;
       }
+      // A deleted current season gives way to the latest listed one.
+      if (!isListedSeason(seasonInit)) seasonInit = listedSeasons()[0] ?? ALL_STARS_SEASON;
 
       seasonSelect.value = String(seasonInit);
+      if (isStagedSeason(seasonInit)) await readSeasonStages(seasonInit);
       applyStageDropdownForSeason(seasonInit, true);
 
       if (isStagedSeason(seasonInit)){
@@ -2769,6 +2799,6 @@
 
     })();
   </script>
-  <script type="module" src="/site-topbar.js?v=de985d8e8557"></script>
+  <script type="module" src="/site-topbar.js?v=b8c627700383"></script>
 </body>
 </html>

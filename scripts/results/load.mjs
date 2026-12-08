@@ -210,6 +210,7 @@ export async function loadDocument(document, database) {
       typed_points: entry.typed_points,
       typed_diff: entry.typed_diff,
       typed_record: entry.typed_record,
+      is_captain: entry.is_captain ?? false,
       details: entry.details,
     };
   });

@@ -50,7 +50,6 @@ export const RESULT_EVENTS = Object.freeze([
 ]);
 
 export const ADMIN_SECTIONS = Object.freeze([
-  { key:"season-configuration", label:"Season Configuration", path:"/admin/season-configuration.html" },
   { key:"event-signups", label:"Event Signups", path:"/event-signups.html" },
   { key:"build-list", label:"Build list", path:"/build.html" },
   { key:"championship-points", label:"Championship Points", path:"/championship.html" },
@@ -137,8 +136,10 @@ export function parseAdminRoute(search = ""){
       section,
       eventKey:"",
       groupLabel:"Admin",
-      label:"Overview",
-      frameUrl:"/admin/landing.html",
+      label:"Dashboard",
+      // Season Configuration sits at the top of the dashboard; inside the frame it
+      // relies on the dashboard's admin check, as the other embedded tools do.
+      frameUrl:"/admin/landing.html?embed=1&v=20261208-dashboard-seasons",
       canonicalUrl:"/admin/",
     };
   }
@@ -152,7 +153,7 @@ export function parseAdminRoute(search = ""){
     if(selection.edition) frameParams.set("edition", selection.edition);
     if(selection.stage) frameParams.set("stage", selection.stage);
     frameParams.set("embed", "1");
-    frameParams.set("v", "20261207-all-competitions");
+    frameParams.set("v", "20261208-championship");
     return {
       section,
       eventKey,

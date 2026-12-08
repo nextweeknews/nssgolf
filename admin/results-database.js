@@ -1,13 +1,12 @@
 import { buildAuthRedirectTo, createBrowserSupabaseClient } from "/auth/supabase-auth.js?v=20260817-singleton";
-import { getTournamentAdminFlag } from "/admin/tournament-results-core.mjs?v=20260818-mobile-sticky-headers";
-import { SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON, SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE, SUPER_LEAGUE_SEASON } from "/config.js?v=20260818-season-configuration";
+import { getTournamentAdminFlag, playerFilterBackspaceState } from "/admin/tournament-results-core.mjs?v=20260818-mobile-sticky-headers";
+import { teamLogoUrl, teamStyleOf } from "/proleague/team-presentation.mjs?v=20261208-team-brands";
+import { SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON, SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE, SUPER_LEAGUE_SEASON } from "/config.js?v=20261208-nssr-season";
 import {
   COMPETITIONS,
   PLAYER_NAME_LIMIT,
-  actionLabel,
-  actionTimestamp,
+  aliasIdentities,
   chunk,
-  completionControl,
   defaultEditionKey,
   defaultStage,
   editableStages,
@@ -19,23 +18,45 @@ import {
   matchResultLabel,
   matchRows,
   matchStageModel,
+  memberSearchTerm,
+  normalizePlayerAliasKey,
+  nextStrokeSort,
   parseEditorRoute,
   parsePlayerName,
   parseResultCell,
   parseScoreInput,
   parseStrokeScore,
+  rowMatchesPlayerFilter,
   orderedMatchDrafts,
   saveMatchDraft,
   saveResultCalls,
   rpcErrorMessage,
   settledConfirmPrompt,
   settledEditionNotice,
+  sortStrokePlayers,
+  strokeDefaultSections,
+  strokeStandings,
   stageScreen,
   standingEdit,
   standingPlayers,
   strokeChanges,
   strokeStageModel,
-} from "/admin/results-database-core.mjs?v=20261207-bracket-drafts";
+  isNumberedSeason,
+  nextSeasonNumber,
+  deleteTarget,
+  stageAddOptions,
+  teamImportSummary,
+  teamStageKind,
+  championshipBracket,
+  championshipTeamChoices,
+  isChampionshipStage,
+  strokeGroupTotals,
+  rankMemberMatches,
+  newPlayerRows,
+  newPlayerSaves,
+  newPlayerId,
+  joinNames,
+} from "/admin/results-database-core.mjs?v=20261208-championship";
 
 const supabase = createBrowserSupabaseClient();
 const embedded = new URL(globalThis.location.href).searchParams.get("embed") === "1";
@@ -47,22 +68,68 @@ const loginButton = $("resultsLoginBtn");
 const editorPanel = $("editorPanel");
 const title = $("resultsTitle");
 const dirtyCountLabel = $("resultsDirtyCount");
-const reloadButton = $("resultsReloadBtn");
-const resetButton = $("resultsResetBtn");
+const cancelButton = $("resultsCancelBtn");
 const saveButton = $("resultsSaveBtn");
-const filterInput = $("resultsPlayerFilter");
-const competitionSelect = $("resultsCompetitionSelect");
+const playerFilterField = $("resultsPlayerFilterField");
+const playerFilterEntry = $("resultsPlayerFilterEntry");
+const playerFilterChips = $("resultsPlayerFilterChips");
+const playerFilterInput = $("resultsPlayerFilterInput");
+const playerFilterOptions = $("resultsPlayerFilterOptions");
+const playerFilterClear = $("resultsPlayerFilterClear");
+const importDialog = $("resultsImportDialog");
+const teamDialog = $("resultsTeamDialog");
+const brandDialog = $("resultsBrandDialog");
+const brandForm = $("resultsBrandForm");
+const brandTitle = $("resultsBrandTitle");
+const brandNotice = $("resultsBrandNotice");
+const brandDrop = $("resultsBrandDrop");
+const brandLogoEmptyText = $("resultsBrandLogoEmptyText");
+const brandPreview = $("resultsBrandPreview");
+const brandPreviewLogo = $("resultsBrandPreviewLogo");
+const brandPreviewName = $("resultsBrandPreviewName");
+const brandLogo = $("resultsBrandLogo");
+const brandLogoEmpty = $("resultsBrandLogoEmpty");
+const brandLogoInput = $("resultsBrandLogoInput");
+const brandLogoRemove = $("resultsBrandLogoRemove");
+const brandColorsOn = $("resultsBrandColorsOn");
+const brandColors = $("resultsBrandColors");
+const brandBgInput = $("resultsBrandBgInput");
+const brandFgInput = $("resultsBrandFgInput");
+const brandBgSwatch = $("resultsBrandBgSwatch");
+const brandFgSwatch = $("resultsBrandFgSwatch");
+const brandError = $("resultsBrandError");
+const brandSave = $("resultsBrandSave");
+const rosterDialog = $("resultsRosterDialog");
+const rosterTitle = $("resultsRosterTitle");
+const rosterList = $("resultsRosterList");
+const rosterSearch = $("resultsRosterSearch");
+const rosterResults = $("resultsRosterResults");
+const rosterError = $("resultsRosterError");
+const teamTitle = $("resultsTeamTitle");
+const teamCopy = $("resultsTeamCopy");
+const teamOptions = $("resultsTeamOptions");
+const importCopy = $("resultsImportCopy");
+const importList = $("resultsImportList");
+const importSkipped = $("resultsImportSkipped");
+const brandNameInput = $("resultsBrandNameInput");
+const stageDialog = $("resultsStageDialog");
+const stageRegular = $("resultsStageRegular");
+const stageRegularOption = $("resultsStageRegularOption");
+const stageRegularLabel = $("resultsStageRegularLabel");
+const stageChampionship = $("resultsStageChampionship");
+const stageChampionshipOption = $("resultsStageChampionshipOption");
+const stageConfirm = $("resultsStageConfirm");
+const deleteDialog = $("resultsDeleteDialog");
+const deleteTitle = $("resultsDeleteTitle");
+const deleteCopy = $("resultsDeleteCopy");
+const deleteInput = $("resultsDeleteInput");
+const deleteConfirm = $("resultsDeleteConfirm");
 const editionLabel = $("resultsEditionLabel");
 const editionSelect = $("resultsEditionSelect");
 const stageSelect = $("resultsStageSelect");
-const statusBadge = $("resultsStatusBadge");
-const statusCopy = $("resultsStatusCopy");
-const completeButton = $("resultsCompleteBtn");
-const statusSelect = $("resultsStatusSelect");
-const statusButton = $("resultsStatusBtn");
+const stageField = $("resultsStageField");
 const messageLine = $("resultsMessage");
 const tables = $("resultsTables");
-const history = $("resultsHistory");
 
 // The season and stage being played, from Season Configuration, so a league
 // opens on its current results.
@@ -88,7 +155,20 @@ const state = {
   rowErrors:new Map(),
   notice:null,
   busy:false,
+  // Discord identities of this edition's entrants, by entrant id.
+  identities:new Map(),
+  sort:null,
+  // Chip filter: lowercased name -> name as shown.
+  selectedPlayers:new Map(),
+  armedPlayerFilter:"",
+  filterNames:new Map(),
+  importPlan:null,
+  // New players: server members chosen in the player filter who are not in
+  // the stage, by Discord user id. Each has a row until changes are saved.
+  newMembers:new Map(),
 };
+
+const DEFAULT_AVATAR = "/logos/golf.png";
 
 // ---------------------------------------------------------------------------
 // Small DOM helpers (text only; nothing from the database is parsed as HTML)
@@ -116,6 +196,11 @@ function setMessage(text, tone = ""){
   messageLine.textContent = text;
   messageLine.className = `editor-status ${tone}`.trim();
   messageLine.hidden = !text;
+  // The roster dialog covers the page, so it repeats a refusal of its own changes.
+  if(rosterDialog.open){
+    rosterError.textContent = tone === "error" ? text : "";
+    rosterError.hidden = tone !== "error";
+  }
 }
 
 function showAccess(message = "", tone = "", canSignIn = false, loading = false){
@@ -132,34 +217,28 @@ function showAccess(message = "", tone = "", canSignIn = false, loading = false)
 }
 
 function dirtyCount(){
-  return state.matchEdits.size + state.standingEdits.size + state.strokeEdits.size;
+  return state.matchEdits.size + state.standingEdits.size + state.strokeEdits.size
+    // A team chosen for a new player is saved with the other changes.
+    + [...state.newMembers.values()].filter((member) => member.teamId).length;
 }
 
 function canEdit(){
   return state.payload?.edition?.can_edit === true;
 }
 
+// The development views of production (`dev:live`, `dev:owner`) render exactly as production
+// does. Their relay refuses every write, so a change there fails with the relay's error.
+
 function updateActions(){
   const count = dirtyCount();
   tables.inert = state.busy;
-  statusSelect.disabled = state.busy || !state.payload;
   saveButton.disabled = state.busy || count === 0 || !canEdit();
-  resetButton.disabled = state.busy || count === 0;
-  reloadButton.disabled = state.busy;
-  competitionSelect.disabled = state.busy;
+  cancelButton.disabled = state.busy || count === 0;
   editionSelect.disabled = state.busy;
   stageSelect.disabled = state.busy;
-  statusButton.disabled = state.busy || !state.payload || statusSelect.value === state.payload.edition.status;
-  const completion = completionControl(state.payload?.edition);
-  completeButton.hidden = !completion;
-  if(completion){
-    completeButton.textContent = completion.label;
-    completeButton.title = completion.hint;
-    completeButton.disabled = state.busy || !completion.enabled || count > 0;
-  }
-  // Tables and history are rebuilt during the reload that follows a save, while still busy.
-  document.querySelectorAll("button[data-undo], button[data-entry-id], button[data-add-player], button[data-add-game]")
-    .forEach((button) => { button.disabled = state.busy || (!button.dataset.undo && !canEdit()); });
+  // Tables are rebuilt during the reload that follows a save, while still busy.
+  document.querySelectorAll("button[data-entry-id], button[data-add-player], button[data-add-game], button[data-import-teams], button[data-player-menu], button[data-team-menu]")
+    .forEach((button) => { button.disabled = state.busy || !canEdit(); });
   dirtyCountLabel.textContent = count ? `${count} unsaved ${count === 1 ? "change" : "changes"}` : "No unsaved changes";
   dirtyCountLabel.className = `editor-dirty-count${count ? " has-changes" : ""}`;
 }
@@ -182,6 +261,23 @@ function clearEdits(){
   state.standingEdits.clear();
   state.strokeEdits.clear();
   state.rowErrors.clear();
+  dropNewMembers([...state.newMembers.values()]);
+}
+
+// New players leave the table, with their scores and their filter chips.
+function dropNewMembers(members){
+  if(!members.length) return;
+  members.forEach((member) => {
+    state.newMembers.delete(member.discord_user_id);
+    state.selectedPlayers.delete(String(member.display_name).trim().toLowerCase());
+    const prefix = `${newPlayerKey(member)}:`;
+    [...state.strokeEdits.keys()].filter((key) => key.startsWith(prefix)).forEach((key) => state.strokeEdits.delete(key));
+  });
+  renderPlayerFilter();
+}
+
+function newPlayerKey(member){
+  return newPlayerId(member);
 }
 
 async function rpc(name, args){
@@ -202,7 +298,6 @@ async function loadEditions(){
     const current = CURRENT_PERIODS[competition.key]?.edition;
     state.route.edition = has(current) ? current : defaultEditionKey(state.editions);
   }
-  competitionSelect.value = competition.key;
   editionLabel.textContent = competition.editionLabel;
   editionSelect.replaceChildren(...state.editions.map((edition) => option(
     edition.edition_key,
@@ -215,22 +310,74 @@ function fetchEdition(){
   return rpc("results_admin_edition", { p_competition:state.route.competition, p_edition:state.route.edition });
 }
 
+// Reads rows of a public table whose column is one of many values, in batches
+// short enough for a request URL.
+async function readIn(table, columns, column, values, filter = (query) => query){
+  const rows = [];
+  for(const part of chunk([...new Set(values)].filter(Boolean), 100)){
+    const { data, error } = await filter(supabase.from(table).select(columns)).in(column, part);
+    if(error) throw error;
+    rows.push(...(data ?? []));
+  }
+  return rows;
+}
+
+// A Pro League player's Discord member through their league alias, from the
+// public alias and member lists the rest of the site reads.
+async function loadPublicIdentities(){
+  if(state.route.competition !== "proleague") return new Map();
+  const entrants = state.payload.entrants ?? [];
+  const aliases = await readIn(
+    "player_league_aliases", "league_player_key,discord_user_id", "league_player_key",
+    entrants.map((entrant) => normalizePlayerAliasKey(entrant.display_name)),
+    (query) => query.eq("league_key", "shotgun_pro_league").eq("active", true),
+  );
+  const members = await readIn(
+    "discord_guild_members", "discord_user_id,display_name,username,avatar_url,server_avatar_url,is_current_member,updated_at", "discord_user_id",
+    aliases.map((alias) => alias.discord_user_id),
+  );
+  return aliasIdentities(entrants, aliases, members);
+}
+
+// Each entrant's Discord member (mapped on the entrant, or through the
+// player's league alias). The admin function is used when it can be called;
+// otherwise the public lists give the same names and avatars.
+async function loadIdentities(){
+  if(!state.payload) return new Map();
+  try{
+    const rows = await rpc("results_admin_entrant_identities", { p_edition_id:state.payload.edition.id }) ?? [];
+    return new Map(rows.map((row) => [row.entrant_id, row]));
+  }catch(error){
+    console.warn("The editor's identity function is unavailable; using public alias data.", error);
+  }
+  try{
+    return await loadPublicIdentities();
+  }catch(error){
+    console.warn("Unable to load Discord identities.", error);
+    return new Map();
+  }
+}
+
 async function loadEdition(){
   state.payload = state.route.edition
     ? await fetchEdition()
     : null;
+  state.identities = await loadIdentities();
   const stages = editableStages(state.payload);
   const current = CURRENT_PERIODS[state.route.competition];
   const preferred = current && (current.edition === state.route.edition || current.stage === "regular") ? current.stage : "";
   const stage = stages.find((candidate) => candidate.stage_key === state.route.stage) ?? defaultStage(state.payload, preferred);
   state.route.stage = stage?.stage_key ?? "";
+  // Members chosen to add belong to the stage they were chosen in.
+  if(state.stageId !== (stage?.id ?? null)) dropNewMembers([...state.newMembers.values()]);
   state.stageId = stage?.id ?? null;
   state.screen = stageScreen(stage);
   state.notice = settledEditionNotice({ editions:state.editions, payload:state.payload, stageId:state.stageId });
   stageSelect.replaceChildren(...stages.map((candidate) => option(candidate.stage_key, candidate.label, candidate.id === state.stageId)));
+  // A season with one stage has no stage to choose, like the seasons played as a single stage.
+  stageField.hidden = stages.length < 2;
   syncRoute();
   render();
-  await loadHistory();
 }
 
 async function reloadAll({ keepEdits = false } = {}){
@@ -243,32 +390,10 @@ async function reloadAll({ keepEdits = false } = {}){
 // Rendering
 // ---------------------------------------------------------------------------
 
-function renderStatus(){
+function renderTitle(){
   const competition = COMPETITIONS[state.route.competition];
   const edition = state.payload?.edition;
   title.textContent = edition ? `${competition.label} · ${edition.label}` : competition.label;
-  if(!edition){
-    statusBadge.textContent = "";
-    statusBadge.className = "results-db-badge";
-    statusCopy.textContent = `No ${competition.editionLabel.toLowerCase()} of ${competition.label} is in the results database yet.`;
-    return;
-  }
-  statusBadge.textContent = edition.status;
-  statusBadge.className = `results-db-badge is-${edition.status}`;
-  const statusText = {
-    published:"Published: saves show on the public page at once.",
-    draft:"Draft: hidden from the public page. Saves are kept and appear when it is published.",
-    locked:"Locked before locking was retired: results cannot be edited until it is set to published.",
-  }[edition.status] ?? "";
-  statusCopy.replaceChildren(...[
-    element("span", { text:statusText }),
-    state.notice ? element("strong", { className:"results-db-settled", text:` ${state.notice.message} Saving asks you to confirm.` }) : null,
-  ].filter(Boolean));
-  // Editions are no longer locked; the option appears only to show an edition locked earlier.
-  statusSelect.querySelector("option[value=locked]")?.remove();
-  if(edition.status === "locked") statusSelect.append(option("locked", "Locked"));
-  statusSelect.querySelector("option[value=locked]")?.setAttribute("disabled", "");
-  statusSelect.value = edition.status;
 }
 
 // Seasons are not locked: editing a past season, a finished event or a past stage
@@ -326,7 +451,7 @@ function standingsTable(group, model){
     const error = state.rowErrors.get(`entry:${player.entryId}`);
     const tr = element("tr", {
       className:[player.withdrawn ? "is-withdrawn-player" : "", edit ? "is-dirty" : "", error ? "has-error" : ""].filter(Boolean).join(" "),
-      attrs:{ "data-player":player.name.toLowerCase(), "data-standing-entry":typed ? player.entryId : null },
+      attrs:{ "data-player":filterKey([{ name:player.name, ...entrantAvatar(player.entrantId) }]), "data-standing-entry":typed ? player.entryId : null },
     });
     tr.append(element("td", { className:"editor-seed-cell", text:player.slot ?? "" }));
     tr.append(element("td", { className:"editor-player-cell" }, [
@@ -447,7 +572,10 @@ function matchRow(row, model, { showScore, showOverride }){
       edit ? "is-dirty" : "",
       error ? "has-error" : "",
     ].filter(Boolean).join(" "),
-    attrs:{ "data-match-id":row.id, "data-player":`${row.aName} ${row.bName}`.toLowerCase() },
+    attrs:{ "data-match-id":row.id, "data-player":filterKey([
+      { name:row.aName, ...entrantAvatar(row.aEntrantId) },
+      { name:row.bName, ...entrantAvatar(row.bEntrantId) },
+    ]) },
   });
   const gameCells = (side, name) => model.columns.map((column, index) => element("td", { className:"editor-score-cell" }, [textInput({
     value:gameValue(side, index),
@@ -496,6 +624,356 @@ function readMatchRow(tr, row){
   return { text, outcome, forfeitSide, winnerOverride };
 }
 
+// The player's Discord server name and avatar when they are mapped; the
+// name from the results sheet otherwise.
+function playerIdentity(player){
+  // A new player is a server member: their server name and avatar.
+  if(player.isNew){
+    return {
+      name:player.name,
+      avatar:player.member.server_avatar_url || player.member.avatar_url || DEFAULT_AVATAR,
+      member:true,
+      mapped:true,
+      identity:null,
+    };
+  }
+  const identity = state.identities.get(player.entrantId);
+  const memberName = identity?.member_display_name || identity?.member_username || "";
+  return {
+    name:memberName || player.name,
+    avatar:memberName ? identity.avatar_url || DEFAULT_AVATAR : DEFAULT_AVATAR,
+    member:Boolean(memberName),
+    mapped:Boolean(identity?.mapped_by),
+    identity,
+  };
+}
+
+function playerLabel(player){
+  return playerIdentity(player).name;
+}
+
+// A player's avatar as the table shows it: the Discord member's, or a faded placeholder.
+function entrantAvatar(entrantId){
+  const { avatar, member } = entrantId ? playerIdentity({ entrantId }) : { avatar:DEFAULT_AVATAR, member:false };
+  return { avatar, member };
+}
+
+// Row names for the chip filter, newline separated and lowercased. Each name
+// keeps the avatar its options and chips show.
+function filterKey(players){
+  players.forEach(({ name, avatar, member }) => {
+    if(name && !state.filterNames.has(name)) state.filterNames.set(name, { avatar:avatar || DEFAULT_AVATAR, member:Boolean(member) });
+  });
+  return players.map(({ name }) => name).filter(Boolean).join("\n").toLowerCase();
+}
+
+function filterAvatar(name){
+  const { avatar, member } = state.filterNames.get(name)
+    ?? [...state.filterNames].find(([candidate]) => candidate.toLowerCase() === name.toLowerCase())?.[1]
+    ?? { avatar:DEFAULT_AVATAR, member:false };
+  const image = element("img", { className:`results-db-filter-avatar${member ? "" : " is-unmapped"}`, attrs:{ src:avatar, alt:"", loading:"lazy", referrerpolicy:"no-referrer" } });
+  image.addEventListener("error", () => { image.src = DEFAULT_AVATAR; }, { once:true });
+  return image;
+}
+
+// A team's colours and logo: one choice for every season with the team's name.
+function teamPresentation(teamId){
+  const team = teamId ? state.model?.teams?.get(teamId) : null;
+  if(!team) return null;
+  return { id:team.id, name:team.name, style:teamStyleOf(team), logo:teamLogoUrl(team.logoPath) };
+}
+
+function applyTeamStyle(cell, team){
+  if(!team) return;
+  cell.classList.add("has-team-style");
+  if(team.style){
+    cell.style.background = team.style.bg;
+    cell.style.color = team.style.fg;
+  }
+}
+
+function teamCell(player){
+  const team = teamPresentation(player.teamId);
+  const cell = element("td", { className:"editor-context-cell results-db-team-cell" });
+  if(!team){
+    cell.append(element("span", { className:"results-db-solo", text:"Solo player" }));
+    return cell;
+  }
+  applyTeamStyle(cell, team);
+  if(team.logo){
+    const logo = element("img", { className:"editor-team-logo", attrs:{ src:team.logo, alt:"", loading:"lazy" } });
+    logo.addEventListener("error", () => logo.remove());
+    cell.append(logo);
+  }
+  cell.append(element("span", { text:team.name }));
+  return cell;
+}
+
+// Lucide icons (lucide.dev), inlined as the site does: each is its shapes on the 24px grid.
+const LUCIDE_ICONS = {
+  ellipsis:[["circle", { cx:12, cy:12, r:1 }], ["circle", { cx:19, cy:12, r:1 }], ["circle", { cx:5, cy:12, r:1 }]],
+  x:[["path", { d:"M18 6 6 18" }], ["path", { d:"m6 6 12 12" }]],
+  check:[["path", { d:"M20 6 9 17l-5-5" }]],
+  plus:[["path", { d:"M5 12h14" }], ["path", { d:"M12 5v14" }]],
+  // The table toolbar's actions.
+  "rotate-ccw":[["path", { d:"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }], ["path", { d:"M3 3v5h5" }]],
+  "trash-2":[
+    ["path", { d:"M3 6h18" }], ["path", { d:"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" }],
+    ["path", { d:"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" }],
+    ["line", { x1:10, x2:10, y1:11, y2:17 }], ["line", { x1:14, x2:14, y1:11, y2:17 }],
+  ],
+  "calendar-plus":[
+    ["path", { d:"M16 19h6" }], ["path", { d:"M16 2v4" }], ["path", { d:"M19 16v6" }],
+    ["path", { d:"M21 12.598V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.5" }],
+    ["path", { d:"M3 10h18" }], ["path", { d:"M8 2v4" }],
+  ],
+  "list-plus":[["path", { d:"M11 12H3" }], ["path", { d:"M16 6H3" }], ["path", { d:"M16 18H3" }], ["path", { d:"M18 9v6" }], ["path", { d:"M21 12h-6" }]],
+  users:[
+    ["path", { d:"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" }], ["circle", { cx:9, cy:7, r:4 }],
+    ["path", { d:"M22 21v-2a4 4 0 0 0-3-3.87" }], ["path", { d:"M16 3.13a4 4 0 0 1 0 7.75" }],
+  ],
+  import:[["path", { d:"M12 3v12" }], ["path", { d:"m8 11 4 4 4-4" }], ["path", { d:"M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4" }]],
+};
+
+function lucideIcon(name, className = ""){
+  const namespace = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(namespace, "svg");
+  Object.entries({
+    class:`lucide lucide-${name}${className ? ` ${className}` : ""}`,
+    viewBox:"0 0 24 24",
+    fill:"none",
+    stroke:"currentColor",
+    "stroke-width":"2",
+    "stroke-linecap":"round",
+    "stroke-linejoin":"round",
+    "aria-hidden":"true",
+    focusable:"false",
+  }).forEach(([attribute, value]) => svg.setAttribute(attribute, value));
+  LUCIDE_ICONS[name].forEach(([tag, attributes]) => {
+    const shape = document.createElementNS(namespace, tag);
+    Object.entries(attributes).forEach(([attribute, value]) => shape.setAttribute(attribute, String(value)));
+    svg.append(shape);
+  });
+  return svg;
+}
+
+// The captain's badge, after their name, as the public Pro League page shows it.
+function captainBadge(){
+  return element("span", { className:"results-db-captain", attrs:{ role:"img", "aria-label":"Captain", title:"Captain" } });
+}
+
+function playerCell(player){
+  const { name, avatar, member } = playerIdentity(player);
+  // Team colours stay in the Team column; the player reads as ordinary table text.
+  const cell = element("td", { className:"editor-player-cell results-db-player-cell" });
+  const menu = element("button", {
+    className:"results-db-menu-button",
+    attrs:{ type:"button", "aria-label":`Options for ${name}`, "aria-haspopup":"menu", "aria-expanded":"false", title:"Player options" },
+  }, [lucideIcon("ellipsis", "results-db-menu-icon")]);
+  menu.dataset.playerMenu = player.isNew ? player.entrantId : String(player.entryId);
+  menu.disabled = !canEdit();
+  // Players not yet mapped to a server member keep their sheet name and a faded placeholder.
+  const image = element("img", { className:`results-db-avatar${member ? "" : " is-unmapped"}`, attrs:{ src:avatar, alt:"", loading:"lazy", referrerpolicy:"no-referrer" } });
+  image.addEventListener("error", () => { image.src = DEFAULT_AVATAR; }, { once:true });
+  // A new player is marked until changes are saved.
+  const added = player.isNew
+    ? element("span", { className:"results-db-new-mark", attrs:{ role:"img", "aria-label":"New player", title:"New player: saved with your changes once they have a score or a team" } }, [lucideIcon("plus", "results-db-new-icon")])
+    : null;
+  cell.append(element("div", { className:"results-db-player" }, [
+    added,
+    image,
+    element("span", { className:"results-db-player-name", text:name, attrs:{ title:name } }),
+    player.teamId && player.isCaptain ? captainBadge() : null,
+    menu,
+  ]));
+  return cell;
+}
+
+function sortHeader(label, key, attrs = {}){
+  const active = state.sort?.key === key ? state.sort.direction : "";
+  const button = element("button", {
+    className:`results-db-sort${active ? " is-active" : ""}`,
+    // The sorted column is marked by its coloured heading, not an icon.
+    text:label,
+    attrs:{ type:"button", title:active ? `Sorted by ${label.toLowerCase()}, ${active === "asc" ? "ascending" : "descending"}` : `Sort by ${label.toLowerCase()}` },
+  });
+  button.dataset.sort = key;
+  return element("th", { attrs:{ ...attrs, "aria-sort":active === "asc" ? "ascending" : active === "desc" ? "descending" : "none" } }, [button]);
+}
+
+// The table lists each team's roster under a heading row unless it is sorted
+// or filtered to chosen players; then every player has a row with a Team column.
+function strokeGrouped(model){
+  const showTeams = Boolean(model) && (model.hasTeams || state.route.competition === "proleague");
+  return showTeams && !state.sort && !state.selectedPlayers.size;
+}
+
+function isDefaultView(){
+  return !state.sort && !state.selectedPlayers.size;
+}
+
+// A total and rank cell that follows the scores as they are typed.
+function liveCell(kind, key, value){
+  // The Total column opens with a heavier line that runs unbroken from the header down.
+  const cell = element("td", { className:`results-db-number${kind === "liveTotal" ? " results-db-total-start" : ""}`, text:value ?? "" });
+  cell.dataset[kind] = key;
+  return cell;
+}
+
+function updateLiveTotals(){
+  if(state.screen !== "rounds" || !state.model) return;
+  const standings = strokeStandings(state.model, state.strokeEdits);
+  const read = (key) => {
+    const [kind, id] = key.split(":");
+    // A new player's id is new-<Discord ID>; every other id is a number.
+    return (kind === "team" ? standings.teams : standings.players).get(/^\d+$/.test(id) ? Number(id) : id) ?? {};
+  };
+  tables.querySelectorAll("td[data-live-total]").forEach((cell) => { cell.textContent = formatScore(read(cell.dataset.liveTotal).total); });
+  tables.querySelectorAll("td[data-live-rank]").forEach((cell) => { cell.textContent = read(cell.dataset.liveRank).rank ?? ""; });
+  const weeks = strokeGroupTotals(state.model, state.strokeEdits);
+  tables.querySelectorAll("[data-live-group]").forEach((cell) => {
+    const [, teamId, group] = cell.dataset.liveGroup.split(":");
+    cell.textContent = formatScore(weeks.teams.get(Number(teamId))?.get(group) ?? null);
+  });
+}
+
+function strokePlayerRow(player, model, { showTeamColumn, roster, standings, lastInGroup, disabled, bracket }){
+  const { name:label, avatar, member } = playerIdentity(player);
+  const tr = element("tr", {
+    className:[roster ? "results-db-roster-row" : "", player.isNew ? "results-db-new-row" : ""].filter(Boolean).join(" "),
+    attrs:{ "data-player":filterKey([{ name:label, avatar, member }]) },
+  });
+  if(showTeamColumn) tr.append(teamCell(player));
+  tr.append(playerCell(player));
+  // Only the finalists play the final; a final score already saved stays editable so it can be cleared.
+  const outOfFinal = Boolean(bracket) && !bracket.finalists.has(player.teamId);
+  model.rounds.forEach((round) => {
+    const key = `${player.entrantId}:${round.round_key}`;
+    const edited = state.strokeEdits.has(key);
+    const locked = outOfFinal && round.round_group === "f" && !edited && player.cells[round.round_key].score === null;
+    const input = textInput({
+      value:edited ? state.strokeEdits.get(key).text : formatScore(player.cells[round.round_key].score),
+      disabled:disabled || locked,
+      error:edited ? parseStrokeScore(state.strokeEdits.get(key).text).error ?? "" : "",
+      label:`${label}, ${round.label}`,
+      dataset:{ cell:key },
+    });
+    if(locked) input.title = "Only the finalists play the final. Tick the team\u2019s semifinal Winner box first.";
+    tr.append(element("td", {
+      className:`editor-score-cell${edited ? " is-dirty" : ""}${lastInGroup.has(round.round_key) ? " editor-week-separator" : ""}`,
+    }, [input]));
+  });
+  if(bracket) return tr;
+  const standing = standings.players.get(player.entrantId) ?? {};
+  tr.append(liveCell("liveTotal", `player:${player.entrantId}`, formatScore(standing.total)));
+  tr.append(liveCell("liveRank", `player:${player.entrantId}`, standing.rank));
+  return tr;
+}
+
+// A championship team's total for one week, under that week's rounds, with
+// its Winner box: in a semifinal it sends the team to the final, in the
+// final it makes the team champion. A team that lost its semifinal is out.
+function championshipWeekCell(team, group, { bracket, weeks }){
+  const cell = element("td", { className:"results-db-team-score results-db-week-score", attrs:{ colspan:group.rounds.length } });
+  const total = element("span", { className:"results-db-week-total", text:formatScore(weeks.teams.get(team.id)?.get(group.key) ?? null) });
+  total.dataset.liveGroup = `team:${team.id}:${group.key}`;
+  const content = element("div", { className:"results-db-week-cell" }, [total]);
+  cell.append(content);
+  const status = bracket.status.get(team.id) ?? "";
+  const final = group.key === "f";
+  if(final && (status === "out" || status === "")){
+    if(status === "out") content.append(element("span", { className:"results-db-week-out", text:"Out" }));
+    return cell;
+  }
+  const won = final ? status === "champion" : bracket.finalists.has(team.id);
+  const box = element("input", { attrs:{ type:"checkbox" } });
+  box.checked = won;
+  box.disabled = !canEdit();
+  box.dataset.winner = String(team.id);
+  box.dataset.winnerGroup = group.key;
+  const opponent = bracket.opponent(team.id);
+  const title = final ? `${team.name} won the championship`
+    : `${team.name} won the semifinal${opponent ? ` against ${opponent.name}` : ""}`;
+  content.append(element("label", { className:`results-db-winner${won ? " is-won" : ""}`, attrs:{ title } }, [
+    box,
+    element("span", { text:"Winner" }),
+  ]));
+  return cell;
+}
+
+// A championship seed without a team: a choice of the season's other teams, and blank weeks.
+function championshipSeedRow(section, model){
+  const tr = element("tr", { className:"results-db-section-row is-open-seed" });
+  const select = element("select", {
+    className:"editor-select results-db-seed-select",
+    attrs:{ "aria-label":`${section.seed} seed team` },
+  }, [
+    element("option", { text:"Choose a team", attrs:{ value:"" } }),
+    ...championshipTeamChoices(state.payload, model).map((team) => element("option", { text:team.name, attrs:{ value:String(team.id) } })),
+  ]);
+  select.dataset.seed = String(section.seed);
+  select.disabled = !canEdit();
+  tr.append(element("td", { className:"results-db-section-cell" }, [
+    element("div", { className:"results-db-section-heading" }, [
+      select,
+      element("span", { className:"results-db-seed", text:`${section.seed} seed` }),
+    ]),
+  ]));
+  model.groups.forEach((group) => tr.append(element("td", { className:"results-db-team-score", attrs:{ colspan:group.rounds.length } })));
+  return tr;
+}
+
+// The heading row of a team's roster (or of the solo players), with the team's total and rank.
+function strokeSectionRow(section, model, { standings, bracket, weeks }){
+  if(bracket && section.seed && !section.team) return championshipSeedRow(section, model);
+  const tr = element("tr", { className:`results-db-section-row${section.team ? "" : " is-solo"}` });
+  // The heading spans the player and round columns, so the team's colour runs the full width unbroken.
+  // A championship team's heading spans the player column; each week then shows the team's total.
+  const weekly = Boolean(bracket && section.team);
+  const heading = element("td", { className:"results-db-section-cell", attrs:{ colspan:weekly ? 1 : model.rounds.length + 1 } });
+  const team = section.team ? teamPresentation(section.team.id) ?? { name:section.team.name, style:null, logo:"" } : null;
+  const label = element("div", { className:"results-db-section-heading" });
+  heading.append(label);
+  if(team){
+    applyTeamStyle(heading, team);
+    if(team.logo){
+      const logo = element("img", { className:"editor-team-logo", attrs:{ src:team.logo, alt:"", loading:"lazy" } });
+      logo.addEventListener("error", () => logo.remove());
+      label.append(logo);
+    }
+    label.append(element("span", { className:"results-db-section-name", text:team.name }));
+    const seed = bracket ? model.stageTeams.find((candidate) => candidate.id === section.team.id)?.seed : null;
+    if(seed) label.append(element("span", { className:"results-db-seed", text:`${seed} seed` }));
+    // Edit the team's colours and logo, or its roster in this stage.
+    const menu = element("button", {
+      className:"results-db-menu-button",
+      attrs:{ type:"button", "aria-label":`Options for ${team.name}`, "aria-haspopup":"menu", "aria-expanded":"false", title:"Team options" },
+    }, [lucideIcon("ellipsis", "results-db-menu-icon")]);
+    menu.dataset.teamMenu = String(section.team.id);
+    menu.disabled = !canEdit();
+    label.append(menu);
+  }else{
+    label.append(element("span", { className:"results-db-section-name", text:"Solo players" }));
+  }
+  tr.append(heading);
+  if(weekly){
+    model.groups.forEach((group) => tr.append(championshipWeekCell(section.team, group, { bracket, weeks })));
+  }else if(bracket){
+    // The championship has no stage total or rank.
+  }else if(section.team){
+    const standing = standings.teams.get(section.team.id) ?? {};
+    const total = liveCell("liveTotal", `team:${section.team.id}`, formatScore(standing.total));
+    const rank = liveCell("liveRank", `team:${section.team.id}`, standing.rank);
+    // The team colour stops at the scores; the team's total and rank stand out on their own.
+    total.classList.add("results-db-team-score");
+    rank.classList.add("results-db-team-score");
+    tr.append(total, rank);
+  }else{
+    tr.append(element("td", { className:"results-db-number results-db-total-start" }), element("td", { className:"results-db-number" }));
+  }
+  return tr;
+}
+
 function renderRounds(){
   const model = strokeStageModel(state.payload, state.stageId);
   state.model = model;
@@ -503,76 +981,286 @@ function renderRounds(){
     tables.replaceChildren(element("p", { className:"results-db-empty", text:"This stage has no rounds." }));
     return;
   }
+  // A Pro League regular-season stage adds server members from the player filter.
+  if(addsMembers()){
+    const inStage = stageMemberIds();
+    dropNewMembers([...state.newMembers.values()].filter((member) => inStage.has(member.discord_user_id)));
+    model.players.push(...newPlayerRows(model, state.newMembers.values()));
+  }
   const disabled = !canEdit();
+  const bracket = isChampionshipStage(model.stage) ? championshipBracket(model) : null;
+  const showTeams = model.hasTeams || state.route.competition === "proleague";
+  const grouped = strokeGrouped(model);
+  const showTeamColumn = showTeams && !grouped;
+  tables.dataset.layout = grouped ? "grouped" : "flat";
   const groupRow = element("tr", { className:"editor-header-group-row" }, [
-    model.hasTeams ? element("th", { text:"Team", attrs:{ rowspan:2 } }) : null,
-    element("th", { text:"Player", attrs:{ rowspan:2 } }),
+    showTeamColumn ? sortHeader("Team", "team", { rowspan:2, class:"results-db-team-heading" }) : null,
+    sortHeader("Player", "player", { rowspan:2 }),
     ...model.groups.map((group) => element("th", { text:group.label, attrs:{ colspan:group.rounds.length, scope:"colgroup" } })),
-    element("th", { text:"Total", attrs:{ rowspan:2 } }),
-    element("th", { text:"Rank", attrs:{ rowspan:2 } }),
+    // A championship week is won by the lower team total; it has no stage total or rank.
+    bracket ? null : sortHeader("Total", "total", { rowspan:2, class:"results-db-total-start" }),
+    bracket ? null : sortHeader("Rank", "rank", { rowspan:2 }),
   ].filter(Boolean));
   // A long round name (The Noptational's levels) is shortened in the header and kept as its tooltip.
   const roundRow = element("tr", { className:"editor-header-round-row" }, model.groups.flatMap((group) => group.rounds.map((round, index) => (
     element("th", { text:round.label.length > 6 ? `R${index + 1}` : round.label, attrs:{ title:round.label } })
   ))));
-  const lastInGroup = new Set(model.groups.map((group) => group.rounds.at(-1).round_key));
+  // The last week needs no separator of its own: the Total column's line follows it.
+  const lastInGroup = new Set(model.groups.slice(0, -1).map((group) => group.rounds.at(-1).round_key));
+  const standings = strokeStandings(model, state.strokeEdits);
+  const weeks = strokeGroupTotals(model, state.strokeEdits);
+  const rowOptions = { showTeamColumn, standings, lastInGroup, disabled, bracket, weeks };
   const body = element("tbody");
-  model.players.forEach((player) => {
-    const tr = element("tr", { attrs:{ "data-player":`${player.name} ${player.teamName}`.toLowerCase() } });
-    if(model.hasTeams) tr.append(element("td", { className:"editor-context-cell", text:player.teamName }));
-    tr.append(element("td", { className:"editor-player-cell", text:player.name }));
-    model.rounds.forEach((round) => {
-      const key = `${player.entrantId}:${round.round_key}`;
-      const edited = state.strokeEdits.has(key);
-      tr.append(element("td", {
-        className:`editor-score-cell${edited ? " is-dirty" : ""}${lastInGroup.has(round.round_key) ? " editor-week-separator" : ""}`,
-      }, [textInput({
-        value:edited ? state.strokeEdits.get(key).text : formatScore(player.cells[round.round_key].score),
-        disabled,
-        error:edited ? parseStrokeScore(state.strokeEdits.get(key).text).error ?? "" : "",
-        label:`${player.name}, ${round.label}`,
-        dataset:{ cell:key },
-      })]));
+  if(grouped){
+    strokeDefaultSections(model, playerLabel).forEach((section) => {
+      body.append(strokeSectionRow(section, model, rowOptions));
+      section.players.forEach((player) => body.append(strokePlayerRow(player, model, { ...rowOptions, roster:true })));
     });
-    tr.append(element("td", { className:"results-db-number", text:formatScore(player.total) }));
-    tr.append(element("td", { className:"results-db-number", text:player.rank ?? "" }));
-    body.append(tr);
-  });
+  }else{
+    sortStrokePlayers(model.players, state.sort, playerLabel).forEach((player) => body.append(strokePlayerRow(player, model, rowOptions)));
+  }
 
-  const nameInput = element("input", {
-    className:"editor-player-filter-input results-db-add-input",
-    attrs:{ type:"text", id:"resultsAddPlayerName", maxlength:PLAYER_NAME_LIMIT, placeholder:"New player name", autocomplete:"off", "aria-label":"New player name" },
-  });
-  nameInput.disabled = disabled;
   const addButton = element("button", { className:"editor-button", text:"Add player", attrs:{ type:"button" } });
   addButton.dataset.addPlayer = "1";
   addButton.disabled = disabled;
+  // Any other stage adds a player by a typed name.
+  const addField = element("input", {
+    className:"editor-player-filter-input results-db-add-input",
+    attrs:{ type:"text", id:"resultsAddPlayerName", maxlength:PLAYER_NAME_LIMIT, placeholder:"New player name", autocomplete:"off", "aria-label":"New player name" },
+  });
+  addField.disabled = disabled;
 
-  tables.replaceChildren(element("section", { className:"editor-table-section" }, [
-    element("div", { className:"editor-table-heading" }, [
-      element("h2", { text:model.stage.label }),
-      element("span", { text:"Blank means no round. E or 0 is even par. Totals and ranks update after saving." }),
-    ]),
+  // Each toolbar action leads with its icon; Delete reads red and the Add actions green.
+  const toolbarLabel = (icon, text) => [lucideIcon(icon, "results-db-toolbar-icon"), element("span", { text })];
+  const defaultButton = element("button", {
+    className:"editor-button",
+    attrs:{ type:"button", title:isDefaultView() ? "The table is in its default view" : "Clear the sort and player filter" },
+  }, toolbarLabel("rotate-ccw", "Default view"));
+  defaultButton.dataset.defaultView = "1";
+  defaultButton.disabled = isDefaultView();
+  const toolbar = [defaultButton];
+  // Seasons, stages and teams are added in the Pro League.
+  if(state.route.competition === "proleague"){
+    const toolbarButton = (icon, text, key, title, enabled = true, tone = "") => {
+      const button = element("button", {
+        className:`editor-button${tone ? ` ${tone}` : ""}`,
+        attrs:{ type:"button", title },
+      }, toolbarLabel(icon, text));
+      button.dataset[key] = "1";
+      button.disabled = disabled || !enabled;
+      toolbar.push(button);
+    };
+    const kind = teamStageKind(model.stage);
+    // Delete removes the stage on screen, or the season once it has one stage.
+    const deleting = deleteTarget(state.payload, model.stage);
+    if(deleting){
+      toolbarButton("trash-2", deleting.button, "deletePeriod", `Delete ${deleting.name}. Its data is kept, and the action logs can restore it.`, true, "is-danger");
+    }
+    toolbarButton("calendar-plus", "Add season", "addSeason", `Add Season ${nextSeasonNumber(state.editions)} with a blank Stage 1`, true, "is-add");
+    toolbarButton("list-plus", "Add stage", "addStage", "Add a regular-season stage or the championship to this season",
+      isNumberedSeason(state.payload?.edition), "is-add");
+    // A championship's teams come from its seeds, and its players from their teams.
+    if(kind === "regular"){
+      toolbarButton("users", "Create team", "createTeam", `Add a new team to ${model.stage.label} only`);
+      toolbarButton("import", "Import teams", "importTeams", "Add every team and its players from the most recent earlier stage");
+    }
+  }
+  const parts = [element("div", { className:"results-db-table-toolbar" }, toolbar)];
+  parts.push(
     element("div", { className:"editor-table-scroll" }, [
-      element("table", { className:"editor-table is-pro-league results-db-rounds" }, [element("thead", {}, [groupRow, roundRow]), body]),
+      element("table", { className:`editor-table is-pro-league results-db-rounds${bracket ? " is-championship" : ""}` }, [element("thead", {}, [groupRow, roundRow]), body]),
     ]),
-    element("div", { className:"results-db-add-player" }, [
-      nameInput,
+    bracket || addsMembers() ? null : element("div", { className:"results-db-add-player" }, [
+      addField,
       addButton,
-      element("span", { className:"results-db-add-hint", text:"Adds a player without a team to this stage, after the last listed player." }),
     ]),
-  ]));
+  );
+  tables.replaceChildren(element("section", { className:"editor-table-section" }, parts.filter(Boolean)));
 }
 
+// ---------------------------------------------------------------------------
+// Player chip filter
+// ---------------------------------------------------------------------------
+
 function applyFilter(){
-  const needle = filterInput.value.trim().toLowerCase();
   tables.querySelectorAll("tr[data-player]").forEach((tr) => {
-    tr.hidden = Boolean(needle) && !tr.dataset.player.includes(needle);
+    tr.hidden = !rowMatchesPlayerFilter(tr.dataset.player.split("\n"), state.selectedPlayers);
   });
 }
 
+function hidePlayerFilterOptions(){
+  filterMemberSearchId += 1;
+  filterMembers = [];
+  playerFilterOptions.hidden = true;
+  playerFilterInput.setAttribute("aria-expanded", "false");
+}
+
+// Whether the player filter also adds server members: in a Pro League
+// regular-season stage that can be edited.
+function addsMembers(){
+  return state.route.competition === "proleague" && canEdit() && state.screen === "rounds"
+    && teamStageKind(state.model?.stage) === "regular";
+}
+
+// The Discord users whose players are in the stage.
+function stageMemberIds(){
+  return new Set((state.model?.players ?? [])
+    .filter((player) => !player.isNew)
+    .map((player) => state.identities.get(player.entrantId)?.resolved_discord_user_id)
+    .filter(Boolean));
+}
+
+// Server members found for what is typed, shown after the stage's players.
+let filterMembers = [];
+let filterMemberTimer = null;
+let filterMemberSearchId = 0;
+
+function renderPlayerFilterOptions(){
+  const query = playerFilterInput.value.trim().toLowerCase();
+  const matches = query
+    ? [...state.filterNames.keys()]
+      .filter((name) => name.toLowerCase().includes(query) && !state.selectedPlayers.has(name.toLowerCase()))
+      .sort((left, right) => left.localeCompare(right, undefined, { sensitivity:"base" }))
+      .slice(0, 8)
+    : [];
+  const listed = new Set(matches.map((name) => name.toLowerCase()));
+  const members = query ? filterMembers.filter((member) => !listed.has(String(member.display_name).toLowerCase())) : [];
+  playerFilterOptions.replaceChildren(
+    ...matches.map((name) => {
+      const choice = element("button", { attrs:{ type:"button", role:"option" } }, [
+        filterAvatar(name),
+        element("span", { className:"results-db-filter-name", text:name }),
+      ]);
+      choice.dataset.playerName = name;
+      return choice;
+    }),
+    ...members.map((member) => {
+      const choice = element("button", { className:"results-db-member-option", attrs:{ type:"button", role:"option", title:`Add ${member.display_name} to ${state.model.stage.label}` } }, [
+        memberAvatar(member),
+        element("span", { className:"results-db-filter-name", text:member.display_name }),
+        element("span", { className:"results-db-add-detail", text:`@${member.username}` }),
+      ]);
+      choice.dataset.filterMember = member.discord_user_id;
+      return choice;
+    }),
+  );
+  const shown = matches.length + members.length > 0;
+  playerFilterOptions.hidden = !shown;
+  playerFilterInput.setAttribute("aria-expanded", String(shown));
+}
+
+// The closest server members to what is typed who are not in the stage or
+// already chosen.
+async function searchFilterMembers(){
+  const term = memberSearchTerm(playerFilterInput.value);
+  const searchId = ++filterMemberSearchId;
+  if(!addsMembers() || term.length < 2){
+    filterMembers = [];
+    renderPlayerFilterOptions();
+    return;
+  }
+  const { data, error } = await findServerMembers(term, 25);
+  if(searchId !== filterMemberSearchId) return;
+  const inStage = stageMemberIds();
+  filterMembers = error ? [] : rankMemberMatches(data ?? [], term)
+    .filter((member) => !inStage.has(member.discord_user_id) && !state.newMembers.has(member.discord_user_id))
+    .slice(0, 6);
+  renderPlayerFilterOptions();
+}
+
+function memberAvatar(member){
+  const image = element("img", { className:"results-db-filter-avatar", attrs:{ src:member.server_avatar_url || member.avatar_url || DEFAULT_AVATAR, alt:"", loading:"lazy", referrerpolicy:"no-referrer" } });
+  image.addEventListener("error", () => { image.src = DEFAULT_AVATAR; }, { once:true });
+  return image;
+}
+
+// A server member chosen in the filter gets a chip and a new row of their own.
+function chooseFilterMember(id){
+  const member = filterMembers.find((candidate) => candidate.discord_user_id === id);
+  if(!member || !addsMembers()) return;
+  state.newMembers.set(member.discord_user_id, { ...member, teamId:null });
+  state.filterNames.set(member.display_name, { avatar:member.server_avatar_url || member.avatar_url || DEFAULT_AVATAR, member:true });
+  state.selectedPlayers.set(String(member.display_name).trim().toLowerCase(), member.display_name);
+  state.armedPlayerFilter = "";
+  playerFilterInput.value = "";
+  hidePlayerFilterOptions();
+  render();
+  renderPlayerFilter(true);
+  playerFilterInput.focus();
+}
+
+function updatePlayerFilterPlaceholder(){
+  playerFilterInput.placeholder = (
+    document.activeElement === playerFilterInput
+    || playerFilterInput.value
+    || state.selectedPlayers.size
+  ) ? "" : addsMembers() ? "Filter players or add server members" : "Filter by individual players";
+}
+
+function renderPlayerFilter(scrollToEnd = false){
+  if(!state.selectedPlayers.has(state.armedPlayerFilter)) state.armedPlayerFilter = "";
+  playerFilterChips.replaceChildren(...[...state.selectedPlayers.values()].map((name) => {
+    const remove = element("button", { attrs:{ type:"button", "aria-label":`Remove ${name} filter` } }, [lucideIcon("x", "results-db-chip-remove-icon")]);
+    remove.dataset.removePlayer = name;
+    const chip = element("span", {
+      className:`editor-player-filter-chip${name.toLowerCase() === state.armedPlayerFilter ? " is-selected" : ""}`,
+    }, [filterAvatar(name), element("span", { className:"results-db-filter-name", text:name }), remove]);
+    chip.dataset.playerFilterToken = name;
+    return chip;
+  }));
+  playerFilterClear.hidden = !state.selectedPlayers.size;
+  updatePlayerFilterPlaceholder();
+  renderPlayerFilterOptions();
+  if(scrollToEnd) playerFilterEntry.scrollLeft = playerFilterEntry.scrollWidth;
+}
+
+function addPlayerFilter(name){
+  const cleanName = String(name || "").trim();
+  if(!cleanName) return;
+  state.selectedPlayers.set(cleanName.toLowerCase(), cleanName);
+  state.armedPlayerFilter = "";
+  playerFilterInput.value = "";
+  hidePlayerFilterOptions();
+  renderPlayerFilter(true);
+  refreshPlayerFilter();
+  playerFilterInput.focus();
+}
+
+function removePlayerFilter(name){
+  const key = String(name || "").trim().toLowerCase();
+  state.selectedPlayers.delete(key);
+  state.armedPlayerFilter = "";
+  // A new player's row goes with their chip.
+  const added = [...state.newMembers.values()].filter((member) => String(member.display_name).trim().toLowerCase() === key);
+  dropNewMembers(added);
+  if(added.length) render();
+  renderPlayerFilter();
+  refreshPlayerFilter();
+}
+
+// Applies the player filter, switching the stroke table between its team
+// sections and its flat list when a filter is added or the last one removed.
+function refreshPlayerFilter(){
+  if(tables.dataset.layout && tables.dataset.layout !== (strokeGrouped(state.model) ? "grouped" : "flat")) render();
+  else applyFilter();
+}
+
+function showDefaultView(){
+  state.sort = null;
+  dropNewMembers([...state.newMembers.values()]);
+  state.selectedPlayers.clear();
+  state.armedPlayerFilter = "";
+  playerFilterInput.value = "";
+  renderPlayerFilter();
+  render();
+  tables.querySelector('button[data-sort="player"]')?.focus();
+}
+
 function render({ extraGames = 0 } = {}){
-  renderStatus();
+  renderTitle();
+  closePlayerMenu();
+  state.filterNames = new Map();
+  delete tables.dataset.layout;
   if(!state.payload || !state.stageId){
     state.model = null;
     tables.replaceChildren(element("p", { className:"results-db-empty", text:state.payload ? "This edition has no stage with results to edit." : "Nothing to edit." }));
@@ -582,42 +1270,9 @@ function render({ extraGames = 0 } = {}){
     renderMatches(extraGames);
   }
   applyFilter();
+  // The filter says it adds server members only where it does.
+  updatePlayerFilterPlaceholder();
   updateActions();
-}
-
-async function loadHistory(){
-  if(!state.payload){
-    history.replaceChildren();
-    return;
-  }
-  const actions = await rpc("results_admin_actions", { p_edition_id:state.payload.edition.id, p_limit:25 }) ?? [];
-  if(!actions.length){
-    history.replaceChildren(element("p", { className:"results-db-empty", text:"No changes have been made here in the results editor yet." }));
-    return;
-  }
-  history.replaceChildren(...actions.map((action) => {
-    let control;
-    if(action.undone_at){
-      control = element("span", { className:"action-log-status undone", text:"Undone" });
-    }else if(action.can_undo){
-      control = element("button", { className:"editor-button action-log-undo", text:"Undo", attrs:{ type:"button" } });
-      control.dataset.undo = action.action_id;
-      control.disabled = state.busy;
-    }else{
-      control = element("span", { className:"action-log-status", text:action.action_type === "undo" ? "Undo" : "Locked" });
-    }
-    return element("article", { className:"action-log-card" }, [
-      element("div", { className:"action-log-row" }, [
-        element("span", { className:"action-log-time", text:actionTimestamp(action.created_at) }),
-        element("span", { className:"results-db-history-summary" }, [
-          element("span", { className:"results-db-history-type", text:`${actionLabel(action)} · ${action.change_count} ${action.change_count === 1 ? "row" : "rows"}` }),
-          element("span", { text:action.summary }),
-        ]),
-        element("span", { className:"action-log-actor" }, [element("span", { text:action.actor_username })]),
-        control,
-      ]),
-    ]);
-  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -631,7 +1286,7 @@ async function saveMatches(){
   for(const [matchId, edit] of orderedMatchDrafts(state.payload.matches, state.matchEdits)){
     const row = rows.get(matchId);
     if(!row){
-      state.rowErrors.set(matchId, "This match is no longer present. Reload before editing.");
+      state.rowErrors.set(matchId, "This match was removed since you loaded it. Cancel to see the latest results.");
       continue;
     }
     const values = matchEditFromInputs(row, state.model, edit);
@@ -644,7 +1299,7 @@ async function saveMatches(){
   for(const [entryId, edit] of state.standingEdits){
     const player = players.get(entryId);
     if(!player){
-      state.rowErrors.set(`entry:${entryId}`, "This entry is no longer present. Reload before editing.");
+      state.rowErrors.set(`entry:${entryId}`, "This entry was removed since you loaded it. Cancel to see the latest results.");
       continue;
     }
     const standing = standingEdit({ ...player, version:edit.version }, edit.text);
@@ -677,15 +1332,52 @@ async function saveMatches(){
 
 async function saveRounds(){
   const { changes, errors } = strokeChanges(state.model, state.strokeEdits);
-  if(errors.length) throw new Error(errors.join(" "));
+  const added = newPlayerSaves(state.model, state.newMembers.values(), state.strokeEdits);
+  if(errors.length || added.errors.length) throw new Error([...errors, ...added.errors].join(" "));
+  // New players with a score or a team join the stage first: a team's on its
+  // team, the rest as solo players. Their scores are then saved with the others.
+  const newScores = [];
+  function keepSavedMember(plan, entrantId){
+    if(!entrantId) throw new Error("The saved player has no entrant ID. Reload the stage before retrying.");
+    // Membership and round scores are separate transactions. Rekey the draft as
+    // soon as membership succeeds, so even a later membership failure is retryable.
+    const prefix = newPlayerKey(plan.member);
+    for(const score of plan.scores){
+      const key = `${prefix}:${score.round_key}`;
+      const draft = state.strokeEdits.get(key);
+      state.strokeEdits.set(`${entrantId}:${score.round_key}`, { ...draft, version:null });
+      newScores.push({ entrant_id:entrantId, round_key:score.round_key, expected_version:null, score:score.score });
+    }
+    state.newMembers.delete(plan.member.discord_user_id);
+    for(const key of state.strokeEdits.keys()) if(key.startsWith(prefix + ":")) state.strokeEdits.delete(key);
+  }
+  for(const plan of added.plans.filter((candidate) => candidate.teamId)){
+    const saved = await rpc("results_admin_add_team_member", {
+      p_stage_id:state.stageId, p_team_id:plan.teamId, p_discord_user_id:plan.member.discord_user_id,
+    });
+    keepSavedMember(plan, saved.entrant_id);
+  }
+  const solo = added.plans.filter((candidate) => !candidate.teamId);
+  if(solo.length){
+    const saved = await rpc("results_admin_add_stage_members", {
+      p_stage_id:state.stageId, p_discord_user_ids:solo.map((plan) => plan.member.discord_user_id),
+    });
+    const ids = new Map((saved.entrants ?? []).map(row => [row.discord_user_id, row.entrant_id]));
+    for(const plan of solo) keepSavedMember(plan, ids.get(plan.member.discord_user_id));
+  }
+  dropNewMembers(added.dropped);
   let saved = 0;
-  for(const part of chunk(changes)){
+  for(const part of chunk([...changes, ...newScores])){
     await rpc("results_admin_set_stroke_rounds", { p_stage_id:state.stageId, p_changes:part });
     saved += part.length;
     part.forEach((change) => state.strokeEdits.delete(`${change.entrant_id}:${change.round_key}`));
   }
   state.strokeEdits.clear();
-  return { saved, failed:0, noun:["round score", "round scores"] };
+  const players = added.plans.length;
+  return {
+    saved, failed:0, noun:["round score", "round scores"],
+    note:players ? `${joinNames(added.plans.map((plan) => plan.member.display_name))} added to ${state.model.stage.label}.` : "",
+  };
 }
 
 async function save(){
@@ -704,7 +1396,8 @@ async function save(){
     if(result.failed){
       setMessage(`${result.saved} saved. ${result.failed} could not be saved; see the marked ${result.failed === 1 ? "row" : "rows"}.`, "error");
     }else{
-      setMessage(`${result.saved} ${result.noun[result.saved === 1 ? 0 : 1]} saved and logged.`, "success");
+      setMessage(result.note && !result.saved ? `${result.note} Logged.`
+        : `${result.note ? `${result.note} ` : ""}${result.saved} ${result.noun[result.saved === 1 ? 0 : 1]} saved and logged.`, "success");
     }
   }catch(error){
     // A batch that failed wrote nothing; earlier batches did. Reload either way,
@@ -720,7 +1413,7 @@ async function save(){
 async function runAction(label, task){
   if(state.busy) return;
   if(dirtyCount()){
-    setMessage("Save or reset your unsaved changes first.", "error");
+    setMessage("Save or cancel your unsaved changes first.", "error");
     return;
   }
   state.busy = true;
@@ -739,6 +1432,10 @@ async function runAction(label, task){
   }
 }
 
+// ---------------------------------------------------------------------------
+// Add player by name, outside the Pro League's regular-season stages
+// ---------------------------------------------------------------------------
+
 function addPlayer(){
   const input = $("resultsAddPlayerName");
   const parsed = parsePlayerName(input?.value, state.model);
@@ -756,6 +1453,1118 @@ function addPlayer(){
   });
 }
 
+function confirmChange(prompt){
+  return globalThis.confirm(state.notice ? `${state.notice.message}\n\n${prompt}` : prompt);
+}
+
+// ---------------------------------------------------------------------------
+// Player menu: team assignment for this stage, and mapping to a Discord member
+// ---------------------------------------------------------------------------
+
+let playerMenu = null;
+
+function closePlayerMenu({ focus = false } = {}){
+  if(!playerMenu) return;
+  const { node, button, searchTimer } = playerMenu;
+  clearTimeout(searchTimer);
+  playerMenu = null;
+  node.remove();
+  if(button.isConnected){
+    button.setAttribute("aria-expanded", "false");
+    if(focus) button.focus();
+  }
+}
+
+function positionPlayerMenu(){
+  if(!playerMenu) return;
+  const { node, button } = playerMenu;
+  const anchor = button.getBoundingClientRect();
+  const width = node.offsetWidth;
+  const height = node.offsetHeight;
+  const left = Math.min(Math.max(8, anchor.right - width), globalThis.innerWidth - width - 8);
+  const below = anchor.bottom + 4;
+  const top = below + height > globalThis.innerHeight - 8 ? Math.max(8, anchor.top - height - 4) : below;
+  node.style.left = `${left}px`;
+  node.style.top = `${top}px`;
+}
+
+function menuItem(text, action, { danger = false } = {}){
+  const item = element("button", { className:`results-db-menu-item${danger ? " is-danger" : ""}`, text, attrs:{ type:"button", role:"menuitem" } });
+  item.addEventListener("click", action);
+  return item;
+}
+
+function playerMenuItems(player){
+  const { name, mapped } = playerIdentity(player);
+  const items = [];
+  // A new player's team is chosen now and saved with the other changes.
+  if(player.isNew){
+    if(state.model.stageTeams.some((team) => team.id !== player.teamId)){
+      items.push(menuItem(player.teamId ? "Change team" : "Add to team", () => openTeamPicker(player)));
+    }
+    if(player.teamId) items.push(menuItem(`Remove from ${player.teamName}`, () => setNewPlayerTeam(player, null)));
+    items.push(menuItem("Remove new player", () => {
+      closePlayerMenu();
+      removePlayerFilter(player.name);
+    }, { danger:true }));
+    return items;
+  }
+  // One entry opens the team picker; only teams that play in this stage are offered.
+  if(state.model.stageTeams.some((team) => team.id !== player.teamId)){
+    items.push(menuItem(player.teamId ? "Change team" : "Add to team", () => openTeamPicker(player)));
+  }
+  if(player.teamId){
+    items.push(player.isCaptain
+      ? menuItem("Remove captain", () => setCaptain(player, false))
+      : menuItem("Make captain", () => setCaptain(player, true)));
+    items.push(menuItem(`Remove from ${player.teamName}`, () => setEntryTeam(player, null), { danger:true }));
+  }
+  // A Pro League player is mapped by their league alias, which every season shares.
+  if(state.route.competition === "proleague"){
+    items.push(mapped
+      ? menuItem("Remove Discord mapping", () => unmapPlayer(player), { danger:true })
+      : menuItem("Map to user", () => showMemberSearch(player)));
+  }
+  if(!items.length){
+    items.push(element("p", { className:"results-db-menu-note", text:`This stage has no teams for ${name}.` }));
+  }
+  return items;
+}
+
+// Opens a menu against its button; a second click on the same button closes it.
+function showMenu(button, label, items){
+  const wasOpen = playerMenu?.button === button;
+  closePlayerMenu();
+  if(wasOpen || state.busy || !canEdit()) return;
+  const node = element("div", { className:"results-db-menu", attrs:{ role:"menu", "aria-label":label } });
+  playerMenu = { node, button, searchTimer:0 };
+  node.append(...items());
+  document.body.append(node);
+  button.setAttribute("aria-expanded", "true");
+  positionPlayerMenu();
+  node.querySelector("button")?.focus();
+}
+
+function openPlayerMenu(button){
+  const key = button.dataset.playerMenu;
+  const player = state.model?.players?.find((candidate) => (candidate.isNew ? candidate.entrantId : String(candidate.entryId)) === key);
+  if(player) showMenu(button, `Options for ${playerLabel(player)}`, () => playerMenuItems(player));
+}
+
+function openTeamMenu(button){
+  const team = state.model?.teams?.get(Number(button.dataset.teamMenu));
+  if(!team) return;
+  showMenu(button, `Options for ${team.name}`, () => [
+    menuItem("Edit team info", () => openBrandDialog(team)),
+    menuItem("Edit roster", () => openRosterDialog(team)),
+    menuItem("Remove team", () => removeTeam(team), { danger:true }),
+  ]);
+}
+
+// The team picker: each team of this stage in its colours, with its logo.
+let teamPickerPlayer = null;
+
+function openTeamPicker(player){
+  const name = playerLabel(player);
+  // Focus returns to the player's menu button when the picker closes.
+  closePlayerMenu({ focus:true });
+  teamPickerPlayer = player;
+  teamTitle.textContent = player.teamId ? "Change team" : "Add to team";
+  teamCopy.textContent = `${name} · ${state.model.stage.label}. Only this stage's roster changes.`;
+  teamOptions.replaceChildren(...state.model.stageTeams.map((team) => {
+    const current = team.id === player.teamId;
+    const presentation = teamPresentation(team.id);
+    const option = element("button", {
+      className:`results-db-team-option${presentation.style ? " has-team-style" : ""}`,
+      attrs:{ type:"submit", value:String(team.id), "aria-label":current ? `${team.name}, current team` : team.name },
+    });
+    if(presentation.style){
+      option.style.background = presentation.style.bg;
+      option.style.color = presentation.style.fg;
+    }
+    if(presentation.logo){
+      const logo = element("img", { className:"editor-team-logo", attrs:{ src:presentation.logo, alt:"", loading:"lazy" } });
+      logo.addEventListener("error", () => logo.remove());
+      option.append(logo);
+    }
+    option.append(element("span", { className:"results-db-team-option-name", text:team.name }));
+    if(current) option.append(element("span", { className:"results-db-team-option-current", text:"Current" }));
+    option.disabled = current;
+    return option;
+  }));
+  teamDialog.returnValue = "";
+  teamDialog.showModal();
+  teamOptions.querySelector("button:not(:disabled)")?.focus();
+}
+
+teamDialog.addEventListener("close", () => {
+  const player = teamPickerPlayer;
+  teamPickerPlayer = null;
+  const team = state.model?.stageTeams?.find((candidate) => String(candidate.id) === teamDialog.returnValue);
+  if(player?.isNew && team) setNewPlayerTeam(player, team);
+  else if(player && team) setEntryTeam(player, team);
+});
+
+// A new player's team, kept with the unsaved changes.
+function setNewPlayerTeam(player, team){
+  closePlayerMenu();
+  const member = state.newMembers.get(player.member.discord_user_id);
+  if(!member) return;
+  member.teamId = team?.id ?? null;
+  render();
+}
+
+function setEntryTeam(player, team){
+  const name = playerLabel(player);
+  const stage = state.model.stage.label;
+  closePlayerMenu({ focus:true });
+  if(state.notice && !confirmChange(team
+    ? `Put ${name} on ${team.name} in ${stage}?`
+    : `Remove ${name} from ${player.teamName} in ${stage}?`)) return Promise.resolve();
+  return runAction(team ? "Assigning team" : "Removing from team", async () => {
+    await rpc("results_admin_set_entry_team", {
+      p_stage_entry_id:player.entryId,
+      p_expected_version:player.entryVersion,
+      p_team_id:team ? team.id : null,
+    });
+    return team
+      ? `${name} is on ${team.name} in ${stage}. Other stages keep their rosters.`
+      : `${name} is a solo player in ${stage}. Other stages keep their rosters.`;
+  });
+}
+
+function setCaptain(player, captain){
+  const name = playerLabel(player);
+  const stage = state.model.stage.label;
+  closePlayerMenu({ focus:true });
+  if(state.notice && !confirmChange(captain
+    ? `Make ${name} captain of ${player.teamName} in ${stage}?`
+    : `Remove ${name} as captain of ${player.teamName} in ${stage}?`)) return Promise.resolve();
+  return runAction(captain ? "Making captain" : "Removing captain", async () => {
+    await rpc("results_admin_set_captain", {
+      p_stage_entry_id:player.entryId,
+      p_expected_version:player.entryVersion,
+      p_captain:captain,
+    });
+    return captain
+      ? `${name} is captain of ${player.teamName} in ${stage}.`
+      : `${name} is no longer captain of ${player.teamName} in ${stage}.`;
+  });
+}
+
+// Team dialogs act at once, so they open only without unsaved score edits.
+function canOpenTeamDialog(){
+  if(!dirtyCount()) return true;
+  setMessage("Save or cancel your unsaved changes first.", "error");
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Edit team: one logo and pair of colours for every season with the team's name
+// ---------------------------------------------------------------------------
+
+let brandEdit = null;
+
+function hexColor(value){
+  const text = String(value || "").trim().toLowerCase();
+  const hex = text.startsWith("#") ? text : `#${text}`;
+  return /^#[0-9a-f]{6}$/.test(hex) ? hex : null;
+}
+
+function renderBrandPreview(){
+  if(!brandEdit) return;
+  const on = brandEdit.colorsOn;
+  brandPreview.classList.toggle("has-team-style", on);
+  brandPreview.style.background = on ? brandEdit.bg : "";
+  brandPreview.style.color = on ? brandEdit.fg : "";
+  brandPreviewName.textContent = brandEdit.create ? (cleanTeamName(brandNameInput.value) || "New team") : brandEdit.team.name;
+  const logo = brandEdit.file ? brandEdit.fileUrl : teamLogoUrl(brandEdit.logoPath);
+  for(const image of [brandPreviewLogo, brandLogo]){
+    image.hidden = !logo;
+    if(logo) image.src = logo;
+    else image.removeAttribute("src");
+  }
+  brandLogoEmpty.hidden = Boolean(logo);
+  brandDrop.title = logo ? "Drop a PNG here, or click to choose another" : "Drop a PNG here, or click to choose one";
+  brandLogoRemove.disabled = !logo;
+  brandColors.classList.toggle("is-off", !on);
+  [brandBgInput, brandFgInput, brandBgSwatch, brandFgSwatch].forEach((input) => { input.disabled = !on; });
+  brandBgSwatch.value = brandEdit.bg;
+  brandFgSwatch.value = brandEdit.fg;
+}
+
+function showBrandError(message){
+  brandError.textContent = message;
+  brandError.hidden = !message;
+}
+
+// Edit team shows a team's logo and colours; Create team (team null) asks for a
+// name, with the logo and colours optional.
+function openBrandDialog(team, { create = false } = {}){
+  closePlayerMenu({ focus:true });
+  if(!canOpenTeamDialog()) return;
+  if(create && !canEdit()) return;
+  if(brandEdit?.fileUrl) URL.revokeObjectURL(brandEdit.fileUrl);
+  brandEdit = {
+    team:create ? null : team,
+    create,
+    logoPath:create ? null : team.logoPath,
+    file:null,
+    fileUrl:"",
+    colorsOn:!create && Boolean(team.colorBg && team.colorFg),
+    bg:(!create && team.colorBg) || "#1c4487",
+    fg:(!create && team.colorFg) || "#ffffff",
+  };
+  const stageLabel = state.model?.stage?.label ?? "this stage";
+  // A new team is named here; an existing team's name shows beside its logo.
+  brandNameInput.readOnly = !create;
+  brandNameInput.required = create;
+  brandNameInput.value = create ? "" : team.name;
+  brandNameInput.placeholder = create ? `A new team in ${stageLabel}` : "";
+  brandSave.textContent = create ? "Create team" : "Save team";
+  brandTitle.textContent = create ? "Create team" : "Edit team info";
+  // A settled season still warns before a new team is added to it.
+  brandNotice.textContent = create ? state.notice?.message ?? "" : "";
+  brandNotice.hidden = !brandNotice.textContent;
+  brandColorsOn.checked = brandEdit.colorsOn;
+  brandBgInput.value = brandEdit.bg;
+  brandFgInput.value = brandEdit.fg;
+  brandLogoInput.value = "";
+  showBrandError("");
+  brandSave.disabled = false;
+  renderBrandPreview();
+  brandDialog.returnValue = "";
+  brandDialog.showModal();
+  if(create) brandNameInput.focus();
+}
+
+// A logo is a square PNG of at least 512 pixels a side, within the bucket's 5 MB.
+async function checkLogoFile(file){
+  if(file.type !== "image/png") return "Choose a PNG file.";
+  if(file.size > 5 * 1024 * 1024) return "The logo must be 5 MB or smaller.";
+  const signature = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+  if(![0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, index) => signature[index] === byte)) return "That file is not a PNG image.";
+  let image;
+  try{
+    image = await createImageBitmap(file);
+  }catch{
+    return "That PNG could not be read.";
+  }
+  const { width, height } = image;
+  image.close();
+  if(width !== height) return `The logo must be square; this one is ${width} × ${height} pixels.`;
+  if(width < 512) return `The logo must be at least 512 × 512 pixels; this one is ${width} × ${height}.`;
+  return "";
+}
+
+// A chosen or dropped PNG previews at once; it uploads when the team is saved.
+async function chooseLogoFile(file){
+  if(!file || !brandEdit) return;
+  const problem = await checkLogoFile(file);
+  if(problem){
+    brandLogoInput.value = "";
+    showBrandError(problem);
+    return;
+  }
+  if(!brandEdit) return;
+  showBrandError("");
+  if(brandEdit.fileUrl) URL.revokeObjectURL(brandEdit.fileUrl);
+  brandEdit.file = file;
+  brandEdit.fileUrl = URL.createObjectURL(file);
+  renderBrandPreview();
+}
+
+brandLogoInput.addEventListener("change", () => { void chooseLogoFile(brandLogoInput.files?.[0]); });
+
+// Dragging a file over the logo marks it as the place to drop.
+for(const type of ["dragenter", "dragover"]){
+  brandDrop.addEventListener(type, (event) => {
+    if(!event.dataTransfer?.types?.includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    brandDrop.classList.add("is-dragging");
+  });
+}
+brandDrop.addEventListener("dragleave", (event) => {
+  if(!brandDrop.contains(event.relatedTarget)) brandDrop.classList.remove("is-dragging");
+});
+// A file dropped elsewhere in the dialog is ignored, so the browser does not open it in place of the editor.
+for(const type of ["dragover", "drop"]){
+  brandDialog.addEventListener(type, (event) => {
+    if(!event.dataTransfer?.types?.includes("Files") || brandDrop.contains(event.target)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "none";
+  });
+}
+brandDrop.addEventListener("drop", (event) => {
+  event.preventDefault();
+  brandDrop.classList.remove("is-dragging");
+  const files = [...(event.dataTransfer?.files ?? [])];
+  if(files.length > 1){
+    showBrandError("Drop one PNG file.");
+    return;
+  }
+  brandLogoInput.value = "";
+  void chooseLogoFile(files[0]);
+});
+
+brandLogoRemove.addEventListener("click", () => {
+  if(!brandEdit) return;
+  if(brandEdit.fileUrl) URL.revokeObjectURL(brandEdit.fileUrl);
+  Object.assign(brandEdit, { file:null, fileUrl:"", logoPath:null });
+  brandLogoInput.value = "";
+  renderBrandPreview();
+});
+
+brandColorsOn.addEventListener("change", () => {
+  if(!brandEdit) return;
+  brandEdit.colorsOn = brandColorsOn.checked;
+  renderBrandPreview();
+});
+
+// Each swatch opens the system colour picker; its choice fills the hex field.
+for(const [swatch, input] of [[brandBgSwatch, brandBgInput], [brandFgSwatch, brandFgInput]]){
+  swatch.addEventListener("input", () => {
+    input.value = swatch.value.toLowerCase();
+    input.dispatchEvent(new Event("input"));
+  });
+}
+
+for(const [input, key] of [[brandBgInput, "bg"], [brandFgInput, "fg"]]){
+  input.addEventListener("input", () => {
+    const hex = hexColor(input.value);
+    input.setCustomValidity(hex ? "" : "Enter a hex colour such as #1c4487.");
+    if(!hex || !brandEdit) return;
+    brandEdit[key] = hex;
+    renderBrandPreview();
+  });
+}
+
+function cleanTeamName(value){
+  return String(value ?? "").replace(/\s+/g, " ").trim();
+}
+
+brandNameInput.addEventListener("input", () => {
+  brandNameInput.setCustomValidity("");
+  renderBrandPreview();
+});
+
+// Uploads a chosen logo under the team's folder; a new name every time, so a
+// replaced logo is never served from a cache.
+async function uploadTeamLogo(teamId, file){
+  const logoPath = `${teamId}/${crypto.randomUUID()}.png`;
+  const { error } = await supabase.storage.from("team-logos").upload(logoPath, file, {
+    contentType:"image/png", cacheControl:"31536000", upsert:false,
+  });
+  if(error) throw new Error(`The logo could not be uploaded: ${error.message}`);
+  return logoPath;
+}
+
+// Create team: the team first, then any logo and colours chosen for it. A team
+// name that already has a logo and colours keeps those unless new ones were chosen.
+async function createTeam(){
+  const edit = brandEdit;
+  if(!edit?.create || state.busy) return;
+  const name = cleanTeamName(brandNameInput.value);
+  if(!name || name.length > 60){
+    showBrandError("Enter a team name of 1 to 60 characters.");
+    brandNameInput.focus();
+    return;
+  }
+  if((state.model?.stageTeams ?? []).some((team) => team.name.toLowerCase() === name.toLowerCase())){
+    showBrandError(`${name} is already in ${state.model.stage.label}.`);
+    brandNameInput.focus();
+    return;
+  }
+  if(edit.colorsOn && (!hexColor(brandBgInput.value) || !hexColor(brandFgInput.value))){
+    showBrandError("Enter both colours as hex codes such as #1c4487.");
+    return;
+  }
+  if(dirtyCount()){
+    showBrandError("Save or cancel your unsaved score changes first.");
+    return;
+  }
+  const stage = state.model.stage;
+  state.busy = true;
+  brandSave.disabled = true;
+  updateActions();
+  showBrandError("");
+  let created;
+  try{
+    created = await rpc("results_admin_add_stage_team", { p_stage_id:stage.id, p_name:name });
+  }catch(error){
+    showBrandError(rpcErrorMessage(error));
+    state.busy = false;
+    brandSave.disabled = false;
+    updateActions();
+    return;
+  }
+  brandDialog.close("saved");
+  let message = `${created.name} added to ${stage.label} and logged.`;
+  let tone = "success";
+  try{
+    await reloadAll();
+    const team = state.model?.teams?.get(created.team_id);
+    if(team && (edit.file || edit.colorsOn)){
+      const logoPath = edit.file ? await uploadTeamLogo(team.id, edit.file) : team.logoPath;
+      await rpc("results_admin_set_team_brand", {
+        p_team_id:team.id,
+        p_expected_version:team.brandVersion,
+        p_color_bg:edit.colorsOn ? hexColor(brandBgInput.value) : team.colorBg,
+        p_color_fg:edit.colorsOn ? hexColor(brandFgInput.value) : team.colorFg,
+        p_logo_path:logoPath,
+      });
+      await reloadAll();
+      const branding = [edit.file ? "logo" : "", edit.colorsOn ? "colours" : ""].filter(Boolean).join(" and ");
+      message = `${created.name} added to ${stage.label} with its ${branding}, and logged.`;
+    }
+  }catch(error){
+    message = `${created.name} was added to ${stage.label}, but its logo and colours were not saved: ${rpcErrorMessage(error)} Use Edit team info to add them.`;
+    tone = "error";
+    await reloadAll().catch(() => {});
+  }finally{
+    state.busy = false;
+    brandSave.disabled = false;
+    updateActions();
+  }
+  setMessage(message, tone);
+}
+
+async function saveBrand(){
+  const edit = brandEdit;
+  if(edit?.create){
+    await createTeam();
+    return;
+  }
+  if(!edit || state.busy) return;
+  if(edit.colorsOn && (!hexColor(brandBgInput.value) || !hexColor(brandFgInput.value))){
+    showBrandError("Enter both colours as hex codes such as #1c4487.");
+    return;
+  }
+  if(dirtyCount()){
+    showBrandError("Save or cancel your unsaved score changes first.");
+    return;
+  }
+  state.busy = true;
+  brandSave.disabled = true;
+  updateActions();
+  showBrandError("");
+  try{
+    const logoPath = edit.file ? await uploadTeamLogo(edit.team.id, edit.file) : edit.logoPath;
+    await rpc("results_admin_set_team_brand", {
+      p_team_id:edit.team.id,
+      p_expected_version:edit.team.brandVersion,
+      p_color_bg:edit.colorsOn ? hexColor(brandBgInput.value) : null,
+      p_color_fg:edit.colorsOn ? hexColor(brandFgInput.value) : null,
+      p_logo_path:logoPath,
+    });
+    brandDialog.close("saved");
+    await reloadAll();
+    setMessage(`${edit.team.name} saved for every season and stage with that name.`, "success");
+  }catch(error){
+    showBrandError(rpcErrorMessage(error));
+    if(isConflictError(error)) await reloadAll().catch(() => {});
+  }finally{
+    state.busy = false;
+    brandSave.disabled = false;
+    updateActions();
+  }
+}
+
+brandForm.addEventListener("submit", (event) => {
+  if(event.submitter?.value !== "save") return;
+  event.preventDefault();
+  void saveBrand();
+});
+
+brandDialog.addEventListener("close", () => {
+  if(brandEdit?.fileUrl) URL.revokeObjectURL(brandEdit.fileUrl);
+  brandEdit = null;
+});
+
+// ---------------------------------------------------------------------------
+// Edit roster: this stage's players on a team, its captain, and adding players
+// ---------------------------------------------------------------------------
+
+let rosterTeamId = null;
+let rosterSearchTimer = null;
+let rosterSearchId = 0;
+
+function rosterTeam(){
+  return state.model?.stageTeams?.find((candidate) => candidate.id === rosterTeamId)
+    ?? state.model?.teams?.get(rosterTeamId) ?? null;
+}
+
+// The roster's changes save at once.
+function rosterLocked(){
+  return state.busy || !canEdit();
+}
+
+async function rosterChange(action){
+  if(!canOpenTeamDialog()) return;
+  await action();
+  renderRosterDialog();
+}
+
+function rosterIconButton(icon, className, label, action, { pressed } = {}){
+  const button = element("button", {
+    className:`results-db-roster-icon ${className}`,
+    attrs:{ type:"button", "aria-label":label, title:label },
+  }, [lucideIcon(icon)]);
+  if(pressed !== undefined) button.setAttribute("aria-pressed", String(pressed));
+  button.disabled = rosterLocked();
+  button.addEventListener("click", () => { void rosterChange(action); });
+  return button;
+}
+
+function renderRosterDialog(){
+  const model = state.model;
+  const team = rosterTeamId ? model?.teams?.get(rosterTeamId) : null;
+  if(!team || !rosterDialog.open){
+    if(rosterDialog.open) rosterDialog.close();
+    return;
+  }
+  const section = strokeDefaultSections(model, playerLabel).find((candidate) => candidate.team?.id === team.id);
+  const players = section?.players ?? [];
+  rosterList.replaceChildren(...(players.length ? players.map((player) => {
+    const { name, avatar, member } = playerIdentity(player);
+    const image = element("img", { className:`results-db-avatar${member ? "" : " is-unmapped"}`, attrs:{ src:avatar, alt:"", loading:"lazy", referrerpolicy:"no-referrer" } });
+    image.addEventListener("error", () => { image.src = DEFAULT_AVATAR; }, { once:true });
+    return element("li", { className:"results-db-roster-row-item" }, [
+      // The check marks the captain: a click on another player makes them captain instead.
+      rosterIconButton("check", "results-db-roster-captain",
+        player.isCaptain ? `${name} is captain. Remove as captain` : `Make ${name} captain`,
+        () => setCaptain(player, !player.isCaptain), { pressed:player.isCaptain }),
+      element("div", { className:"results-db-player" }, [
+        image,
+        element("span", { className:"results-db-player-name", text:name, attrs:{ title:name } }),
+      ]),
+      rosterIconButton("x", "results-db-roster-remove", `Remove ${name} from ${team.name}`, () => setEntryTeam(player, null)),
+    ]);
+  }) : [element("li", { className:"results-db-dialog-note", text:`No players are on ${team.name} in ${model.stage.label}.` })]));
+
+  // A team's four rows under it on the public page hold at most four players.
+  const full = players.length >= 4;
+  rosterSearch.disabled = rosterLocked() || full;
+  rosterSearch.placeholder = full ? `${team.name} has four players. Remove one to add another.` : "Search to add a player";
+  if(full) rosterSearch.value = "";
+  if(rosterSearch.value.trim()) void searchRoster(rosterSearch.value);
+  else hideRosterResults();
+}
+
+function openRosterDialog(team){
+  closePlayerMenu({ focus:true });
+  if(!canOpenTeamDialog()) return;
+  rosterTeamId = team.id;
+  rosterSearch.value = "";
+  rosterError.hidden = true;
+  rosterDialog.showModal();
+  renderRosterDialog();
+}
+
+function hideRosterResults(){
+  rosterSearchId += 1;
+  rosterResults.hidden = true;
+  rosterResults.replaceChildren();
+}
+
+function rosterChoice({ avatar, name, detail, disabled = false, onChoose }){
+  const image = element("img", { className:"results-db-avatar", attrs:{ src:avatar || DEFAULT_AVATAR, alt:"", loading:"lazy", referrerpolicy:"no-referrer" } });
+  image.addEventListener("error", () => { image.src = DEFAULT_AVATAR; }, { once:true });
+  const choice = element("button", { className:"results-db-member", attrs:{ type:"button", role:"option" } }, [
+    image,
+    element("span", { className:"results-db-member-name" }, [
+      element("span", { text:name }),
+      element("span", { className:"results-db-member-username", text:detail }),
+    ]),
+  ]);
+  choice.disabled = disabled || rosterLocked();
+  choice.addEventListener("click", () => {
+    rosterSearch.value = "";
+    hideRosterResults();
+    void rosterChange(onChoose);
+  });
+  return choice;
+}
+
+// The stage's players not on this team whose name matches, then the server's
+// members who match and do not already play in this stage.
+async function searchRoster(text){
+  const team = rosterTeam();
+  const term = memberSearchTerm(text);
+  if(!team || !rosterDialog.open) return;
+  if(term.length < 2){
+    rosterResults.hidden = false;
+    rosterResults.replaceChildren(element("p", { className:"results-db-menu-note", text:"Type at least 2 letters." }));
+    return;
+  }
+  const searchId = ++rosterSearchId;
+  const lower = term.toLowerCase();
+  const stagePlayers = state.model.players
+    .filter((player) => player.teamId !== team.id)
+    .filter((player) => [player.name, playerLabel(player)].some((name) => String(name).toLowerCase().includes(lower)))
+    .slice(0, 6);
+  const { data, error } = await findServerMembers(term);
+  if(searchId !== rosterSearchId || !rosterDialog.open) return;
+
+  // A member whose player is in this stage is chosen by that player.
+  const inStage = new Map(state.model.players.map((player) => [state.identities.get(player.entrantId)?.resolved_discord_user_id, player]));
+  inStage.delete(undefined);
+  inStage.delete(null);
+  const listed = new Set(stagePlayers.map((player) => player.entrantId));
+  const members = (data ?? []).filter((member) => !listed.has(inStage.get(member.discord_user_id)?.entrantId));
+
+  const parts = [];
+  if(stagePlayers.length){
+    parts.push(element("p", { className:"results-db-roster-results-label", text:`In ${state.model.stage.label}` }));
+    stagePlayers.forEach((player) => {
+      const { name, avatar } = playerIdentity(player);
+      parts.push(rosterChoice({
+        avatar, name,
+        detail:player.teamId ? `Moves from ${player.teamName}` : "Solo player",
+        onChoose:() => setEntryTeam(player, team),
+      }));
+    });
+  }
+  if(members.length){
+    parts.push(element("p", { className:"results-db-roster-results-label", text:"Server members" }));
+    members.forEach((member) => {
+      const player = inStage.get(member.discord_user_id);
+      const onTeam = player?.teamId === team.id;
+      parts.push(rosterChoice({
+        avatar:member.server_avatar_url || member.avatar_url,
+        name:member.display_name,
+        detail:onTeam ? `On ${team.name}` : player ? `@${member.username} · ${player.teamId ? `moves from ${player.teamName}` : "solo player"}` : `@${member.username}`,
+        disabled:onTeam,
+        onChoose:() => addTeamMember(member, team),
+      }));
+    });
+  }
+  if(error) parts.push(element("p", { className:"results-db-menu-note is-error", text:rpcErrorMessage(error, "Unable to search members.") }));
+  else if(!parts.length) parts.push(element("p", { className:"results-db-menu-note", text:`No player or server member matches “${term}”.` }));
+  rosterResults.hidden = false;
+  rosterResults.replaceChildren(...parts);
+}
+
+// A server member joins the team in this stage: their player in this season,
+// or a new player mapped to them.
+function addTeamMember(member, team){
+  const stage = state.model.stage;
+  if(state.notice && !confirmChange(`Add ${member.display_name} to ${team.name} in ${stage.label}?`)) return Promise.resolve();
+  return runAction("Adding player", async () => {
+    const saved = await rpc("results_admin_add_team_member", {
+      p_stage_id:stage.id, p_team_id:team.id, p_discord_user_id:member.discord_user_id,
+    });
+    return `${saved.display_name} is on ${team.name} in ${stage.label}, and logged.`;
+  });
+}
+
+rosterSearch.addEventListener("input", () => {
+  clearTimeout(rosterSearchTimer);
+  if(!rosterSearch.value.trim()){
+    hideRosterResults();
+    return;
+  }
+  rosterSearchTimer = setTimeout(() => { void searchRoster(rosterSearch.value); }, 200);
+});
+
+rosterSearch.addEventListener("keydown", (event) => {
+  // Escape clears the search before it closes the dialog.
+  if(event.key === "Escape" && rosterSearch.value){
+    event.preventDefault();
+    rosterSearch.value = "";
+    hideRosterResults();
+  }
+});
+
+rosterDialog.addEventListener("close", () => {
+  rosterTeamId = null;
+  clearTimeout(rosterSearchTimer);
+  rosterSearch.value = "";
+  hideRosterResults();
+});
+
+// Current, human members of the server whose names match, by display name.
+function findServerMembers(term, limit = 8){
+  const pattern = `*${term}*`;
+  return supabase
+    .from("discord_guild_members")
+    .select("discord_user_id,display_name,username,avatar_url,server_avatar_url")
+    .eq("is_current_member", true)
+    .eq("is_bot", false)
+    .or(`display_name.ilike.${pattern},username.ilike.${pattern},nickname.ilike.${pattern},global_name.ilike.${pattern}`)
+    .order("display_name")
+    .limit(limit);
+}
+
+function showMemberSearch(player){
+  if(!playerMenu) return;
+  const { node } = playerMenu;
+  const input = element("input", {
+    className:"editor-player-filter-input results-db-member-input",
+    attrs:{ type:"search", placeholder:"Search server members", autocomplete:"off", "aria-label":`Search server members to map ${player.name}` },
+  });
+  const results = element("div", { className:"results-db-member-results", attrs:{ role:"listbox", "aria-label":"Server members" } }, [
+    element("p", { className:"results-db-menu-note", text:"Type at least 2 letters." }),
+  ]);
+  node.replaceChildren(input, results);
+  node.classList.add("is-search");
+  input.value = player.name;
+  input.addEventListener("input", () => {
+    clearTimeout(playerMenu?.searchTimer);
+    if(playerMenu) playerMenu.searchTimer = setTimeout(() => { void searchMembers(player, input.value, results); }, 200);
+  });
+  positionPlayerMenu();
+  input.focus();
+  input.select();
+  void searchMembers(player, input.value, results);
+}
+
+async function searchMembers(player, text, results){
+  const term = memberSearchTerm(text);
+  if(term.length < 2){
+    results.replaceChildren(element("p", { className:"results-db-menu-note", text:"Type at least 2 letters." }));
+    positionPlayerMenu();
+    return;
+  }
+  const { data, error } = await findServerMembers(term);
+  if(!playerMenu || !results.isConnected) return;
+  if(error){
+    results.replaceChildren(element("p", { className:"results-db-menu-note is-error", text:rpcErrorMessage(error, "Unable to search members.") }));
+  }else if(!data?.length){
+    results.replaceChildren(element("p", { className:"results-db-menu-note", text:`No server member matches “${term}”.` }));
+  }else{
+    const taken = new Set([...state.identities.values()].map((identity) => identity.resolved_discord_user_id).filter(Boolean));
+    results.replaceChildren(...data.map((member) => {
+      const avatar = element("img", { className:"results-db-avatar", attrs:{ src:member.server_avatar_url || member.avatar_url || DEFAULT_AVATAR, alt:"", loading:"lazy", referrerpolicy:"no-referrer" } });
+      avatar.addEventListener("error", () => { avatar.src = DEFAULT_AVATAR; }, { once:true });
+      const inUse = taken.has(member.discord_user_id);
+      const choice = element("button", {
+        className:"results-db-member",
+        attrs:{ type:"button", role:"option", title:inUse ? "Already mapped to a player in this season" : `@${member.username}` },
+      }, [
+        avatar,
+        element("span", { className:"results-db-member-name" }, [
+          element("span", { text:member.display_name }),
+          element("span", { className:"results-db-member-username", text:inUse ? "Already mapped this season" : `@${member.username}` }),
+        ]),
+      ]);
+      choice.disabled = inUse;
+      choice.addEventListener("click", () => mapPlayer(player, member));
+      return choice;
+    }));
+  }
+  positionPlayerMenu();
+}
+
+// Mapping adds the player's league alias: every Pro League season with this
+// name, and the member's player page, link to that member.
+function mapPlayer(player, member){
+  closePlayerMenu({ focus:true });
+  if(!confirmChange(`Map ${player.name} to ${member.display_name} (@${member.username})? Every Pro League season with this name, and ${member.display_name}'s player page, will use this mapping.`)) return;
+  void runAction("Mapping player", async () => {
+    await rpc("results_admin_map_player", { p_entrant_id:player.entrantId, p_discord_user_id:member.discord_user_id });
+    return `${player.name} is mapped to ${member.display_name} in every Pro League season.`;
+  });
+}
+
+// Removing deactivates the league alias, so no season links this name to the member.
+function unmapPlayer(player){
+  const { name } = playerIdentity(player);
+  closePlayerMenu({ focus:true });
+  if(!confirmChange(`Remove the Discord mapping from ${player.name}${name !== player.name ? ` (now shown as ${name})` : ""}? Every Pro League season with this name, and the member's player page, stop linking them. Undo can restore it.`)) return;
+  void runAction("Removing mapping", async () => {
+    await rpc("results_admin_unmap_player", { p_entrant_id:player.entrantId });
+    return `${player.name} is no longer mapped to a Discord user.`;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Seasons and stages
+// ---------------------------------------------------------------------------
+
+// Opens a new season or stage once it is made: the editor moves to it.
+function openPeriod(editionKey, stageKey){
+  state.route = { ...state.route, edition:editionKey, stage:stageKey };
+  state.sort = null;
+  state.selectedPlayers.clear();
+}
+
+function addSeason(){
+  if(!canEdit()) return;
+  const number = nextSeasonNumber(state.editions);
+  if(!globalThis.confirm(`Add Season ${number} to the Pro League with a blank Stage 1?`)) return;
+  void runAction("Adding season", async () => {
+    const saved = await rpc("results_admin_add_season", { p_competition:"proleague" });
+    openPeriod(saved.edition_key, saved.stage_key);
+    return `Season ${saved.edition_key} added with a blank Stage 1, and logged.`;
+  });
+}
+
+function openStageDialog(){
+  if(!canEdit() || state.busy) return;
+  if(dirtyCount()){
+    setMessage("Save or cancel your unsaved changes first.", "error");
+    return;
+  }
+  const options = stageAddOptions(state.payload);
+  stageRegularLabel.textContent = options.regular.label;
+  stageRegular.disabled = !options.regular.available;
+  stageRegularOption.title = options.regular.reason;
+  stageChampionship.disabled = !options.championship.available;
+  stageChampionshipOption.title = options.championship.reason;
+  stageRegular.checked = options.regular.available;
+  stageChampionship.checked = !options.regular.available && options.championship.available;
+  stageConfirm.disabled = !options.regular.available && !options.championship.available;
+  stageDialog.returnValue = "";
+  stageDialog.showModal();
+}
+
+stageDialog.addEventListener("close", () => {
+  if(stageDialog.returnValue !== "confirm") return;
+  const kind = stageChampionship.checked ? "championship" : stageRegular.checked ? "regular" : "";
+  if(!kind || !state.payload) return;
+  const edition = state.payload.edition;
+  void runAction("Adding stage", async () => {
+    const saved = await rpc("results_admin_add_stage", { p_edition_id:edition.id, p_kind:kind });
+    openPeriod(edition.edition_key, saved.stage_key);
+    return kind === "championship"
+      ? `Championship added to ${edition.label} and logged.`
+      : `Stage ${saved.stage_key.replace("stage-", "")} added to ${edition.label} and logged.`;
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Delete stage, delete season: kept in the database, restored from the logs
+// ---------------------------------------------------------------------------
+
+const DELETE_WORD = "DELETE";
+
+function openDeleteDialog(){
+  if(!canEdit() || state.busy) return;
+  if(dirtyCount()){
+    setMessage("Save or cancel your unsaved changes first.", "error");
+    return;
+  }
+  const target = deleteTarget(state.payload, state.model?.stage);
+  if(!target) return;
+  deleteTitle.textContent = `${target.button}?`;
+  const moves = target.moves.length ? ` ${target.moves.join(", ")}.` : "";
+  deleteCopy.textContent = `${target.name} leaves the public site and the results editor. Its data is kept, and the action logs can restore it.${moves}`;
+  deleteConfirm.textContent = target.button;
+  deleteInput.value = "";
+  deleteConfirm.disabled = true;
+  deleteDialog.returnValue = "";
+  deleteDialog.showModal();
+  deleteInput.focus();
+}
+
+deleteInput.addEventListener("input", () => {
+  deleteConfirm.disabled = deleteInput.value.trim() !== DELETE_WORD;
+});
+
+// Enter deletes only once DELETE is typed; the form's first button is Cancel.
+deleteInput.addEventListener("keydown", (event) => {
+  if(event.key !== "Enter") return;
+  event.preventDefault();
+  if(!deleteConfirm.disabled) deleteDialog.close("confirm");
+});
+
+deleteDialog.addEventListener("close", () => {
+  if(deleteDialog.returnValue !== "confirm" || deleteInput.value.trim() !== DELETE_WORD) return;
+  const target = deleteTarget(state.payload, state.model?.stage);
+  const edition = state.payload?.edition;
+  const stage = state.model?.stage;
+  if(!target || !edition || !stage) return;
+  if(target.kind === "season"){
+    void runAction("Deleting season", async () => {
+      await rpc("results_admin_delete_season", { p_edition_id:edition.id, p_confirmation:DELETE_WORD });
+      openPeriod("", "");
+      return `${edition.label} deleted and logged. Restore it from the action logs.`;
+    });
+    return;
+  }
+  void runAction("Deleting stage", async () => {
+    await rpc("results_admin_delete_stage", { p_stage_id:stage.id, p_confirmation:DELETE_WORD });
+    openPeriod(edition.edition_key, target.openStageKey);
+    return `${target.name} deleted and logged. Restore it from the action logs.`;
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Remove team: the team leaves this stage; its players stay as solo players
+// ---------------------------------------------------------------------------
+
+function removeTeam(team){
+  closePlayerMenu({ focus:true });
+  const entry = state.model?.stageTeams?.find((candidate) => candidate.id === team.id);
+  if(!entry || !canEdit() || !canOpenTeamDialog()) return;
+  const stage = state.model.stage.label;
+  const count = state.model.players.filter((player) => player.teamId === team.id).length;
+  const players = count === 0 ? "It has no players here."
+    : `${count === 1 ? "Its player stays" : `Its ${count} players stay`} in ${stage}, with their scores, as solo players.`;
+  if(!confirmChange(`Remove ${team.name} from ${stage}? ${players} Other seasons and stages keep the team. Undo can put it back.`)) return;
+  void runAction("Removing team", async () => {
+    const saved = await rpc("results_admin_remove_stage_team", {
+      p_stage_id:state.stageId, p_team_id:team.id, p_expected_version:entry.entryVersion,
+    });
+    const moved = saved?.players_moved ?? 0;
+    return `${team.name} removed from ${stage}${moved ? `; ${moved} ${moved === 1 ? "player is" : "players are"} now solo` : ""}. Logged.`;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Import teams: every team and player of the most recent earlier stage
+// ---------------------------------------------------------------------------
+
+const IMPORT_ACTIONS = { add:"added", move:"moves onto the team", keep:"already on the team" };
+
+async function startTeamImport(){
+  if(state.busy) return;
+  if(dirtyCount()){
+    setMessage("Save or cancel your unsaved changes first.", "error");
+    return;
+  }
+  state.busy = true;
+  updateActions();
+  setMessage("Finding the most recent teams…");
+  let plan;
+  try{
+    plan = teamImportSummary(await rpc("results_admin_stage_team_import_preview", { p_stage_id:state.stageId }));
+  }catch(error){
+    setMessage(rpcErrorMessage(error), "error");
+    return;
+  }finally{
+    state.busy = false;
+    updateActions();
+  }
+  setMessage("");
+  const stage = state.model.stage.label;
+  if(!plan.source){
+    setMessage(plan.kind === "championship" && !state.model.stageTeams.length
+      ? "Choose the championship teams first."
+      : "There is no earlier stage with teams to import from.");
+    return;
+  }
+  if(!plan.changes){
+    setMessage(`Every team and player from ${plan.sourceLabel} is already in ${stage}.`);
+    return;
+  }
+  state.importPlan = plan;
+  const { teamsAdded, playersAdded, playersMoved } = plan.counts;
+  const parts = [
+    teamsAdded ? `${teamsAdded} ${teamsAdded === 1 ? "team" : "teams"}` : "",
+    playersAdded ? `${playersAdded} ${playersAdded === 1 ? "player" : "players"}` : "",
+  ].filter(Boolean);
+  importCopy.textContent = [
+    state.notice?.message ?? "",
+    `From ${plan.sourceLabel}: ${parts.length ? `adds ${parts.join(" and ")}` : "adds no one new"}`
+      + `${playersMoved ? `, and moves ${playersMoved} ${playersMoved === 1 ? "player" : "players"} already here onto their team` : ""}, in ${stage} only.`
+      + " Other seasons and stages keep their rosters. Undo can reverse the import.",
+  ].filter(Boolean).join(" ");
+  importList.replaceChildren(...plan.teams.map((team) => element("li", { className:"results-db-import-team" }, [
+    element("span", { className:"results-db-dialog-player", text:team.name }),
+    element("span", { text:team.listed ? `Already in ${stage}` : "Team added" }),
+    team.players.length ? element("ul", { className:"results-db-import-players" }, team.players.map((player) => element("li", {}, [
+      element("span", { text:`${player.name}${player.captain ? " (captain)" : ""}` }),
+      element("span", { className:"results-db-dialog-source", text:IMPORT_ACTIONS[player.action] ?? "" }),
+    ]))) : null,
+  ])));
+  importSkipped.hidden = true;
+  importSkipped.textContent = "";
+  importDialog.returnValue = "";
+  importDialog.showModal();
+}
+
+importDialog.addEventListener("close", () => {
+  const plan = state.importPlan;
+  state.importPlan = null;
+  if(importDialog.returnValue !== "confirm" || !plan) return;
+  const stage = state.model?.stage?.label ?? "this stage";
+  void runAction("Importing teams", async () => {
+    const saved = await rpc("results_admin_import_stage_teams", { p_stage_id:state.stageId, p_source_stage_id:plan.source.stage_id });
+    const teams = saved?.teams_added ?? 0;
+    const added = saved?.players_added ?? 0;
+    const moved = saved?.players_moved ?? 0;
+    const parts = [
+      teams ? `${teams} ${teams === 1 ? "team" : "teams"}` : "",
+      added ? `${added} ${added === 1 ? "player" : "players"}` : "",
+    ].filter(Boolean);
+    return `Imported from ${plan.sourceLabel} into ${stage}: `
+      + [parts.length ? `${parts.join(" and ")} added` : "", moved ? `${moved} moved onto their team` : ""].filter(Boolean).join(", ")
+      + ". Logged.";
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Championship: the Winner boxes send a semifinal winner to the final and
+// name the champion
+// ---------------------------------------------------------------------------
+
+function setChampionshipWinner(box){
+  const won = box.checked;
+  // The box shows the saved winner until the change is saved.
+  box.checked = !won;
+  const teamId = Number(box.dataset.winner);
+  const group = box.dataset.winnerGroup;
+  const model = state.model;
+  const team = model?.stageTeams.find((candidate) => candidate.id === teamId);
+  if(!team || !canEdit() || state.busy) return;
+  if(dirtyCount()){
+    setMessage("Save or cancel your unsaved changes first.", "error");
+    return;
+  }
+  const bracket = championshipBracket(model);
+  const opponent = bracket.opponent(teamId);
+  const final = group === "f";
+  const champion = model.stageTeams.find((candidate) => candidate.id === bracket.champion);
+  const replaced = final ? champion : opponent && bracket.finalists.has(opponent.id) ? opponent : null;
+  const prompt = won
+    ? final
+      ? `Make ${team.name} the champion${replaced ? ` instead of ${replaced.name}` : ""}?`
+      : `Send ${team.name} to the final${replaced ? ` instead of ${replaced.name}` : ""}?`
+    : final
+      ? `Clear ${team.name} as the champion?`
+      : `Take ${team.name} out of the final?`;
+  // Like a captain, a winner is a click; it asks first when it replaces another team or the season is settled.
+  if((state.notice || replaced) && !confirmChange(prompt)) return;
+  void runAction("Saving winner", async () => {
+    await rpc("results_admin_set_championship_winner", {
+      p_stage_id:model.stage.id,
+      p_team_id:teamId,
+      p_round_group:group,
+      p_won:won,
+      p_expected_version:state.payload.edition.row_version,
+    });
+    if(final) return won ? `${team.name} won the championship. Logged.` : `${team.name} is no longer the champion. Logged.`;
+    return won ? `${team.name} won the semifinal and plays the final. Logged.` : `${team.name} is out of the final. Logged.`;
+  });
+}
+
+// A team of the season at an empty championship seed, with its latest
+// regular-season roster.
+function setChampionshipSeed(select){
+  const seed = Number(select.dataset.seed);
+  const teamId = Number(select.value);
+  // The choice shows the saved seed (none) until the change is saved.
+  select.value = "";
+  const model = state.model;
+  const team = state.payload?.teams?.find((candidate) => candidate.id === teamId);
+  if(!team || !model || !canEdit() || state.busy) return;
+  if(dirtyCount()){
+    setMessage("Save or cancel your unsaved changes first.", "error");
+    return;
+  }
+  if(state.notice && !confirmChange(`Make ${team.name} the ${seed} seed?`)) return;
+  void runAction("Saving seed", async () => {
+    const saved = await rpc("results_admin_set_championship_seed", {
+      p_stage_id:model.stage.id, p_seed:seed, p_team_id:teamId,
+    });
+    const players = saved?.players ?? 0;
+    return `${team.name} is the ${seed} seed${players ? ` with ${players} ${players === 1 ? "player" : "players"}` : ""}. Logged.`;
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Events
 // ---------------------------------------------------------------------------
@@ -765,7 +2574,8 @@ tables.addEventListener("input", (event) => {
   if(target.dataset.cell){
     const key = target.dataset.cell;
     const [entrantId, ...roundParts] = key.split(":");
-    const player = state.model.players.find((candidate) => candidate.entrantId === Number(entrantId));
+    // A new player's id is new-<Discord ID>; every other id is a number.
+    const player = state.model.players.find((candidate) => String(candidate.entrantId) === entrantId);
     const cell = player?.cells[roundParts.join(":")];
     if(!cell) return;
     const original = cell.score;
@@ -777,6 +2587,7 @@ tables.addEventListener("input", (event) => {
     }
     target.closest("td").classList.toggle("is-dirty", state.strokeEdits.has(key));
     target.setCustomValidity(parsed.ok ? "" : parsed.error);
+    updateLiveTotals();
     updateActions();
     return;
   }
@@ -813,16 +2624,64 @@ tables.addEventListener("input", (event) => {
   updateActions();
 });
 tables.addEventListener("change", (event) => {
+  if(event.target.matches("input[data-winner]")){
+    setChampionshipWinner(event.target);
+    return;
+  }
+  if(event.target.matches("select[data-seed]")){
+    setChampionshipSeed(event.target);
+    return;
+  }
   if(!event.target.matches("select[data-field]")) return;
   event.target.dispatchEvent(new Event("input", { bubbles:true }));
 });
 tables.addEventListener("keydown", (event) => {
-  if(event.key === "Enter" && event.target.id === "resultsAddPlayerName"){
-    event.preventDefault();
-    addPlayer();
-  }
+  if(event.target.id !== "resultsAddPlayerName" || event.key !== "Enter") return;
+  event.preventDefault();
+  addPlayer();
 });
 tables.addEventListener("click", (event) => {
+  const sort = event.target.closest("button[data-sort]");
+  if(sort){
+    state.sort = nextStrokeSort(state.sort, sort.dataset.sort);
+    render();
+    tables.querySelector(`button[data-sort="${sort.dataset.sort}"]`)?.focus();
+    return;
+  }
+  const menu = event.target.closest("button[data-player-menu]");
+  if(menu){
+    openPlayerMenu(menu);
+    return;
+  }
+  const teamMenu = event.target.closest("button[data-team-menu]");
+  if(teamMenu){
+    openTeamMenu(teamMenu);
+    return;
+  }
+  if(event.target.closest("button[data-default-view]")){
+    showDefaultView();
+    return;
+  }
+  if(event.target.closest("button[data-import-teams]")){
+    void startTeamImport();
+    return;
+  }
+  if(event.target.closest("button[data-delete-period]")){
+    openDeleteDialog();
+    return;
+  }
+  if(event.target.closest("button[data-add-season]")){
+    addSeason();
+    return;
+  }
+  if(event.target.closest("button[data-add-stage]")){
+    openStageDialog();
+    return;
+  }
+  if(event.target.closest("button[data-create-team]")){
+    openBrandDialog(null, { create:true });
+    return;
+  }
   const discard = event.target.closest("button[data-discard-match]");
   if(discard){
     if(state.busy) return;
@@ -855,59 +2714,28 @@ tables.addEventListener("click", (event) => {
   });
 });
 
-history.addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-undo]");
-  if(!button) return;
-  const prompt = "Undo this change? The rows go back to their values before it, if nothing has changed them since.";
-  if(!globalThis.confirm(state.notice ? `${state.notice.message}\n\n${prompt}` : prompt)) return;
-  void runAction("Undoing", async () => {
-    await rpc("results_admin_undo", { p_action_id:button.dataset.undo });
-    return "Change undone and logged.";
-  });
-});
-
-statusSelect.addEventListener("change", updateActions);
-statusButton.addEventListener("click", () => {
-  const edition = state.payload?.edition;
-  const next = statusSelect.value;
-  if(!edition || next === edition.status) return;
-  const warning = next === "published" ? "It will show on the public page." : "It will be hidden from the public page.";
-  if(!globalThis.confirm(`Set ${edition.label} to ${next}? ${warning}`)){
-    statusSelect.value = edition.status;
-    updateActions();
-    return;
-  }
-  void runAction("Changing status", async () => {
-    await rpc("results_admin_set_edition_status", { p_edition_id:edition.id, p_expected_version:edition.row_version, p_status:next });
-    return `${edition.label} is now ${next}.`;
-  });
-});
-
-completeButton.addEventListener("click", () => {
-  const edition = state.payload?.edition;
-  const completion = completionControl(edition);
-  if(!edition || !completion?.enabled) return;
-  const complete = completion.action === "complete";
-  const prompt = complete
-    ? `Mark ${edition.label} complete? Scores stay editable, but changing them will ask for confirmation.`
-    : `Reopen ${edition.label}? It will be treated as still in progress.`;
-  if(!globalThis.confirm(prompt)) return;
-  void runAction(complete ? "Marking complete" : "Reopening", async () => {
-    await rpc("results_admin_set_edition_complete", { p_edition_id:edition.id, p_expected_version:edition.row_version, p_complete:complete });
-    return `${edition.label} ${complete ? "marked complete" : "reopened"} and logged.`;
-  });
-});
-
 saveButton.addEventListener("click", () => { void save(); });
-resetButton.addEventListener("click", () => {
+// Cancel drops the unsaved changes and shows the latest saved results.
+cancelButton.addEventListener("click", async () => {
+  if(state.busy) return;
   clearEdits();
+  setMessage("");
+  state.busy = true;
   render();
-  setMessage("Unsaved changes reset.", "success");
+  try{
+    await reloadAll();
+  }catch(error){
+    setMessage(rpcErrorMessage(error, "Unable to load."), "error");
+  }finally{
+    state.busy = false;
+    render();
+  }
 });
+// Switches season or stage; unsaved changes are discarded only after the admin agrees.
 async function selectPeriod(select, next){
   if(state.busy) return;
   if(!confirmDiscard()){
-    if(select) select.value = state.route[select === competitionSelect ? "competition" : select === editionSelect ? "edition" : "stage"];
+    select.value = state.route[select === editionSelect ? "edition" : "stage"];
     return;
   }
   state.busy = true;
@@ -916,22 +2744,124 @@ async function selectPeriod(select, next){
   clearEdits();
   setMessage("");
   try{
-    if(!select || select === competitionSelect) await reloadAll();
-    else await loadEdition();
+    await loadEdition();
   }catch(error){
     state.payload = null;
     state.stageId = null;
-    history.replaceChildren();
     setMessage(rpcErrorMessage(error, "Unable to load."), "error");
   }finally{
     state.busy = false;
     render();
   }
 }
-reloadButton.addEventListener("click", () => selectPeriod(null, state.route));
-filterInput.addEventListener("input", applyFilter);
+playerFilterInput.addEventListener("input", () => {
+  updatePlayerFilterPlaceholder();
+  // Server members are searched once typing pauses; the stage's players at once.
+  clearTimeout(filterMemberTimer);
+  filterMemberSearchId += 1;
+  filterMembers = [];
+  if(addsMembers() && memberSearchTerm(playerFilterInput.value).length >= 2){
+    filterMemberTimer = setTimeout(() => { void searchFilterMembers(); }, 200);
+  }
+  if(state.armedPlayerFilter){
+    state.armedPlayerFilter = "";
+    renderPlayerFilter();
+  }else{
+    renderPlayerFilterOptions();
+  }
+});
+playerFilterInput.addEventListener("focus", updatePlayerFilterPlaceholder);
+playerFilterInput.addEventListener("blur", updatePlayerFilterPlaceholder);
+playerFilterInput.addEventListener("keydown", (event) => {
+  if(event.key === "Escape"){
+    hidePlayerFilterOptions();
+    return;
+  }
+  if(event.key === "Backspace" && !playerFilterInput.value){
+    const next = playerFilterBackspaceState(state.selectedPlayers.keys(), state.armedPlayerFilter);
+    if(!next.armedName && !next.removeName) return;
+    event.preventDefault();
+    if(next.removeName){
+      removePlayerFilter(next.removeName);
+    }else{
+      state.armedPlayerFilter = next.armedName.toLowerCase();
+      renderPlayerFilter(true);
+    }
+    return;
+  }
+  if(state.armedPlayerFilter){
+    state.armedPlayerFilter = "";
+    renderPlayerFilter();
+  }
+  if(event.key !== "Enter") return;
+  // Enter chooses the first player listed, else the first server member.
+  const firstMatch = playerFilterOptions.querySelector("[data-player-name], [data-filter-member]");
+  if(!firstMatch) return;
+  event.preventDefault();
+  if(firstMatch.dataset.playerName) addPlayerFilter(firstMatch.dataset.playerName);
+  else chooseFilterMember(firstMatch.dataset.filterMember);
+});
+playerFilterOptions.addEventListener("click", (event) => {
+  const member = event.target.closest("[data-filter-member]");
+  if(member){
+    chooseFilterMember(member.dataset.filterMember);
+    return;
+  }
+  const choice = event.target.closest("[data-player-name]");
+  if(choice) addPlayerFilter(choice.dataset.playerName);
+});
+playerFilterChips.addEventListener("click", (event) => {
+  const remove = event.target.closest("[data-remove-player]");
+  if(remove){
+    removePlayerFilter(remove.dataset.removePlayer);
+    return;
+  }
+  const chip = event.target.closest("[data-player-filter-token]");
+  if(!chip) return;
+  state.armedPlayerFilter = chip.dataset.playerFilterToken.toLowerCase();
+  renderPlayerFilter(true);
+  playerFilterInput.focus();
+});
+playerFilterClear.addEventListener("click", () => {
+  const added = state.newMembers.size;
+  dropNewMembers([...state.newMembers.values()]);
+  if(added) render();
+  state.selectedPlayers.clear();
+  state.armedPlayerFilter = "";
+  playerFilterInput.value = "";
+  renderPlayerFilter();
+  refreshPlayerFilter();
+});
 
-competitionSelect.addEventListener("change", () => selectPeriod(competitionSelect, { competition:competitionSelect.value, edition:"", stage:"" }));
+document.addEventListener("pointerdown", (event) => {
+  if(playerMenu && !playerMenu.node.contains(event.target) && !playerMenu.button.contains(event.target)) closePlayerMenu();
+  if(playerFilterField.contains(event.target)) return;
+  hidePlayerFilterOptions();
+  if(state.armedPlayerFilter){
+    state.armedPlayerFilter = "";
+    renderPlayerFilter();
+  }
+});
+document.addEventListener("keydown", (event) => {
+  if(!playerMenu) return;
+  if(event.key === "Escape"){
+    event.preventDefault();
+    closePlayerMenu({ focus:true });
+    return;
+  }
+  if(event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  const items = [...playerMenu.node.querySelectorAll("button:not(:disabled)")];
+  if(!items.length || event.target.matches?.("input")) return;
+  event.preventDefault();
+  const index = items.indexOf(document.activeElement);
+  items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
+});
+// The menu is placed against its button, so it closes when the page moves.
+globalThis.addEventListener("scroll", (event) => {
+  if(playerMenu && !playerMenu.node.contains(event.target)) closePlayerMenu();
+}, true);
+globalThis.addEventListener("resize", () => closePlayerMenu());
+
 editionSelect.addEventListener("change", () => selectPeriod(editionSelect, { ...state.route, edition:editionSelect.value, stage:"" }));
 stageSelect.addEventListener("change", () => selectPeriod(stageSelect, { ...state.route, stage:stageSelect.value }));
 
@@ -955,7 +2885,6 @@ globalThis.addEventListener("beforeunload", (event) => {
 
 async function initialize(){
   showAccess("", "", false, true);
-  competitionSelect.replaceChildren(...Object.values(COMPETITIONS).map((competition) => option(competition.key, competition.label)));
   if(!embedded){
     const { data:sessionData, error:sessionError } = await supabase.auth.getSession();
     if(sessionError) throw sessionError;
