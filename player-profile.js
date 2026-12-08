@@ -23,13 +23,10 @@ import {
   timeZoneOffsetLabel,
 } from "/settings-data.js?v=20260609-flags3";
 import {
-  buildBracketContext as buildLightningCupBracketContext,
   buildMatchPageUrl as buildLightningCupMatchPageUrl,
-  buildResolvedMatchMap as buildLightningCupResolvedMatchMap,
   formatRoundLabel as formatLightningCupRoundLabel,
 } from "/lightningcup/match-feature.js";
 import {
-  WORLD_CUP_YEARS,
   findWorldCupTeamNamesForDiscordId,
   getWorldCupMatchOutcome,
   worldCupMatchesForTeam,
@@ -38,14 +35,10 @@ import {
 } from "/worldcup-data.js?v=20260818-no-store";
 // Every tournament and league result below comes from the published Supabase
 // results, through the same adapters the public pages use.
-import { readTournamentEdition } from "/tournament-results.mjs";
-import { readProLeagueRange } from "/proleague/published-results.mjs";
+import { lightningCupPlayerResults, playerEditions, proLeagueSummaries, readPlayerResults, resolveChampionshipPlacement, worldCupTeamData, worldOpenPlayerResults } from "/player-results.mjs";
 import { readSuperLeagueSeason } from "/superleague/published-results.mjs";
 import { buildHeadToHeadByDivision, rankSeasonDivision } from "/superleague/standings.mjs?v=df92d09049c5";
 import { readNoptationalRows } from "/noptational-results.mjs";
-import { readLightningCup } from "/lightningcup/published-results.mjs";
-import { worldOpenResults } from "/worldopen/published-results.mjs";
-import { readPublishedWorldCup } from "/published-worldcup.mjs";
 import { archivedRankedSeasons } from "/ranked/archived-rankings.mjs";
 
 const RECORD_GROUPS = [
@@ -100,13 +93,6 @@ const PROLEAGUE_MANUAL_INITIAL_PERIOD = {
   season: SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON,
   stage: SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE,
 };
-const PROLEAGUE_PLAYER_STANDINGS_A1 = "AE4:AH101";
-const PROLEAGUE_LOOKUP_RANGE_A1 = "A3:S250";
-const PROLEAGUE_CH_ROSTER = "B3:H23";
-const PROLEAGUE_CH_SEMIS_BLOCK = "O3:P9";
-const PROLEAGUE_CH_FINALS_TOP = "R4:S4";
-const PROLEAGUE_CH_FINALS_BOTTOM = "R8:S8";
-const PROLEAGUE_CH_CHAMPION_CELL = "U6:U6";
 const SUPERLEAGUE_DIVISION_TITLES = ["Division 1", "Division 2", "Division 3"];
 const SUPERLEAGUE_SEASON_LAYOUTS = {
   7: {
@@ -116,14 +102,6 @@ const SUPERLEAGUE_SEASON_LAYOUTS = {
     regularSeasonWeeks: 7,
   },
 };
-const PROLEAGUE_LEGACY_SEASON_CONFIG = {
-  5: { sheet: "Season 5", rosters: "A3:S63", teamRank: "U4:X15" },
-  4: { sheet: "Season 4", rosters: "A3:S53", teamRank: "U4:X13" },
-  3: { sheet: "Season 3", rosters: "A3:S48", teamRank: "U4:X12" },
-  2: { sheet: "Season 2", rosters: "A3:S43", teamRank: "U4:X11" },
-  1: { sheet: "Season 1", rosters: "A3:S38", teamRank: "U4:X10" },
-};
-const PROLEAGUE_STAGED_FORMAT = { rosters: "A3:S63", teamRank: "U4:X15" };
 const PROLEAGUE_TEAM_STYLES = {
   "ANIMALS": { bg: "#2b2020", fg: "#ffffff" },
   "TERRIFIC TIGERS": { bg: "#fe6d01", fg: "#000000" },
@@ -161,7 +139,6 @@ const NOPTATIONAL_SCORE_COLUMNS = [
   { course: "eighteen", title: "18 Holes R1", column: 8 },
   { course: "eighteen", title: "18 Holes R2", column: 9 },
 ];
-const LIGHTNING_CUP_ROUND_ORDER = ["R64", "R32", "R16", "R8", "R4", "Final", "final"];
 const LIGHTNING_CUP_REGION_NAME_BY_ID = {
   1: "Wii Plaza",
   2: "Wedge Island",
@@ -180,21 +157,8 @@ const LIGHTNING_CUP_REGION_QUERY_VALUE_BY_NAME = {
   "Wedge Island": "wedge-island",
   "Spocco Square": "spocco-square",
 };
-const WORLD_OPEN_ROUNDS = [
-  { key: "r1", title: "First Round" },
-  { key: "r2", title: "Second Round" },
-  { key: "r3", title: "Round of 32" },
-  { key: "r4", title: "Round of 16" },
-  { key: "r5", title: "Quarterfinals" },
-  { key: "r6", title: "Semi-finals" },
-  { key: "r7", title: "Finals" },
-];
-const proLeaguePeriodCache = new Map();
-const proLeagueChampCache = new Map();
 let superLeagueSeasonPromise = null;
 let superLeagueDiscordIdMapPromise = null;
-let worldOpenResultsPromise = null;
-const worldCupDataPromises = new Map();
 const discordMemberCache = new Map();
 let proLeagueCurrentSeason = SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON;
 let proLeagueCurrentStage = SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE;
@@ -1280,17 +1244,6 @@ async function loadSuperLeaguePlayerData(requestedPlayerName){
   return { ...profile, rows, discordIdByName, memberByDiscordId };
 }
 
-function proLeagueRowHasAnyValue(row){
-  return Array.isArray(row) && row.some(cell => String(cell ?? "").trim() !== "");
-}
-
-function proLeagueToNum(value){
-  const text = String(value ?? "").trim();
-  if(!text) return null;
-  const number = Number(text);
-  return Number.isFinite(number) ? number : null;
-}
-
 function proLeagueFmtScore(value){
   if(value === null || value === undefined) return "-";
   const text = String(value).trim();
@@ -1428,23 +1381,6 @@ async function loadNoptationalPlayer(member){
     || null;
 }
 
-function normalizeLightningCupPlayerName(value){
-  return String(value || "").trim().toLowerCase();
-}
-
-function getLightningCupDiscordIdForPlayerName(seedMaps, name){
-  const cleanName = String(name || "").trim();
-  if(!cleanName) return "";
-  return normalizeDiscordPlayerId(seedMaps?.exact?.get(cleanName))
-    || normalizeDiscordPlayerId(seedMaps?.lower?.get(cleanName.toLowerCase()));
-}
-
-function isLightningCupPlayerSlot(slot, seedMaps, discordId){
-  const cleanDiscordId = normalizeDiscordPlayerId(discordId);
-  if(!cleanDiscordId) return false;
-  return getLightningCupDiscordIdForPlayerName(seedMaps, slot?.name) === cleanDiscordId;
-}
-
 function lightningCupRegionPageUrl(regionName){
   const regionValue = LIGHTNING_CUP_REGION_QUERY_VALUE_BY_NAME[regionName] || "";
   const url = new URL(tournamentPageUrl("lightningcup"), window.location.origin);
@@ -1454,137 +1390,32 @@ function lightningCupRegionPageUrl(regionName){
   return `${url.pathname}${url.search}`;
 }
 
-function buildLightningCupPlayerSummary(actualMatches, seedMaps, discordId){
-  const cleanDiscordId = normalizeDiscordPlayerId(discordId);
-  if(!cleanDiscordId) return null;
-
-  const openingMatch = (Array.isArray(actualMatches) ? actualMatches : [])
-    .filter(match => String(match?.round || "") === "R64")
-    .find(match => isLightningCupPlayerSlot(match.top, seedMaps, cleanDiscordId)
-      || isLightningCupPlayerSlot(match.bottom, seedMaps, cleanDiscordId));
-  if(!openingMatch) return null;
-
-  const playerSlot = isLightningCupPlayerSlot(openingMatch.top, seedMaps, cleanDiscordId)
-    ? openingMatch.top
-    : openingMatch.bottom;
-  const regionName = LIGHTNING_CUP_REGION_NAME_BY_ID[Number(openingMatch.region)] || "";
-  const seed = Number(playerSlot?.seed);
-
+function buildLightningCupPlayerSummary(summary){
+  if(!summary) return null;
+  const regionName = LIGHTNING_CUP_REGION_NAME_BY_ID[Number(summary.regionId)] || "";
+  const seed = Number(summary.seed);
   return {
     regionName,
     regionAccentRgb: LIGHTNING_CUP_REGION_ACCENT_RGB_BY_NAME[regionName] || "125,211,252",
     regionUrl: regionName ? lightningCupRegionPageUrl(regionName) : tournamentPageUrl("lightningcup"),
-    seed: Number.isFinite(seed) ? seed : null,
+    seed: summary.seed != null && Number.isFinite(seed) ? seed : null,
   };
 }
 
-function parseLightningCupSetCount(value){
-  const text = String(value ?? "").trim();
-  if(!text) return null;
-  const match = text.match(/-?\d+/);
-  if(!match) return null;
-  const count = Number(match[0]);
-  return Number.isFinite(count) ? Math.max(0, Math.trunc(count)) : null;
+function findPlayerEdition(playerResults, competition, edition){
+  return playerEditions(playerResults, competition).find(slice => slice.edition.edition_key === edition) || null;
 }
 
-function deriveLightningCupSetCounts(match){
-  const topScore = parseLightningCupSetCount(match?.top?.score);
-  const bottomScore = parseLightningCupSetCount(match?.bottom?.score);
-  if(topScore !== null || bottomScore !== null){
-    return {
-      top: topScore ?? 0,
-      bottom: bottomScore ?? 0,
-    };
-  }
-
-  let top = 0;
-  let bottom = 0;
-  const topSetScores = Array.isArray(match?.top?.setScores) ? match.top.setScores : [];
-  const bottomSetScores = Array.isArray(match?.bottom?.setScores) ? match.bottom.setScores : [];
-  for(let index = 0; index < Math.max(topSetScores.length, bottomSetScores.length); index += 1){
-    const topSet = parseLightningCupSetCount(topSetScores[index]);
-    const bottomSet = parseLightningCupSetCount(bottomSetScores[index]);
-    if(topSet === null || bottomSet === null || topSet === bottomSet) continue;
-    if(topSet > bottomSet) top += 1;
-    if(bottomSet > topSet) bottom += 1;
-  }
-
-  return { top, bottom };
-}
-
-function lightningCupSeedPlayerParts(slot){
-  const seed = slot?.seed == null ? "" : String(slot.seed);
-  const name = String(slot?.name || "TBD").trim() || "TBD";
-  return { seed, name };
-}
-
-function buildLightningCupResultLine(match, playerDiscordId, seedMaps){
-  const winnerName = String(match?.winner || "").trim();
-  if(!winnerName) return "";
-
-  const topName = String(match?.top?.name || "").trim();
-  const bottomName = String(match?.bottom?.name || "").trim();
-  const winnerIsTop = topName && normalizeLightningCupPlayerName(winnerName) === normalizeLightningCupPlayerName(topName);
-  const winnerIsBottom = bottomName && normalizeLightningCupPlayerName(winnerName) === normalizeLightningCupPlayerName(bottomName);
-  if(!winnerIsTop && !winnerIsBottom) return "";
-
-  const playerIsTop = isLightningCupPlayerSlot(match.top, seedMaps, playerDiscordId);
-  const playerIsBottom = isLightningCupPlayerSlot(match.bottom, seedMaps, playerDiscordId);
-  if(!playerIsTop && !playerIsBottom) return "";
-
-  const opponentSlot = playerIsTop ? match.bottom : match.top;
-  const opponentParts = lightningCupSeedPlayerParts(opponentSlot);
-  const setCounts = deriveLightningCupSetCounts(match);
-  const playerSets = playerIsTop ? setCounts.top : setCounts.bottom;
-  const opponentSets = playerIsTop ? setCounts.bottom : setCounts.top;
-  const outcome = (playerIsTop && winnerIsTop) || (playerIsBottom && winnerIsBottom) ? "W" : "L";
-  const score = `${playerSets}-${opponentSets}`;
-
-  return {
-    opponent: opponentParts.name,
-    opponentSeed: opponentParts.seed,
-    opponentDiscordId: getLightningCupDiscordIdForPlayerName(seedMaps, opponentParts.name),
-    result: `${outcome}, ${score}`,
-    score,
-    resultLabel: outcome,
-    outcome: outcome === "W" ? "win" : "loss",
-  };
-}
-
-function compareLightningCupMatches(left, right){
-  const leftRound = LIGHTNING_CUP_ROUND_ORDER.indexOf(String(left?.round || ""));
-  const rightRound = LIGHTNING_CUP_ROUND_ORDER.indexOf(String(right?.round || ""));
-  const safeLeftRound = leftRound >= 0 ? leftRound : LIGHTNING_CUP_ROUND_ORDER.length;
-  const safeRightRound = rightRound >= 0 ? rightRound : LIGHTNING_CUP_ROUND_ORDER.length;
-  if(safeLeftRound !== safeRightRound) return safeLeftRound - safeRightRound;
-  return Number(left?.id || 0) - Number(right?.id || 0);
-}
-
-async function loadLightningCupPlayerResults(member){
-  const discordId = normalizeDiscordPlayerId(member?.discord_user_id);
-  if(!discordId) return [];
-
-  const published = await readLightningCup(LIGHTNING_CUP_EDITION);
-  const actualMatches = published.actualMatches;
-  const seedMaps = { exact: published.seedDiscordMap, lower: published.seedDiscordMapLower };
-  const playerSummary = buildLightningCupPlayerSummary(actualMatches, seedMaps, discordId);
-  const context = buildLightningCupBracketContext(actualMatches);
-  const resolvedMatches = buildLightningCupResolvedMatchMap(actualMatches, context);
-
-  const results = [...resolvedMatches.values()]
-    .filter((match) => {
-      if(!String(match?.winner || "").trim()) return false;
-      return isLightningCupPlayerSlot(match.top, seedMaps, discordId)
-        || isLightningCupPlayerSlot(match.bottom, seedMaps, discordId);
-    })
-    .sort(compareLightningCupMatches)
-    .map((match) => ({
-      id: match.id,
-      matchUrl: buildLightningCupMatchPageUrl(match.id),
-      round: formatLightningCupRoundLabel(match.round),
-      result: buildLightningCupResultLine(match, discordId, seedMaps),
-    }))
-    .filter(result => result.result);
+async function loadLightningCupPlayerResults(playerResults){
+  const { results: playerMatches, summary } = lightningCupPlayerResults(
+    findPlayerEdition(playerResults, "lightningcup", LIGHTNING_CUP_EDITION)
+  );
+  const playerSummary = buildLightningCupPlayerSummary(summary);
+  const results = playerMatches.map((match) => ({
+    ...match,
+    matchUrl: buildLightningCupMatchPageUrl(match.id),
+    round: formatLightningCupRoundLabel(match.round),
+  }));
 
   try{
     const membersById = await loadDiscordMembersByIds(results.map(result => result.result.opponentDiscordId).filter(Boolean));
@@ -1604,130 +1435,8 @@ async function loadLightningCupPlayerResults(member){
   }
 }
 
-function normalizeWorldOpenName(value){
-  return String(value ?? "").trim().toLowerCase();
-}
-
-function isWorldOpenByeName(value){
-  return /^bye$/i.test(String(value ?? "").trim());
-}
-
-function parseWorldOpenScore(value){
-  const text = String(value ?? "").trim();
-  if(!text) return null;
-  const number = Number(text);
-  return Number.isFinite(number) ? number : null;
-}
-
-function formatWorldOpenScore(playerScore, opponentScore){
-  if(playerScore === null || opponentScore === null) return "-";
-  return `${playerScore}-${opponentScore}`;
-}
-
-// The published World Open edition: its bracket rounds, plus every name a
-// player appears under, mapped to their Discord ID (in place of the sheet's
-// "Discord IDs" tab).
-function loadWorldOpenResults(){
-  if(worldOpenResultsPromise) return worldOpenResultsPromise;
-
-  worldOpenResultsPromise = readTournamentEdition("worldopen", WORLD_OPEN_EDITION)
-    .then((data) => {
-      if(!data) return { rounds: [], namesByDiscordId: new Map(), discordIdByName: new Map() };
-      const discordIdByEntrantId = new Map();
-      const namesByDiscordId = new Map();
-      const discordIdByName = new Map();
-      const addName = (discordId, name) => {
-        const key = normalizeWorldOpenName(name);
-        if(!discordId || !key) return;
-        if(!namesByDiscordId.has(discordId)) namesByDiscordId.set(discordId, new Set());
-        namesByDiscordId.get(discordId).add(key);
-        discordIdByName.set(key, discordId);
-      };
-      (data.entrants || []).forEach((entrant) => {
-        const discordId = normalizeDiscordPlayerId(entrant?.discord_user_id);
-        if(!discordId) return;
-        discordIdByEntrantId.set(entrant.id, discordId);
-        addName(discordId, entrant.display_name);
-      });
-      (data.stage_entries || []).forEach((entry) => {
-        addName(discordIdByEntrantId.get(entry?.entrant_id), entry?.display_name);
-      });
-      return { rounds: worldOpenResults(data).rounds, namesByDiscordId, discordIdByName };
-    })
-    .catch((error) => {
-      worldOpenResultsPromise = null;
-      throw error;
-    });
-
-  return worldOpenResultsPromise;
-}
-
-function buildWorldOpenPlayerResult(round, matchup, playerKeys, discordIdByName){
-  const p1Key = normalizeWorldOpenName(matchup?.p1);
-  const p2Key = normalizeWorldOpenName(matchup?.p2);
-  const playerIsP1 = Boolean(p1Key) && playerKeys.has(p1Key);
-  const playerIsP2 = !playerIsP1 && Boolean(p2Key) && playerKeys.has(p2Key);
-  if(!playerIsP1 && !playerIsP2) return null;
-
-  const opponentName = playerIsP1 ? matchup.p2 : matchup.p1;
-  const opponentDiscordId = discordIdByName.get(normalizeWorldOpenName(opponentName)) || "";
-  const playerScore = parseWorldOpenScore(playerIsP1 ? matchup.s1 : matchup.s2);
-  const opponentScore = parseWorldOpenScore(playerIsP1 ? matchup.s2 : matchup.s1);
-
-  let outcome = "pending";
-  let resultLabel = "Pending";
-  if(isWorldOpenByeName(opponentName)){
-    outcome = "bye";
-    resultLabel = "BYE";
-  }else if(playerScore !== null && opponentScore !== null){
-    if(playerScore > opponentScore){
-      outcome = "win";
-      resultLabel = "Win";
-    }else if(playerScore < opponentScore){
-      outcome = "loss";
-      resultLabel = "Loss";
-    }else{
-      outcome = "tie";
-      resultLabel = "Tie";
-    }
-  }
-
-  return {
-    round: round.title,
-    roundKey: round.key,
-    matchIndex: Number(matchup?.index || 0),
-    opponent: String(opponentName || "TBD").trim() || "TBD",
-    opponentDiscordId,
-    score: formatWorldOpenScore(playerScore, opponentScore),
-    outcome,
-    resultLabel,
-  };
-}
-
-async function loadWorldOpenPlayerResults(member){
-  const discordId = normalizeDiscordPlayerId(member?.discord_user_id);
-  if(!discordId) return [];
-
-  const published = await loadWorldOpenResults();
-  const playerKeys = published.namesByDiscordId.get(discordId);
-  if(!playerKeys?.size) return [];
-
-  // Rounds whose draw has not been released yet (allowMatchups) stay hidden.
-  const roundResults = WORLD_OPEN_ROUNDS.map((round, roundIndex) => {
-    const publishedRound = published.rounds.find(entry => entry.round.key === round.key);
-    if(!publishedRound?.allowMatchups) return [];
-    return publishedRound.matchups
-      .map((matchup, index) => buildWorldOpenPlayerResult(round, { ...matchup, index }, playerKeys, published.discordIdByName))
-      .filter(Boolean)
-      .map(result => ({ ...result, roundIndex }));
-  });
-
-  const results = roundResults
-    .flat()
-    .sort((left, right) => {
-      if(left.roundIndex !== right.roundIndex) return left.roundIndex - right.roundIndex;
-      return left.matchIndex - right.matchIndex;
-    });
+async function loadWorldOpenPlayerResults(playerResults){
+  const results = worldOpenPlayerResults(findPlayerEdition(playerResults, "worldopen", WORLD_OPEN_EDITION));
 
   try{
     const membersById = await loadDiscordMembersByIds(results.map(result => result.opponentDiscordId).filter(Boolean));
@@ -1739,17 +1448,6 @@ async function loadWorldOpenPlayerResults(member){
     console.error("Unable to load World Open opponent member data", error);
     return results;
   }
-}
-
-async function loadWorldCupData(year){
-  const normalizedYear = Number(year);
-  if(worldCupDataPromises.has(normalizedYear)) return worldCupDataPromises.get(normalizedYear);
-  const promise = readPublishedWorldCup(normalizedYear).catch((error) => {
-    worldCupDataPromises.delete(normalizedYear);
-    throw error;
-  });
-  worldCupDataPromises.set(normalizedYear, promise);
-  return promise;
 }
 
 async function loadDiscordMembersByIds(discordIds){
@@ -1945,12 +1643,15 @@ function buildWorldCupTeamPlacement(data, teamName){
   };
 }
 
-async function loadWorldCupPlayerResults(member){
+async function loadWorldCupPlayerResults(member, playerResultsPromise){
   const discordId = normalizeDiscordPlayerId(member?.discord_user_id);
   if(!discordId) return [];
 
-  const loadedYears = await Promise.allSettled(WORLD_CUP_YEARS.map(async (year) => {
-    const data = await loadWorldCupData(year);
+  const playerResults = await playerResultsPromise;
+  if(!playerResults) throw new Error("Player results could not be loaded.");
+  const loadedYears = await Promise.allSettled(playerEditions(playerResults, "worldcup").map(async (slice) => {
+    const data = worldCupTeamData(slice);
+    const year = data.year;
     const teamNames = findWorldCupTeamNamesForDiscordId(data, discordId);
     return teamNames.map((teamName) => {
       const teamData = worldCupMatchesForTeam(data, teamName);
@@ -2423,48 +2124,6 @@ function isProLeagueStagedSeason(season){
   return Number(season) >= 6;
 }
 
-function proLeagueSheetNameForPeriod(season, stage){
-  const seasonNumber = Number(season);
-  if(!isProLeagueStagedSeason(seasonNumber)) return `Season ${seasonNumber}`;
-  if(stage === "championship") return `Season ${seasonNumber}, Championship`;
-  return `Season ${seasonNumber}, Stage ${Number(stage)}`;
-}
-
-function proLeaguePeriodConfig(season, stage){
-  const seasonNumber = Number(season);
-  if(!isProLeagueStagedSeason(seasonNumber)){
-    const legacy = PROLEAGUE_LEGACY_SEASON_CONFIG[seasonNumber];
-    return legacy ? { sheet: legacy.sheet, rosters: legacy.rosters, teamRank: legacy.teamRank } : null;
-  }
-  if(stage === "championship"){
-    return { sheet: proLeagueSheetNameForPeriod(seasonNumber, "championship") };
-  }
-  return {
-    sheet: proLeagueSheetNameForPeriod(seasonNumber, stage),
-    rosters: PROLEAGUE_STAGED_FORMAT.rosters,
-    teamRank: PROLEAGUE_STAGED_FORMAT.teamRank,
-  };
-}
-
-function proLeagueNormalizeStandings(rows){
-  return (rows || [])
-    .filter(proLeagueRowHasAnyValue)
-    .map((row) => {
-      const arr = Array.isArray(row) ? row : [];
-      const rank = arr[0];
-      const name = arr.length >= 2 ? arr[arr.length - 2] : "";
-      const score = arr.length >= 1 ? arr[arr.length - 1] : "";
-      if(!rank || !name) return null;
-      return {
-        rank: Number(rank),
-        name: String(name).trim(),
-        score: String(score ?? "").trim() !== "" ? Number(score) : null,
-      };
-    })
-    .filter(Boolean)
-    .sort((left, right) => left.rank - right.rank);
-}
-
 function pickProLeagueTop3RoundIndices(rounds){
   const played = (rounds || [])
     .map((value, index) => ({ value, index }))
@@ -2485,148 +2144,6 @@ function pickProLeagueTop3RoundIndices(rounds){
     if(picked.size >= chosen.length) break;
   }
   return picked;
-}
-
-function parseProLeagueTeamRosters(values){
-  const cleaned = (values || []).filter(proLeagueRowHasAnyValue);
-  const byPlayer = new Map();
-  const playerTeamByName = new Map();
-  if(!cleaned.length) return { byPlayer, playerTeamByName };
-
-  const rows = cleaned.slice(1);
-  for(let i = 0; i < rows.length; i += 5){
-    const teamName = String(rows[i]?.[2] ?? "").trim();
-    if(!teamName) continue;
-
-    const playerRows = [rows[i + 1], rows[i + 2], rows[i + 3], rows[i + 4]].filter(Boolean);
-    for(const playerRow of playerRows){
-      const name = String(playerRow?.[2] ?? "").trim();
-      if(!name) continue;
-      const stat = {
-        name,
-        stageScore: proLeagueToNum(playerRow?.[3]),
-        best: [proLeagueToNum(playerRow?.[4]), proLeagueToNum(playerRow?.[5]), proLeagueToNum(playerRow?.[6])],
-        weekTotals: [proLeagueToNum(playerRow?.[7]), proLeagueToNum(playerRow?.[8]), proLeagueToNum(playerRow?.[9]), proLeagueToNum(playerRow?.[10])],
-        rounds: Array.from({ length: 8 }, (_, index) => proLeagueToNum(playerRow?.[11 + index])),
-      };
-      byPlayer.set(name, stat);
-      playerTeamByName.set(name, teamName);
-    }
-  }
-  return { byPlayer, playerTeamByName };
-}
-
-function parseProLeagueLookupStats(values){
-  const cleaned = (values || []).filter(proLeagueRowHasAnyValue);
-  const byPlayer = new Map();
-  if(!cleaned.length) return byPlayer;
-
-  for(const row of cleaned.slice(1)){
-    const name = String(row?.[2] ?? "").trim();
-    if(!name) continue;
-    const overallRank = proLeagueToNum(row?.[0]);
-    if(overallRank === null) continue;
-    byPlayer.set(name, {
-      name,
-      stageScore: proLeagueToNum(row?.[3]),
-      best: [proLeagueToNum(row?.[4]), proLeagueToNum(row?.[5]), proLeagueToNum(row?.[6])],
-      weekTotals: [proLeagueToNum(row?.[7]), proLeagueToNum(row?.[8]), proLeagueToNum(row?.[9]), proLeagueToNum(row?.[10])],
-      rounds: Array.from({ length: 8 }, (_, index) => proLeagueToNum(row?.[11 + index])),
-    });
-  }
-  return byPlayer;
-}
-
-function parseProLeagueChampionshipRoster(values){
-  const cleaned = values || [];
-  const teams = [];
-  const rows = cleaned.slice(1);
-  for(let i = 0; i < rows.length; i += 5){
-    const teamName = String(rows[i]?.[0] ?? "").trim();
-    const players = [];
-    for(let k = 1; k <= 4; k += 1){
-      players.push({ name: String(rows[i + k]?.[0] ?? "").trim() });
-    }
-    if(teamName) teams.push({ name: teamName, players });
-  }
-  return teams;
-}
-
-function parseProLeagueManualFinals(block){
-  const pick = (index) => {
-    const row = block?.[index] || [];
-    return { team: String(row?.[0] ?? "").trim(), score: proLeagueToNum(row?.[1]) };
-  };
-  const top = pick(0);
-  const bottom = pick(1);
-  return { t1: top.team, s1: top.score, t2: bottom.team, s2: bottom.score };
-}
-
-function parseProLeagueManualSemis(block){
-  const pick = (index) => String(block?.[index]?.[0] ?? "").trim();
-  return { s1: pick(0), s2: pick(4), s3: pick(6), s4: pick(2) };
-}
-
-function proLeaguePeriodKey(season, stage){
-  if(!isProLeagueStagedSeason(season)) return `S${season}`;
-  return `S${season}-${stage === "championship" ? "championship" : `stage${stage}`}`;
-}
-
-async function getProLeaguePeriodHistoryData(season, stage){
-  const key = proLeaguePeriodKey(season, stage);
-  if(proLeaguePeriodCache.has(key)) return proLeaguePeriodCache.get(key);
-
-  const config = proLeaguePeriodConfig(season, stage);
-  if(!config || !config.rosters || !config.teamRank) throw new Error("Unknown Pro League season/stage.");
-  const sheet = config.sheet;
-
-  const [teamRows, rosterRows, lookupRows, playerRows] = await Promise.all([
-    readProLeagueRange(`'${sheet}'!${config.teamRank}`),
-    readProLeagueRange(`'${sheet}'!${config.rosters}`),
-    readProLeagueRange(`'${sheet}'!${PROLEAGUE_LOOKUP_RANGE_A1}`),
-    readProLeagueRange(`'${sheet}'!${PROLEAGUE_PLAYER_STANDINGS_A1}`),
-  ]);
-
-  const teamList = proLeagueNormalizeStandings(teamRows);
-  const playerList = proLeagueNormalizeStandings(playerRows);
-  const parsed = parseProLeagueTeamRosters(rosterRows);
-  const lookupMap = parseProLeagueLookupStats(lookupRows);
-  const playerStatsMap = new Map();
-  for(const [name, stat] of lookupMap.entries()) playerStatsMap.set(name, stat);
-  for(const [name, stat] of parsed.byPlayer.entries()) playerStatsMap.set(name, stat);
-
-  const data = {
-    teamMap: new Map(teamList.map(team => [team.name, team])),
-    playerMap: new Map(playerList.map(player => [player.name, player])),
-    playerToTeam: parsed.playerTeamByName,
-    playerStatsMap,
-  };
-  proLeaguePeriodCache.set(key, data);
-  return data;
-}
-
-async function getProLeagueChampionshipData(season){
-  const seasonNumber = Number(season);
-  const key = `S${seasonNumber}-championship`;
-  if(proLeagueChampCache.has(key)) return proLeagueChampCache.get(key);
-
-  const sheet = proLeagueSheetNameForPeriod(seasonNumber, "championship");
-  const [rosterRows, semisBlock, finalsTopRows, finalsBottomRows, championCell] = await Promise.all([
-    readProLeagueRange(`'${sheet}'!${PROLEAGUE_CH_ROSTER}`).catch(() => []),
-    readProLeagueRange(`'${sheet}'!${PROLEAGUE_CH_SEMIS_BLOCK}`).catch(() => []),
-    readProLeagueRange(`'${sheet}'!${PROLEAGUE_CH_FINALS_TOP}`).catch(() => []),
-    readProLeagueRange(`'${sheet}'!${PROLEAGUE_CH_FINALS_BOTTOM}`).catch(() => []),
-    readProLeagueRange(`'${sheet}'!${PROLEAGUE_CH_CHAMPION_CELL}`).catch(() => []),
-  ]);
-
-  const data = {
-    rosterTeams: parseProLeagueChampionshipRoster(rosterRows),
-    semis: parseProLeagueManualSemis(semisBlock),
-    finals: parseProLeagueManualFinals([...(finalsTopRows || []), ...(finalsBottomRows || [])]),
-    championName: String(championCell?.[0]?.[0] ?? "").trim(),
-  };
-  proLeagueChampCache.set(key, data);
-  return data;
 }
 
 function configuredProLeagueStageLimit(stage){
@@ -2693,19 +2210,6 @@ function configuredProLeaguePeriodsForProfile(){
   return periods;
 }
 
-function findProLeagueMapValueByAlias(map, aliasKeys){
-  for(const [name, value] of map.entries()){
-    if(aliasKeys.has(proLeagueAliasKey(name))) return value;
-  }
-  return null;
-}
-
-function findProLeagueChampionshipRosterTeam(championshipData, aliasKeys){
-  return (championshipData.rosterTeams || []).find(team =>
-    (team.players || []).some(player => aliasKeys.has(proLeagueAliasKey(player?.name)))
-  ) || null;
-}
-
 async function loadProLeagueAliases(discordId){
   const { data, error } = await profileData
     .from("player_league_aliases")
@@ -2722,76 +2226,13 @@ async function loadProLeagueAliases(discordId){
   return [...new Set((data || []).map(row => String(row?.league_player_name || "").trim()).filter(Boolean))];
 }
 
-async function loadProLeagueSummariesForAliases(aliasNames){
-  const aliases = (aliasNames || []).map(name => String(name || "").trim()).filter(Boolean);
-  if(!aliases.length) return [];
-  const aliasKeys = new Set(aliases.map(proLeagueAliasKey).filter(Boolean));
-
-  const periods = configuredProLeaguePeriodsForProfile();
-
-  const summaries = [];
-  const loadErrors = [];
-  for(const period of periods){
-    const isChampionship = period.stage === "championship";
-    if(isChampionship && isProLeagueStagedSeason(period.season)){
-      const championshipData = await getProLeagueChampionshipData(period.season).catch((error) => {
-        loadErrors.push(error);
-        return null;
-      });
-      if(!championshipData?.championName) continue;
-      const rosterTeam = findProLeagueChampionshipRosterTeam(championshipData, aliasKeys);
-      if(!rosterTeam) continue;
-
-      const finalsTeams = new Set([championshipData.finals?.t1, championshipData.finals?.t2].filter(Boolean));
-      const rosterName = String(rosterTeam.name || "").trim();
-      const championName = String(championshipData.championName || "").trim();
-      let champResult = "semi-finalist";
-      if(finalsTeams.has(rosterName)) champResult = "runner-up";
-      if(rosterName && championName && rosterName === championName) champResult = "champion";
-
-      summaries.push({
-        season: period.season,
-        stage: "championship",
-        teamName: rosterTeam.name || null,
-        teamRank: null,
-        teamScore: null,
-        playerRank: null,
-        playerScore: null,
-        stats: null,
-        isChampionship: true,
-        champResult,
-      });
-      continue;
-    }
-
-    const data = await getProLeaguePeriodHistoryData(period.season, period.stage).catch((error) => {
-      loadErrors.push(error);
-      return null;
-    });
-    if(!data) continue;
-
-    const teamName = findProLeagueMapValueByAlias(data.playerToTeam, aliasKeys) || null;
-    const teamStanding = teamName ? (data.teamMap.get(teamName) || null) : null;
-    const playerStanding = findProLeagueMapValueByAlias(data.playerMap, aliasKeys);
-    const stats = findProLeagueMapValueByAlias(data.playerStatsMap, aliasKeys);
-    if(!teamName && !playerStanding && !stats) continue;
-
-    summaries.push({
-      season: period.season,
-      stage: period.stage,
-      teamName,
-      teamRank: teamStanding?.rank ?? null,
-      teamScore: teamStanding?.score ?? null,
-      playerRank: playerStanding?.rank ?? null,
-      playerScore: (playerStanding?.score ?? stats?.stageScore) ?? null,
-      stats: stats || null,
-      isChampionship: false,
-    });
-  }
-  if(!summaries.length && loadErrors.length){
-    throw loadErrors[0];
-  }
-  return summaries;
+async function loadProLeagueSummaries(playerResultsPromise){
+  const playerResults = await playerResultsPromise;
+  if(!playerResults) throw new Error("Player results could not be loaded.");
+  // The configured current season and stage bound the periods listed.
+  const periods = new Set(configuredProLeaguePeriodsForProfile().map(period => `${period.season}/${period.stage}`));
+  const summaries = proLeagueSummaries(playerResults).filter(summary => periods.has(`${summary.season}/${summary.stage}`));
+  return Promise.all(summaries.map(summary => resolveChampionshipPlacement(summary)));
 }
 
 function proLeagueStageWeight(stage){
@@ -2941,14 +2382,21 @@ function renderProLeagueSeasonPerformance(summaries){
   return container;
 }
 
-function renderProLeagueSection(aliasNames){
-  if(!aliasNames.length) return null;
+function renderProLeagueSection(aliasNames, playerResultsPromise){
 
   const section = document.createElement("section");
   section.className = "profile-section site-panel profile-league-panel proleague-section";
 
   const details = document.createElement("details");
   details.className = "proleague-details";
+
+  if(!aliasNames.length){
+    section.hidden = true;
+    playerResultsPromise.then(results => {
+      if(playerEditions(results, "proleague").length) section.hidden = false;
+      else section.remove();
+    }, () => section.remove());
+  }
 
   const summary = createProfileSummary("Shotgun Pro League");
 
@@ -2964,7 +2412,7 @@ function renderProLeagueSection(aliasNames){
     if(!details.open || loaded) return;
     loaded = true;
     try{
-      const summaries = await loadProLeagueSummariesForAliases(aliasNames);
+      const summaries = await loadProLeagueSummaries(playerResultsPromise);
       content.innerHTML = "";
       if(!summaries.length){
         content.innerHTML = `<p class="profile-muted proleague-empty">No Shotgun Pro League history found.</p>`;
@@ -3019,7 +2467,7 @@ function renderSuperLeagueSection(playerName){
   return section;
 }
 
-function renderWorldCupSection(member){
+function renderWorldCupSection(member, playerResultsPromise){
   const discordId = normalizeDiscordPlayerId(member?.discord_user_id);
   if(!discordId) return null;
 
@@ -3039,7 +2487,7 @@ function renderWorldCupSection(member){
   details.append(summary, content);
   section.appendChild(details);
 
-  loadWorldCupPlayerResults(member)
+  loadWorldCupPlayerResults(member, playerResultsPromise)
     .then((entries) => {
       if(!entries.length){
         section.remove();
@@ -3057,7 +2505,7 @@ function renderWorldCupSection(member){
   return section;
 }
 
-function renderTournamentsSection(member){
+function renderTournamentsSection(member, playerResultsPromise){
   const section = document.createElement("section");
   section.className = "profile-section site-panel profile-league-panel proleague-section tournaments-section";
 
@@ -3080,8 +2528,8 @@ function renderTournamentsSection(member){
     try{
       const [noptationalResult, lightningCupResult, worldOpenResult] = await Promise.allSettled([
         loadNoptationalPlayer(member),
-        loadLightningCupPlayerResults(member),
-        loadWorldOpenPlayerResults(member),
+        playerResultsPromise.then(loadLightningCupPlayerResults),
+        playerResultsPromise.then(loadWorldOpenPlayerResults),
       ]);
       content.innerHTML = "";
 
@@ -3535,7 +2983,8 @@ function renderProfile(member, personalBests, rankedRows = [], proLeagueAliases 
     card.appendChild(overviewBand);
   }
 
-  const proLeagueSection = renderProLeagueSection(proLeagueAliases);
+  const playerResultsPromise = readPlayerResults(member.discord_user_id, proLeagueAliases);
+  const proLeagueSection = renderProLeagueSection(proLeagueAliases, playerResultsPromise);
   if(proLeagueSection){
     historyGrid.appendChild(proLeagueSection);
   }
@@ -3545,12 +2994,12 @@ function renderProfile(member, personalBests, rankedRows = [], proLeagueAliases 
     historyGrid.appendChild(superLeagueSection);
   }
 
-  const worldCupSection = renderWorldCupSection(member);
+  const worldCupSection = renderWorldCupSection(member, playerResultsPromise);
   if(worldCupSection){
     historyGrid.appendChild(worldCupSection);
   }
 
-  historyGrid.appendChild(renderTournamentsSection(member));
+  historyGrid.appendChild(renderTournamentsSection(member, playerResultsPromise));
   card.appendChild(historyBand);
 
   rootEl.appendChild(card);

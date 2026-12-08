@@ -32,6 +32,6 @@ export function publishedBracket(data, { gameKind, gameCount = 0, byeLabel = "BY
     const bottom = side("b");
     const winner = state.winner_side === "a" ? top.name : state.winner_side === "b" ? bottom.name : "";
     return { id: match.match_number, round: match.round_code, region: Number(match.group_key) || 0,
-      top, bottom, winner, status: state.status };
+      top, bottom, winner, winnerSide: state.winner_side, status: state.status };
   });
 }
