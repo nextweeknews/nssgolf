@@ -3,7 +3,6 @@
   --rank-muted: #a0b3ba;
   /* Resort World Trophy qualifiers take the Resort red-orange, matching the homepage cutoff. */
   --qualifier-fill: linear-gradient(105deg, #ff394038, #ff6c5326);
-  --qualifier-line: #ff6c53;
   color: var(--rank-ink);
 }
 .league-panel {
@@ -21,9 +20,6 @@
 .ranking-season, .ranking-table th { color: #abc7c9; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; font-weight: 750; }
 .view-rankings { color: #9fe8d6; text-decoration: none; font-size: 12px; font-weight: 650; white-space: nowrap; padding: 8px 0 8px 6px; }
 .view-rankings:hover { text-decoration: underline; }
-.qualifier-note { display: flex; align-items: center; gap: 7px; margin: 0; padding: 9px 14px; color: #ffc4b8; font-size: 11px; }
-.ranking-card-heading .qualifier-note { display: inline-flex; padding: 0 0 0 10px; font-size: 10px; }
-.qualifier-note::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 2px; background: var(--qualifier-line); }
 .ranked-podium { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: end; gap: 6px; height: 170px; padding: 5px 12px 0; }
 .podium-player { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; text-decoration: none; color: inherit; }
 .podium-player[data-rank="1"] { grid-area: 1 / 2; }
@@ -71,30 +67,14 @@
 .ranking-table .is-qualified td { background: transparent; }
 .ranking-player { display: flex; align-items: center; gap: var(--player-gap); color: inherit; text-decoration: none; min-width: 0; }
 .ranking-player:any-link:hover span, .podium-player:any-link:hover .podium-name { text-decoration: underline; }
-.ranking-player img, .ticker-match img { border-radius: 50%; object-fit: cover; flex: none; }
-.ranking-player img { width: var(--player-avatar-size); height: var(--player-avatar-size); }
+.ranking-player img { width: var(--player-avatar-size); height: var(--player-avatar-size); border-radius: 50%; object-fit: cover; flex: none; }
 .ranking-player span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The qualification note under the cutoff rule: an info icon in the avatar column, then gray text
+   starting where the player names start. */
+.ranking-table tr.qualifier-cutoff td, .ranking-table tbody tr.qualifier-cutoff:hover td { height: 26px; background: none; }
+.qualifier-cutoff-note { display: flex; align-items: center; gap: var(--player-gap); color: var(--text-2, #a0b3ba); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.qualifier-cutoff-note svg { flex: none; width: var(--player-avatar-size); height: 14px; }
 
-.ranked-ticker { margin-top: 16px; }
-.ranked-ticker .league-panel-heading { padding: 8px 14px; min-height: 39px; }
-#ticker-pause, .ranking-page .league-retry { color: #a9d6cd; background: transparent; border: 1px solid #91ada744; border-radius: 5px; padding: 4px 9px; font: inherit; font-size: 11px; cursor: pointer; }
-#ticker-status:not(:empty) { padding: 6px 12px; font-size: 12px; color: #c6d4df; }
-#match-ticker { display: flex; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: #476575 #12232e; }
-#match-ticker:focus-visible { outline: 2px solid #71e6c0; outline-offset: -2px; }
-.ticker-strip { display: flex; flex: none; align-items: stretch; gap: 8px; padding: 9px 0 9px 8px; }
-.ticker-match { flex: none; padding: 6px 10px; border-radius: 7px; background: #b6d4cf0a; }
-.ticker-match header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; color: #9dded2; font-size: 11px; }
-.ticker-match time { color: #b5c5ce; font: 10px system-ui; }
-.ticker-match ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-rows: repeat(3, 23px); grid-auto-columns: 185px; grid-auto-flow: column; column-gap: 16px; }
-.ticker-match li { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11px; }
-.ticker-place { width: 12px; color: #abc7c9; }
-.ticker-match li a { display: flex; align-items: center; gap: 5px; min-width: 0; color: #eff5f4; text-decoration: none; }
-.ticker-match li a span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ticker-match li a:any-link:hover span { text-decoration: underline; }
-.ticker-delta { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ticker-delta.gain { color: #6ed6ae; }
-.ticker-delta.loss { color: #f48d90; }
-.ticker-loading { height: 113px; width: 100%; background: repeating-linear-gradient(90deg, #d8eee70b 0 185px, transparent 185px 193px); }
 
 /* ---------- Full standings pages (/ranked/ and /ranked/resort/) ----------
    Built on site-theme.css. The banner takes the game's own colours (Resort red to coral, NSS blue
@@ -102,60 +82,98 @@
 .ranking-page { --accent: var(--c-nss); --accent-from: var(--nss-from); --accent-to: var(--nss-to); --qualifier: var(--resort-to); }
 .ranking-page[data-game="resort"] { --accent: var(--c-resort); --accent-from: var(--resort-from); --accent-to: var(--resort-to); }
 .site-page.ranking-page { --theme: var(--accent); }
-/* The headline is centred between the logo and the controls, and the note beside the season picker
-   wraps before it pushes them apart. Wide pages centre the headline on the page instead. */
-.ranked-standings { container-type: inline-size; }
+/* The headline is centred on the banner; the season picker and player search sit in the toolbar below. */
+.ranked-standings { container: ranked-standings / inline-size; }
 .ranking-page .site-banner {
-  grid-template-columns: auto minmax(max-content, 1fr) minmax(0, auto);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent-from) 38%, var(--surface)), color-mix(in srgb, var(--accent-to) 24%, var(--surface)));
 }
 .ranking-banner-title { grid-column: 2; justify-self: center; display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; }
 .ranking-banner-title .site-banner-headline { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px .45em; }
 /* The game's logo stands between league and season like a middle dot, large enough to recognise. */
 .ranking-game-mark { display: block; flex: none; width: .85em; height: .85em; }
-.ranking-page .site-banner-actions { flex-wrap: nowrap; gap: 8px 16px; }
-.ranking-page .site-banner-actions .site-field { flex: none; }
-.site-banner .qualifier-note { min-width: 0; padding: 0; color: #fff; font-size: 12px; font-weight: 600; line-height: 1.3; }
-.site-banner .qualifier-note::before { width: 14px; height: 3px; border-radius: 0; background: var(--qualifier); box-shadow: 0 0 0 1px #00000040; }
-.site-banner .qualifier-note[hidden] { display: none; }
-@container (min-width: 1320px) {
-  .ranking-page .site-banner { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
-}
 #round-score-status { margin: 0; color: #ffffffc7; font-size: 11px; text-align: center; }
 #round-score-status:empty { display: none; }
 .ranking-page .league-retry { margin-left: 6px; padding: 3px 9px; border: 1px solid #ffffff59; border-radius: 6px; background: #0000002e; color: #fff; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
 .ranking-page .league-retry:hover { background: #00000052; }
-/* Give the headline its own row when the sidebar leaves too little room for the controls. */
+/* Narrower pages give the headline the space beside the logo; the narrowest give it its own row. */
 @container (max-width: 1000px) {
   .ranking-page .site-banner { grid-template-columns: auto minmax(0, 1fr); }
-  .ranking-page .site-banner-actions { grid-area: 1 / 2; }
-  .ranking-banner-title { grid-area: 2 / 1 / auto / -1; }
+  .ranking-banner-title { grid-area: 1 / 2; }
   .ranking-banner-title .site-banner-headline { white-space: normal; }
 }
-@media (max-width: 760px) {
-  .ranking-page .site-banner-actions { flex-wrap: wrap; }
+@container (max-width: 520px) {
+  .ranking-banner-title { grid-area: 2 / 1 / auto / -1; }
 }
+
+/* Toolbar: a slim row between the banner and the table, with the player search on the left and the
+   season's countdown or dates beside the season picker on the right. The player count is announced only. */
+.ranking-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 6px var(--band-pad-x); border-bottom: 1px solid var(--line); background: var(--chrome); }
+.ranking-season-dates { margin: 0; color: var(--text-3); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ranking-countdown { color: var(--text); font-variant-numeric: tabular-nums; }
+.ranking-toolbar-controls { display: flex; align-items: center; gap: 8px 16px; margin-left: auto; min-width: 0; }
+.ranking-toolbar :is(.site-select, .site-input) { min-height: 30px; font-size: 12px; }
+.ranking-toolbar .site-field { flex: none; }
+.ranking-search { position: relative; display: flex; align-items: center; min-width: 0; }
+.ranking-search svg { position: absolute; left: 9px; color: var(--text-3); pointer-events: none; }
+.ranking-search input { box-sizing: border-box; width: 220px; max-width: 100%; padding: 0 10px 0 29px; font-weight: 500; }
+.ranking-search input::placeholder, .h2h-search input::placeholder { color: var(--text-3); }
+/* The clear button is Lucide's "x" in white. */
+:is(.ranking-search, .h2h-search) input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin: 0 0 0 8px;
+  background-color: #fff;
+  cursor: pointer;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18'/%3E%3Cpath d='m6 6 12 12'/%3E%3C/svg%3E") center / 14px 14px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18'/%3E%3Cpath d='m6 6 12 12'/%3E%3C/svg%3E") center / 14px 14px no-repeat;
+}
+@container (max-width: 520px) {
+  /* The search takes its own full-width line above the dates and season picker. */
+  .ranking-toolbar { flex-wrap: wrap; }
+  .ranking-search { flex: 1 0 100%; }
+  .ranking-search input { width: 100%; }
+  .ranking-toolbar-controls { flex: 1; justify-content: space-between; margin-left: 0; }
+  .ranking-toolbar .site-field-label { display: none; }
+}
+.ranking-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* While searching, rows are filtered, so the qualification cutoff and its note step aside. */
+.season-table .ranking-table tr.search-empty td { height: 48px; color: var(--text-2); text-align: center; }
 
 /* Loading and empty states are bare text or a paragraph inside the table region. */
 .season-table { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; color: var(--text-2); font-size: 13px; line-height: 1.7; }
 .season-table[aria-busy="true"], .season-table > p { margin: 0; padding: 20px var(--band-pad-x); }
 .season-table[aria-busy="true"]:has(table) { padding: 0; }
+/* Before the script draws the skeleton table, hold its height (header, 25 rows and any qualifier note) so
+   nothing below jumps. */
+.season-table[aria-busy="true"]:not(:has(table)) { min-height: 937.5px; padding: 0; }
+[data-game="resort"] .season-table[aria-busy="true"]:not(:has(table)) { min-height: 969.5px; }
 
 .season-table .ranking-table { --player-avatar-size: 24px; --player-gap: 8px; border-collapse: collapse; border-spacing: 0; color: var(--text); }
-.season-table .ranking-table th { height: 36px; padding: 0 6px; background: none; border-bottom: 1px solid var(--line-strong); border-radius: 0; color: var(--text-3); font-size: 11px; font-weight: 600; letter-spacing: .04em; line-height: 1.2; }
+.season-table .ranking-table th { height: 36px; padding: 0 6px; background: none; border-bottom: 1px solid var(--line-strong); border-radius: 0; color: var(--text-3); font-size: 10px; font-weight: 600; letter-spacing: .03em; line-height: 1.2; }
 .season-table .ranking-table td { height: 36px; padding: 0 6px; background: none; border-bottom: 1px solid var(--line); border-radius: 0; font-size: 13px; font-weight: 500; }
 .season-table .ranking-table :is(th, td):first-child { width: calc(44px + var(--band-pad-x)); padding-left: var(--band-pad-x); border-radius: 0; }
+/* Stat columns are narrow and fixed so the player column takes the remaining width for full names. */
+.season-table .ranking-table :is(th, td):nth-child(n+3) { padding-inline: 4px; }
 .season-table .ranking-table :is(th, td):last-child { padding-right: var(--band-pad-x); border-radius: 0; }
 .season-table .ranking-table :is(th, td):nth-child(2) { padding-inline: 8px; }
 .season-table .ranking-table td:first-child { color: var(--text-2); font-size: 13px; font-weight: 600; }
 .season-table .ranking-table td:nth-child(3) { font-weight: 700; }
-.season-table .ranking-table th:nth-child(n+3) { width: 12%; }
+.season-table .ranking-table th:nth-child(n+3) { width: 64px; }
+.season-table .ranking-table th:nth-child(n+3):last-child { width: calc(64px + var(--band-pad-x)); }
 .season-table .ranking-table tbody tr:hover td { background: var(--hover); }
 .season-table .ranking-table tr.is-qualified { background: none; }
 .season-table .ranking-table tr.is-qualified td { background: color-mix(in srgb, var(--qualifier) 5%, var(--surface)); }
 .season-table .ranking-table tr.is-qualified:hover td { background: var(--hover); }
 /* Qualification cutoff: a rule under the last qualifying place, as on a playoff line. */
-.season-table .ranking-table tr.is-qualified + tr:not(.is-qualified) td { border-top: 2px solid var(--qualifier); }
+/* Only while sorted by rank or rating, which keep the qualifiers together; in reverse order the bar
+   sits above the first qualifier. The hidden note row is kept out of either pairing. */
+.season-table .ranking-table.shows-cutoff tr.is-qualified + tr:not(.is-qualified) td,
+.season-table .ranking-table.shows-cutoff tr:not(.is-qualified, .qualifier-cutoff) + tr.is-qualified td { border-top: 2px solid var(--qualifier); }
+/* The qualifier note sits on a translucent band of the qualifier colour, squared off under the cutoff bar. */
+.season-table .ranking-table tr.qualifier-cutoff td, .season-table .ranking-table tbody tr.qualifier-cutoff:hover td { height: 28px; border-radius: 0; background: color-mix(in srgb, var(--qualifier) 14%, transparent); }
 
 .ranking-sort {
   display: block;
@@ -177,17 +195,373 @@
 .ranking-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (max-width: 540px) {
   .season-table .ranking-table { --player-avatar-size: 17px; --player-gap: 4px; min-width: 327px; }
-  .season-table .ranking-table :is(th, td) { padding-inline: 2px; }
+  .season-table .ranking-table :is(th, td), .season-table .ranking-table :is(th, td):nth-child(n+3) { padding-left: 2px; }
+  .season-table .ranking-table :is(th, td):not(:last-child), .season-table .ranking-table :is(th, td):nth-child(n+3):not(:last-child) { padding-right: 2px; }
   .season-table .ranking-table :is(th, td):nth-child(2) { padding-inline: 4px; }
   .season-table .ranking-table th { font-size: 8px; }
   .season-table .ranking-table :is(th, td):first-child { width: calc(26px + var(--band-pad-x)); }
   .season-table .ranking-table th:nth-child(n+3) { width: 41px; }
   .season-table .ranking-table td, .season-table .ranking-table td:first-child { font-size: 10px; }
-  .season-table .ranking-table th:last-child { width: calc(41px + var(--band-pad-x)); }
+  .season-table .ranking-table th:nth-child(n+3):last-child { width: calc(41px + var(--band-pad-x)); }
 }
 
-.season-table .resort-stats-table { min-width: 752px; }
-.season-table .resort-stats-table th:nth-child(n+3) { width: 7.75%; }
+/* Below this width the Resort table scrolls sideways rather than squeezing the player column. */
+.season-table .resort-stats-table { min-width: 900px; }
+@media (max-width: 540px) {
+  .season-table .resort-stats-table { min-width: 752px; }
+}
 .season-table .resort-stats-table th { height: 40px; }
 /* The final four columns are the 18-hole and 9-hole score statistics. */
 .resort-stats-table :is(th, td):nth-last-child(4) { border-inline-start: 1px solid var(--line-strong); }
+
+/* ---------- Resort player season detail ----------
+   A Resort row opens the player's season beneath it: Elo over the season, finishing places and a
+   histogram of round scores per course. The section stays the width of the visible table. */
+.season-table .ranking-table tr[data-player] { cursor: pointer; }
+.season-table .ranking-toggle { width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ranking-chevron { flex: none; margin-left: auto; color: var(--text-3); transition: transform .15s ease; }
+.season-table .ranking-table tr[data-player]:hover .ranking-chevron { color: var(--text-2); }
+.season-table .ranking-table tr.is-expanded .ranking-chevron { transform: rotate(180deg); color: var(--text); }
+.season-table .ranking-table tr.is-expanded td { background: var(--hover); }
+.season-table .ranking-table tr.player-detail > td,
+.season-table .ranking-table tbody tr.player-detail:hover > td {
+  width: auto; height: auto; padding: 0; border-bottom: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--accent) 3%, var(--bg)); color: var(--text); font-size: 12px; text-align: left; cursor: default;
+}
+.player-detail-body {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: 100cqw;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-template-areas: "elo finishes" "elo scores" "actions actions";
+  gap: 12px;
+  padding: 14px var(--band-pad-x) 16px;
+}
+.player-detail-body:not(:has(.player-detail-panel)) { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.player-detail-panel { min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.player-detail-panel.is-plain { padding: 0; border: 0; border-radius: 0; background: none; }
+.player-detail-elo { grid-area: elo; display: flex; flex-direction: column; padding: 16px; }
+.player-detail-elo .player-chart { position: relative; flex: 1; min-height: 180px; }
+.player-detail-elo .player-chart > :is(svg, p, .skeleton-plot) { position: absolute; inset: 0; }
+.player-detail-finishes { grid-area: finishes; }
+.player-detail-scores { grid-area: scores; }
+.player-detail-panel header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin-bottom: 10px; }
+.player-detail-panel h3 { margin: 0; color: var(--text); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.player-detail-meta { color: var(--text-3); font-size: 11px; }
+/* The detail ends in three equal buttons: the head-to-head and recent-matches modals and the player's page. */
+.player-detail-actions { grid-area: actions; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.player-detail-actions .site-button { min-height: 34px; padding: 0 10px; font-size: 12px; }
+.player-detail-actions .site-button:disabled { cursor: default; opacity: .5; }
+.player-detail-body.is-unavailable { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: none; }
+.player-detail-body.is-unavailable .player-detail-actions { grid-area: auto; }
+/* Win streaks share the Finishes heading row, pushed to its right edge. */
+.finish-streaks { display: flex; gap: 14px; margin-left: auto; }
+.finish-streak { display: inline-flex; align-items: baseline; gap: 6px; }
+.finish-streak-label { color: var(--text-3); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.finish-streak strong { color: var(--text); font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.finish-streak strong span { margin-right: 2px; font-size: 11px; }
+.player-detail-empty { margin: 0; color: var(--text-2); font-size: 12px; }
+.player-chart { min-width: 0; }
+.player-chart svg { display: block; overflow: visible; }
+.player-chart text { fill: var(--text-3); font-family: inherit; font-size: 10px; font-variant-numeric: tabular-nums; }
+.chart-grid { stroke: var(--text); stroke-opacity: .08; }
+.chart-axis { stroke: var(--line-strong); }
+.chart-hit { fill: transparent; pointer-events: all; }
+/* The rating line takes the OBS player graphic's teal with its coral latest point. */
+.elo-line { fill: none; stroke: #77d0c6; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+/* The peak label reads like the axis labels; its pointer is drawn like the axis line. */
+.elo-peak line { stroke: var(--line-strong); stroke-width: 1; }
+.elo-latest { fill: #ef9875; stroke: var(--surface); stroke-width: 2; }
+.elo-cursor { stroke: var(--text-3); stroke-dasharray: 3 3; }
+.elo-hover { fill: #77d0c6; stroke: var(--surface); stroke-width: 2; }
+.elo-chart .chart-hit { cursor: crosshair; }
+.score-chart .chart-hit:hover { fill: #ffffff0a; }
+/* Finishing places: one segment per place, separated by 1px of the background showing through. */
+.finish-bar { display: flex; gap: 1px; height: 18px; overflow: hidden; border-radius: 4px; }
+.finish-segment { flex-basis: 0; min-width: 3px; container: finish-segment / inline-size; }
+/* Each segment names its place, centred, once it is wide enough to hold the label; narrower ones rely on the tooltip.
+   Dark text reads best on gold, silver and bronze, white on the slate fourth-and-below. */
+.finish-label { display: none; color: #0a0f1a; font-size: 10px; font-weight: 800; line-height: 18px; text-align: center; white-space: nowrap; pointer-events: none; }
+.finish-segment.is-rest .finish-label { color: #fff; }
+@container finish-segment (min-width: 26px) { .finish-label { display: block; } }
+.finish-segment:hover { filter: brightness(1.18); }
+.score-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.score-charts figure { min-width: 0; margin: 0; }
+.score-charts figcaption { margin-bottom: 4px; color: var(--text-2); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+/* Head-to-head modal: a search for the other player, their shared-match record as a split bar between the two
+   names, season stats side by side and their most recent meetings. */
+.h2h-search { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.h2h-search input { box-sizing: border-box; flex: 1; min-width: 0; min-height: 34px; padding: 0 10px; font-size: 13px; font-weight: 500; }
+.h2h-record { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); align-items: center; gap: 16px; margin-bottom: 14px; }
+.h2h-side { display: flex; flex-direction: column; min-width: 0; }
+.h2h-side.is-b { align-items: flex-end; text-align: right; }
+.h2h-side strong { font-size: 26px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.h2h-side.is-a strong { color: #77d0c6; }
+.h2h-side.is-b strong { color: #ef9875; }
+.h2h-side span { overflow: hidden; color: var(--text-2); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.h2h-summary { display: grid; justify-items: center; gap: 6px; min-width: 0; }
+.h2h-bar { display: flex; gap: 2px; width: 100%; height: 12px; overflow: hidden; border-radius: 4px; }
+.h2h-segment { flex-basis: 0; min-width: 3px; }
+.h2h-segment.is-a { background: #77d0c6; }
+.h2h-segment.is-same { background: #56627a; }
+.h2h-segment.is-b { background: #ef9875; }
+.h2h-segment:hover { filter: brightness(1.15); }
+.h2h-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 24px; align-items: start; }
+.h2h-columns table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.h2h-columns caption { padding-bottom: 6px; text-align: left; }
+.h2h-columns :is(th, td) {
+  width: auto; height: 26px; padding: 0 8px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none;
+  color: var(--text); font-size: 12px; font-weight: 600; letter-spacing: 0; line-height: 1.2; text-align: center; text-indent: 0; text-transform: none;
+}
+.h2h-columns thead th { border-bottom-color: var(--line-strong); color: var(--text-3); font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.h2h-compare tbody th { color: var(--text-2); }
+.h2h-compare td { width: 30%; font-weight: 700; }
+.h2h-columns tbody tr:hover :is(th, td) { background: var(--hover); }
+/* The stronger value takes that player's colour from the record above: teal for this player, coral for the other. */
+.h2h-columns td.is-better { color: #fff; }
+.h2h-columns td.is-better.is-a { box-shadow: inset 0 -2px 0 #77d0c6; }
+.h2h-columns td.is-better.is-b { box-shadow: inset 0 -2px 0 #ef9875; }
+.h2h-score { color: var(--text-3); font-weight: 600; }
+.chart-tooltip {
+  position: absolute; top: 0; left: 0; z-index: 3; pointer-events: none;
+  padding: 6px 9px; border: 1px solid var(--line-strong); border-radius: 6px; background: #0a0f1a;
+  color: var(--text); font-size: 11px; line-height: 1.45; white-space: pre-line; box-shadow: 0 6px 18px #00000080;
+}
+.chart-tooltip[hidden] { display: none; }
+/* Hovering an Elo point shows that match's leaderboard in the Recent matches card style. */
+.chart-tooltip.is-match { position: fixed; z-index: 40; width: 330px; padding: 0; overflow: hidden; border-radius: 8px; background: var(--bg); white-space: normal; }
+.match-popover .recent-match { padding: 9px 12px 10px; border-bottom: 0; }
+.match-popover .recent-match header { margin-bottom: 4px; }
+.match-popover .recent-match-format { white-space: nowrap; }
+.match-popover .recent-match-columns { position: static; margin-bottom: 4px; padding: 4px 0 5px; background: none; }
+/* The hovered player's row uses the same translucent highlight, so the score column's band shows through it. */
+.match-popover .recent-match-players li.is-self { background: var(--row-hover); }
+@container (max-width: 760px) {
+  .player-detail-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "elo" "finishes" "scores" "actions"; }
+}
+@container (max-width: 540px) {
+  .h2h-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 460px) {
+  .score-charts { grid-template-columns: minmax(0, 1fr); }
+}
+/* Loading placeholders: a soft band sweeps across each one. Their boxes match what replaces them (a value in a
+   30px row, the 18px finish bar, 150px score charts with their axis margins, the Elo plot inside its margins),
+   so the layout holds still when the data arrives. */
+.skeleton { background: linear-gradient(90deg, #ffffff0c 30%, #ffffff1f 50%, #ffffff0c 70%) 0 0 / 300% 100%; animation: skeleton-sweep 1.4s ease-in-out infinite; }
+@keyframes skeleton-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.cell-skeleton { display: inline-block; width: 28px; height: 10px; border-radius: 3px; vertical-align: middle; }
+/* The loading standings: avatar, name and value placeholders in rows of the real height. */
+.rank-skeleton { width: 14px; }
+.avatar-skeleton { flex: none; width: var(--player-avatar-size); height: var(--player-avatar-size); border-radius: 50%; }
+.ranking-player .name-skeleton { flex: none; height: 10px; border-radius: 3px; }
+.ranking-table.is-loading .ranking-sort:disabled { cursor: default; }
+.season-table .ranking-table.is-loading tbody tr:hover td { background: none; }
+.value-skeleton { display: inline-block; width: 12px; height: 11px; border-radius: 3px; vertical-align: -1px; }
+.finish-bar.skeleton { display: block; }
+.skeleton-plot { box-sizing: border-box; }
+.elo-skeleton { padding: 4px 3px 4px 34px; }
+.elo-skeleton .skeleton { display: block; height: 100%; border-radius: 6px; opacity: .7; }
+.score-skeleton { display: flex; align-items: flex-end; justify-content: space-around; gap: 3px; height: 150px; padding: 8px 6px 20px 26px; border-bottom: 0; }
+.score-skeleton .skeleton { flex: 0 1 22px; min-width: 2px; border-radius: 3px 3px 0 0; }
+/* Empty charts and finishes keep the size of the charts they stand in for. */
+.score-charts .player-detail-empty { display: flex; align-items: center; justify-content: center; height: 150px; }
+.player-detail-finishes .player-detail-empty { line-height: 18px; }
+/* ---------- Detail modals ----------
+   One dialog holds either the head-to-head comparison or a player's recent matches. Its body scrolls
+   under a fixed header, and recent matches load more as that body nears its end. */
+.ranked-modal { box-sizing: border-box; width: min(760px, calc(100vw - 24px)); max-height: min(86vh, 900px); padding: 0; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg); color: var(--text); box-shadow: 0 24px 60px #000000b3; overflow: hidden; }
+.ranked-modal[data-kind="matches"] { width: min(620px, calc(100vw - 24px)); }
+.ranked-modal::backdrop { background: #05080fb8; }
+.ranked-modal[open] { display: flex; }
+.ranked-modal-shell { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; }
+.ranked-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px 18px 14px; border-bottom: 1px solid var(--line); background: var(--chrome); }
+.ranked-modal-head:has(.ranked-modal-subtitle.ranking-sr-only) { align-items: center; }
+.ranked-modal-head h2 { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.ranked-modal-subtitle { margin: 3px 0 0; color: var(--text-2); font-size: 12px; font-weight: 600; }
+.ranked-modal-close { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface-2); color: var(--text-2); cursor: pointer; }
+.ranked-modal-close:hover { background: var(--hover); color: var(--text); }
+.ranked-modal-body { position: relative; flex: 1 1 auto; min-height: 0; padding: 16px 18px 18px; overflow: auto; overscroll-behavior: contain; container-type: inline-size; }
+/* Recent matches follow the OBS match results card: a titled card, a header band of column names, and one
+   row per player with medal-coloured places, a filled score cell and green or red Elo changes. The opened
+   player's row carries their medal's tint (teal outside the medals). */
+.match-results { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.match-results-pending { display: grid; gap: 12px; }
+.match-results-pending:not(:empty) { margin-top: 12px; }
+.match-results-end { padding: 14px 0 2px; color: var(--text-3); font-size: 12px; text-align: center; }
+.match-results-end:empty { display: none; }
+.match-results-sentinel { height: 1px; }
+/* The placeholders, end note and sentinel never anchor scrolling, so new cards arrive below the one being
+   read rather than pushing the reader down to the end again. */
+:is(.match-results-pending, .match-results-end, .match-results-sentinel) { overflow-anchor: none; }
+.match-result { padding: 12px 12px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.match-result header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.match-result h3 { margin: 0; color: var(--text); font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.match-result time { overflow: hidden; color: var(--text-3); font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.match-result-head, .match-result-rows li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 56px 52px; align-items: center; }
+.match-result.has-scores :is(.match-result-head, .match-result-rows li) { grid-template-columns: 44px minmax(0, 1fr) 52px 56px 52px; }
+.match-result-head { height: 22px; margin-bottom: 4px; border-radius: 6px; background: #94a3b81f; color: var(--text-3); font-size: 10px; font-weight: 700; letter-spacing: .05em; text-align: center; text-transform: uppercase; }
+.match-result-head span:nth-child(2) { padding-left: 10px; text-align: left; }
+.match-result-rows { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.match-result-rows li { height: 30px; overflow: hidden; border-radius: 6px; background: #ffffff0d; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.match-result-rows li > span { line-height: 30px; text-align: center; }
+.match-result-rows li > span + span { border-left: 1px solid #ffffff12; }
+.match-result-place { color: #c7d7ff; font-weight: 800; }
+.match-result-rows .is-gold .match-result-place { color: var(--gold); }
+.match-result-rows .is-silver .match-result-place { color: var(--silver); }
+.match-result-rows .is-bronze .match-result-place { color: var(--bronze); }
+.match-result-rows li > .match-result-player { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 10px; text-align: left; }
+.match-result-player img { flex: none; width: 20px; height: 20px; border-radius: 50%; object-fit: cover; background: var(--surface-2); }
+.match-result-player span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.match-result-rows li > .match-result-score { align-self: stretch; background: var(--text); color: #10151f; font-weight: 800; }
+.match-result-elo { font-weight: 800; }
+.match-result-delta { color: var(--text-2); font-size: 12px; font-weight: 700; }
+.match-result-delta.gain { color: #4ade80; }
+.match-result-delta.loss { color: #f87171; }
+.match-result-rows li.is-self { background: color-mix(in srgb, #77d0c6 26%, transparent); }
+.match-result-rows li.is-self.is-gold { background: color-mix(in srgb, var(--gold) 26%, transparent); }
+.match-result-rows li.is-self.is-silver { background: color-mix(in srgb, var(--silver) 24%, transparent); }
+.match-result-rows li.is-self.is-bronze { background: color-mix(in srgb, var(--bronze) 26%, transparent); }
+.match-result.is-loading header { align-items: center; }
+.match-result-title-skeleton { width: 150px; height: 11px; border-radius: 3px; }
+.match-result-time-skeleton { width: 130px; height: 10px; border-radius: 3px; }
+.match-result.is-loading .match-result-rows li > span { display: block; height: 10px; margin: 0 10px; border: 0; border-radius: 3px; }
+/* On a phone the cards tighten their columns and drop the avatars so names keep their room. */
+@container (max-width: 460px) {
+  .match-result { padding: 10px 8px 8px; }
+  .match-result header { flex-direction: column; gap: 2px; }
+  .match-result :is(.match-result-head, .match-result-rows li) { grid-template-columns: 28px minmax(0, 1fr) 42px 40px; }
+  .match-result.has-scores :is(.match-result-head, .match-result-rows li) { grid-template-columns: 28px minmax(0, 1fr) 40px 42px 40px; }
+  .match-result-rows li > .match-result-player { padding: 0 8px; }
+  .match-result-player img { display: none; }
+  .match-result-head span:nth-child(2) { padding-left: 8px; }
+  /* The narrow place column is headed "#". */
+  .match-result-head span:first-child { font-size: 0; }
+  .match-result-head span:first-child::after { content: "#"; font-size: 10px; }
+  .player-detail-actions .site-button { font-size: 11px; padding: 0 6px; }
+}
+@media (max-width: 540px) {
+  .ranked-modal-head { padding: 14px 14px 12px; }
+  .ranked-modal-body { padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; background-position: 50% 0; }
+  .ranking-chevron { transition: none; }
+}
+
+/* ---------- Recent matches sidebar ----------
+   The selected season's latest matches, newest first, beside the standings. Each match lists its
+   players in finishing order with place, player, round score (Resort), Elo after the match and change. */
+/* The page fills the window so the divider between standings and matches always reaches the bottom,
+   even while both are still loading. The divider belongs to the standings column, which stretches;
+   the matches column stays its own height so it can stick below the top bar. */
+body.ranking-page { display: flex; flex-direction: column; min-height: 100dvh; }
+body.site-page.ranking-page > main.ranked-standings { display: flex; flex-direction: column; flex: 1 0 auto; }
+.ranking-layout { display: grid; flex: 1 0 auto; grid-template-columns: minmax(0, 1fr) 340px; align-items: stretch; }
+.ranking-layout > .season-table { border-right: 1px solid var(--line); }
+.ranking-show-all { display: none; }
+.recent-matches {
+  align-self: start;
+  position: sticky;
+  top: var(--site-topbar-height, 69px);
+  max-height: calc(100dvh - var(--site-topbar-height, 69px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+/* The title lines up with the standings header beside it (36px, 40px for the two-line Resort headings)
+   and stays at the top of the sidebar with the column labels pinned beneath it. */
+.ranking-page { --ranking-head-height: 36px; }
+.ranking-page[data-game="resort"] { --ranking-head-height: 40px; }
+.recent-matches-title { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; box-sizing: border-box; height: var(--ranking-head-height); margin: 0; padding: 0 14px; border-bottom: 1px solid var(--line-strong); background: var(--bg); color: var(--text); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.recent-match-note { margin: 0; padding: 14px; color: var(--text-2); font-size: 12px; line-height: 1.6; }
+.recent-match-columns, .recent-match-players li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 40px 34px;
+  align-items: center;
+  column-gap: 6px;
+}
+.recent-match-columns.has-scores, .recent-match-list.has-scores li { grid-template-columns: 22px minmax(0, 1fr) 34px 40px 34px; }
+.recent-match-list:not(.has-scores) .recent-match-score { display: none; }
+.recent-match-columns {
+  position: sticky;
+  top: var(--ranking-head-height);
+  z-index: 1;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--text-3);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.recent-match-columns span:not(:nth-child(2)) { text-align: center; }
+.recent-match { padding: 8px 14px 10px; border-bottom: 1px solid var(--line); }
+.recent-match header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 5px; }
+.recent-match-format { color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.recent-match time { color: var(--text-3); font-size: 11px; white-space: nowrap; }
+.recent-match-players { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.recent-match-players li { position: relative; min-height: 24px; border-radius: 5px; color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; }
+.recent-match-players li:hover { background: var(--row-hover); }
+.recent-match-place { color: var(--text-2); font-weight: 800; text-align: center; }
+.recent-match-players .is-gold .recent-match-place { color: var(--gold); }
+.recent-match-players .is-silver .recent-match-place { color: var(--silver); }
+.recent-match-players .is-bronze .recent-match-place { color: var(--bronze); }
+.recent-match-player { display: flex; align-items: center; gap: 6px; min-width: 0; color: inherit; text-decoration: none; font-weight: 600; }
+.recent-match-player img { flex: none; width: 18px; height: 18px; border-radius: 50%; object-fit: cover; background: var(--surface-2); }
+.recent-match-player span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-match-player:any-link:hover span { text-decoration: underline; }
+/* A round that matched or beat the player's best on that course: a small gold tag at the end of the name
+   cell, beside the score. */
+.recent-match-player span.pb-badge, .match-result-rows li > .match-result-player span.pb-badge { flex: none; margin-left: auto; padding: 0 4px; border-radius: 3px; background: var(--gold); color: #10151f; font-size: 9px; font-weight: 800; letter-spacing: .04em; line-height: 14px; text-decoration: none; }
+/* The score column is one band behind each match's rows, not per-cell chips. It and the row highlight
+   are translucent layers of one blue tint: on the page background they read as --surface-2 and --hover,
+   and where they cross, the hovered round's score cell is brighter still, so the band never breaks.
+   The band sits 86px from the right edge: the 34px change and 40px Elo columns plus two 6px gaps.
+   The band spans exactly the rows, so the first and last rows' highlights meet its ends. */
+.recent-match-list { --row-band: rgb(160 190 255 / 9%); --row-hover: rgb(160 190 255 / 11%); }
+.recent-match-list.has-scores .recent-match-players { background: linear-gradient(var(--row-band), var(--row-band)) right 86px top 0 / 34px 100% no-repeat; }
+.recent-match-columns.has-scores span:nth-child(3) { color: var(--text-2); }
+.recent-match-score { color: #f1f5fb; font-weight: 700; text-align: center; }
+.recent-match-elo { font-weight: 700; text-align: center; }
+.recent-match-delta { color: var(--text-2); font-size: 11px; font-weight: 700; text-align: center; white-space: nowrap; }
+.recent-match-delta.gain { color: #4ade80; }
+.recent-match-delta.loss { color: #f87171; }
+.recent-match-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Matches load ten at a time: as the sidebar scrolls near its end on wide screens, or from the
+   "View 10 more" button when the sidebar sits below the standings. */
+.recent-match-pending:empty, .recent-match-end:empty { display: none; }
+.recent-match-end { margin: 0; padding: 14px; color: var(--text-3); font-size: 12px; text-align: center; }
+.recent-match-sentinel { height: 1px; }
+.recent-match-more { display: none; }
+:is(.recent-match-pending, .recent-match-end, .recent-match-more, .recent-match-sentinel) { overflow-anchor: none; }
+.recent-match.is-loading .recent-match-players li:hover { background: none; }
+.recent-match.is-loading .recent-match-players li > .skeleton { justify-self: center; width: 22px; height: 9px; border-radius: 3px; }
+.recent-match.is-loading .recent-match-players li > .skeleton:first-child { width: 9px; }
+.recent-match.is-loading .avatar-skeleton { --player-avatar-size: 18px; }
+.recent-match.is-loading .name-skeleton { width: 46%; height: 9px; border-radius: 3px; }
+.recent-match.is-loading li:nth-child(4n+2) .name-skeleton { width: 62%; }
+.recent-match.is-loading li:nth-child(4n+3) .name-skeleton { width: 38%; }
+.recent-match-format-skeleton { width: 96px; height: 10px; border-radius: 3px; }
+.recent-match-time-skeleton { width: 44px; height: 9px; border-radius: 3px; }
+/* Named, because the standings table sits inside its own size container. */
+@container ranked-standings (max-width: 1080px) {
+  .ranking-layout { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .ranking-layout > .season-table { border-right: 0; }
+  .recent-matches { position: static; max-height: none; overflow: visible; border-top: 1px solid var(--line); }
+  .recent-matches-title { top: var(--site-topbar-height, 69px); }
+  .recent-match-columns { top: calc(var(--site-topbar-height, 69px) + var(--ranking-head-height)); }
+  /* Stacked above the recent matches, the standings stop after their 25th shown player (and that player's
+     open detail) until "Show all" is pressed. */
+  .ranking-table.is-limited tr.is-limit-end ~ tr:not(tr.is-limit-end + tr.player-detail) { display: none; }
+  .ranking-show-all:not([hidden]) { display: flex; justify-content: center; padding: 12px var(--band-pad-x, 14px); border-top: 1px solid var(--line); }
+  .ranking-show-all .site-button, .recent-match-more .site-button { width: min(100%, 320px); }
+  .recent-match-sentinel { display: none; }
+  .recent-match-more:not([hidden]) { display: flex; justify-content: center; padding: 12px var(--band-pad-x, 14px); }
+  .season-table[aria-busy="true"]:not(:has(table)) { margin-bottom: 61px; }
+}

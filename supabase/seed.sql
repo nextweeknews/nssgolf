@@ -8,13 +8,14 @@ INSERT INTO public.discord_guild_members (
   username,
   global_name,
   display_name,
+  joined_at,
   is_current_member,
   last_scanned_at
 )
 VALUES
-  ('980000000000000001', '990000000000000001', 'local-admin', 'Avery Admin', 'Avery Admin', true, '2026-08-24T00:00:00Z'),
-  ('980000000000000001', '990000000000000002', 'local-player', 'Parker Player', 'Parker Player', true, '2026-08-24T00:00:00Z'),
-  ('980000000000000001', '990000000000000003', 'local-rival', 'Riley Rival', 'Riley Rival', true, '2026-08-24T00:00:00Z');
+  ('980000000000000001', '990000000000000001', 'local-admin', 'Avery Admin', 'Avery Admin', '2023-01-30T18:00:00Z', true, '2026-08-24T00:00:00Z'),
+  ('980000000000000001', '990000000000000002', 'local-player', 'Parker Player', 'Parker Player', '2023-03-14T18:00:00Z', true, '2026-08-24T00:00:00Z'),
+  ('980000000000000001', '990000000000000003', 'local-rival', 'Riley Rival', 'Riley Rival', '2024-06-02T18:00:00Z', true, '2026-08-24T00:00:00Z');
 
 INSERT INTO public.discord_roles (
   guild_id,
@@ -46,8 +47,8 @@ VALUES ('980000000000000001', '2026-08-24T00:00:00Z');
 
 -- Two identities shared with NSS Golf, with different nicknames and rank authority.
 SELECT public.sync_nssr_discord_members('2026-08-24T00:00:00Z',
-  '[{"guild_id":"1550493522451234847","discord_user_id":"990000000000000001","username":"local-admin","display_name":"Avery at NSSR","is_bot":false},
-    {"guild_id":"1550493522451234847","discord_user_id":"990000000000000002","username":"local-player","display_name":"Parker at NSSR","is_bot":false}]',
+  '[{"guild_id":"1550493522451234847","discord_user_id":"990000000000000001","username":"local-admin","display_name":"Avery at NSSR","is_bot":false,"joined_at":"2026-01-08T18:00:00Z"},
+    {"guild_id":"1550493522451234847","discord_user_id":"990000000000000002","username":"local-player","display_name":"Parker at NSSR","is_bot":false,"joined_at":"2026-01-20T18:00:00Z"}]',
   '[]', '[]', ARRAY['990000000000000002']);
 -- Qualified bests for one shared player and one NSSR-only player.
 INSERT INTO public.discord_roles (guild_id, role_id, name, position)

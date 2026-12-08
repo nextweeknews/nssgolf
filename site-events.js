@@ -2,6 +2,46 @@ import { rankedSeasonInfo } from "/home-leagues-data.mjs?v=7524437d6757";
 
 import { RESORT_SEASON } from "/ranked/data.mjs?v=b1a07f7415ea";
 
+// The sidebar's Discord invitations, one for each game's community, in its league colours.
+const COMMUNITIES = [
+  ["resort", "https://discord.gg/nssrgolf", "Switch Sports Resort Golf"],
+  ["nss", "https://discord.gg/nssgolf", "Original Switch Sports Golf"],
+];
+// The signed-in player's current servers, keyed by community, with when they joined (null if unknown).
+// The top bar reports them; until then, and when signed out, every community shows its invitation.
+let memberships = {};
+
+export function setCommunityMemberships(value) {
+  memberships = value && typeof value === "object" ? value : {};
+  renderCommunities();
+}
+
+export function communityLabel(name, joinedAt, member) {
+  if (!member) return { text: `Join the ${name} Community`, label: `Join the ${name} Community (opens Discord in a new tab)` };
+  const date = joinedAt ? new Date(joinedAt) : null;
+  const text = date && !Number.isNaN(date.getTime())
+    ? `Joined ${date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}`
+    : "Joined";
+  return { text, label: `${text}, ${name} Community (opens Discord in a new tab)` };
+}
+
+// A member's button keeps linking to the server, saying when they joined instead of inviting them.
+function renderCommunities() {
+  const sidebar = document.getElementById("siteEventsSidebar");
+  if (!sidebar) return;
+  for (const [game, , name] of COMMUNITIES) {
+    const link = sidebar.querySelector(`.events-discord.is-${game}`);
+    if (!link) continue;
+    const member = Object.prototype.hasOwnProperty.call(memberships, game);
+    const { text, label } = communityLabel(name, memberships[game], member);
+    link.querySelector(".events-discord-copy").textContent = text;
+    link.setAttribute("aria-label", label);
+    link.classList.toggle("is-member", member);
+    if (member) link.title = `${name} Community`;
+    else link.removeAttribute("title");
+  }
+}
+
 export function mountEventsSidebar({ proSeason, proStage, rankedSeason, superSeason }) {
   const topbar = document.querySelector(".topbar");
   if (!topbar || document.getElementById("siteEventsSidebar")) return;
@@ -20,7 +60,7 @@ export function mountEventsSidebar({ proSeason, proStage, rankedSeason, superSea
       <a class="events-utility" href="/gpi.html">Golf Power Index <span aria-hidden="true">↗</span></a>
       <a class="events-utility" href="/records.html">Records <span aria-hidden="true">↗</span></a>
     </nav>
-    <a class="events-discord" href="https://discord.gg/VfTX9BwuTH" target="_blank" rel="noopener noreferrer"><img src="/logos/discord.svg" width="18" height="18" alt="">Join the community <span aria-hidden="true">↗</span></a>`;
+    <div class="events-community">${COMMUNITIES.map(([game, href]) => `<a class="events-discord is-${game}" href="${href}" target="_blank" rel="noopener noreferrer"><span class="events-discord-icon" aria-hidden="true"></span><span class="events-discord-copy"></span></a>`).join("")}</div>`;
   const ranked = rankedSeasonInfo(rankedSeason);
   const superNumber = Number(String(superSeason).match(/\d+/)?.[0]);
   // Pro League seasons before 6 had no stages.
@@ -79,6 +119,7 @@ export function mountEventsSidebar({ proSeason, proStage, rankedSeason, superSea
   renderEvents();
   if (location.pathname === "/" || location.pathname === "/index.html") sidebar.querySelector(".events-home").setAttribute("aria-current", "page");
   document.body.prepend(sidebar);
+  renderCommunities();
   const updateTopbarHeight = () => sidebar.style.setProperty("--site-topbar-height", `${topbar.getBoundingClientRect().height}px`);
   updateTopbarHeight();
   new ResizeObserver(updateTopbarHeight).observe(topbar);

@@ -119,7 +119,7 @@ test("a failed account lookup preserves the saved display and retries on the nex
   const topbar = readFileSync(new URL("../site-topbar.js", import.meta.url), "utf8").replace(/^import .*\n/gm, "");
   const localStorage = sharedStorage();
   const key = "nssgolf.topbarAccount.v1";
-  const saved = { userId:"player", displayName:"Saved name", avatarUrl:"https://local.test/saved.png", discordId:"123", playerUrl:"", isAdmin:false };
+  const saved = { userId:"player", displayName:"Saved name", avatarUrl:"https://local.test/saved.png", discordId:"123", playerUrl:"", isAdmin:false, communities:{ nss:"2023-03-14T18:00:00Z" } };
   const session = { access_token:"synthetic", user:{ id:"player", user_metadata:{ name:"Old name", avatar_url:"https://local.test/old.png", sub:"456" } } };
   const liveUser = { id:"player", user_metadata:{ name:"Updated name", avatar_url:"https://local.test/new.png", sub:"789" } };
   let onAuthEvent;
@@ -131,13 +131,15 @@ test("a failed account lookup preserves the saved display and retries on the nex
       getUser:async () => ++requests === 1 ? { error:{ status:503 } } : { data:{ user:liveUser } },
     },
     from:() => ({ select(){ return this; }, eq(){ return this; }, maybeSingle:async () => ({ data:null }) }),
-    rpc:async () => ({ data:false }),
+    rpc:async name => name === "get_my_discord_memberships"
+      ? (requests === 1 ? { error:{ status:503 } } : { data:[{ community:"nss", joined_at:"2023-03-14T18:00:00Z" }, { community:"resort", joined_at:null }] })
+      : { data:false },
   };
   const paints = [];
   const context = vm.createContext({
     createBrowserSupabaseClient:() => client, localStorage, document:{ querySelector:() => null },
     location:{ search:"" }, URLSearchParams, loadSeasonConfiguration:async () => ({}),
-    mountEventsSidebar:() => {}, playerUrlPathForSlug:() => "", recordPaint:account => paints.push(account),
+    mountEventsSidebar:() => {}, setCommunityMemberships:() => {}, playerUrlPathForSlug:() => "", recordPaint:account => paints.push(account),
   });
   vm.runInContext(topbar, context);
   await new Promise(resolve => setImmediate(resolve));
@@ -147,7 +149,7 @@ test("a failed account lookup preserves the saved display and retries on the nex
   onAuthEvent("SIGNED_IN", session);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(requests, 1);
-  assert.deepEqual({ ...paints.at(-1) }, saved);
+  assert.deepEqual(JSON.parse(JSON.stringify(paints.at(-1))), saved);
   assert.deepEqual(JSON.parse(localStorage.getItem(key)), saved);
 
   onAuthEvent("TOKEN_REFRESHED", session);
@@ -155,6 +157,8 @@ test("a failed account lookup preserves the saved display and retries on the nex
   assert.equal(requests, 2);
   assert.equal(paints.at(-1).displayName, "Updated name");
   assert.equal(JSON.parse(localStorage.getItem(key)).avatarUrl, liveUser.user_metadata.avatar_url);
+  // Discord memberships are saved with the account; a failed lookup keeps the saved ones.
+  assert.deepEqual(JSON.parse(localStorage.getItem(key)).communities, { nss:"2023-03-14T18:00:00Z", resort:null });
   onAuthEvent("SIGNED_IN", session);
   assert.equal(requests, 2);
 });
