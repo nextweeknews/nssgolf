@@ -376,6 +376,16 @@ BEGIN
     '55000', 'player mapped on the entrant');
   PERFORM pg_temp.refused(format('SELECT public.results_admin_unmap_player(%s)', nobody), '55000', 'unmapping an unmapped player');
 
+  -- Only the older season contains another player already linked to this member.
+  INSERT INTO public.results_entrants(edition_id, name_key, display_name, discord_user_id, sort_order)
+  VALUES (pg_temp.tid('mapping-older'), 'older rival', 'Older Rival', '990000000000000003', 4);
+  PERFORM pg_temp.refused(format($q$SELECT public.results_admin_map_player(%s, '990000000000000003')$q$, nobody),
+    '55000', 'alias would assign two players to one member in an older season');
+  IF (pg_temp.alias_of('nobodyknown')).league_key IS NOT NULL THEN
+    RAISE EXCEPTION 'refused cross-season mapping left an alias';
+  END IF;
+  DELETE FROM public.results_entrants WHERE edition_id = pg_temp.tid('mapping-older') AND name_key = 'older rival';
+
   -- Mapping adds the league alias, so every season with that name resolves to the member.
   mapped := pg_temp.call(format($q$SELECT public.results_admin_map_player(%s, '990000000000000003')$q$, nobody));
   IF NOT (pg_temp.alias_of('nobodyknown')).active OR (pg_temp.alias_of('nobodyknown')).discord_user_id <> '990000000000000003'
@@ -400,6 +410,11 @@ BEGIN
   IF log_row.summary <> 'Discord mapping removed from Nobody Known in every Pro League season' THEN
     RAISE EXCEPTION 'removal log row wrong: %', log_row.summary;
   END IF;
+  INSERT INTO public.results_entrants(edition_id, name_key, display_name, discord_user_id, sort_order)
+  VALUES (pg_temp.tid('mapping-older'), 'older rival', 'Older Rival', '990000000000000003', 4);
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_undo(%L)', removed->>'action_id'),
+    '55000', 'undo would restore a conflicting league-wide mapping');
+  DELETE FROM public.results_entrants WHERE edition_id = pg_temp.tid('mapping-older') AND name_key = 'older rival';
   PERFORM pg_temp.call(format($q$SELECT public.results_admin_undo(%L)$q$, removed->>'action_id'));
   IF NOT (pg_temp.alias_of('nobodyknown')).active THEN
     RAISE EXCEPTION 'undoing the removal did not re-activate the alias';

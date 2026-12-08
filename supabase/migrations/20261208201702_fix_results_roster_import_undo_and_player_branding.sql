@@ -206,6 +206,37 @@ EXCEPTION
 END;
 $$;
 
+-- An active name resolves every entrant with that name and no explicit ID.
+-- Check the projected identities before mapping, roster creation, or undo.
+CREATE FUNCTION private.results_check_pro_league_mapping(p_alias_key text, p_discord_user_id text)
+RETURNS void
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  conflicting_player text;
+  conflicting_season text;
+BEGIN
+  SELECT other.display_name, edition.label INTO conflicting_player, conflicting_season
+  FROM public.results_editions AS edition
+  JOIN public.results_entrants AS affected ON affected.edition_id = edition.id
+  JOIN public.results_entrants AS other ON other.edition_id = edition.id AND other.id <> affected.id
+  LEFT JOIN public.player_league_aliases AS alias
+    ON alias.league_key = 'shotgun_pro_league' AND alias.active
+    AND alias.league_player_key = public.normalize_player_alias_key(other.display_name)
+  WHERE edition.competition_key = 'proleague' AND affected.discord_user_id IS NULL
+    AND public.normalize_player_alias_key(affected.display_name) = p_alias_key
+    AND (COALESCE(other.discord_user_id, alias.discord_user_id) = p_discord_user_id
+      OR (other.discord_user_id IS NULL AND public.normalize_player_alias_key(other.display_name) = p_alias_key))
+  ORDER BY edition.id, other.id LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'This mapping would also assign % to the same Discord member in %.', conflicting_player, conflicting_season USING ERRCODE = '55000';
+  END IF;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.results_check_pro_league_mapping(text, text) FROM PUBLIC, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION private.results_admin_undo(p_action_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -249,6 +280,13 @@ BEGIN
     SELECT * INTO edition FROM public.results_editions WHERE id = target.edition_id FOR UPDATE;
   ELSE
     edition := private.results_admin_edition_for_edit(target.edition_id);
+  END IF;
+
+  -- Mapping and roster edits also take the league lock after the edition and
+  -- before entrant or alias rows. One lock covers multi-member roster edits.
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(target.changes) AS item
+             WHERE item->>'table' = 'player_league_aliases') THEN
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('results-pro-league-aliases', 0));
   END IF;
 
   SELECT * INTO target FROM private.results_admin_action_logs WHERE id = p_action_id FOR UPDATE;
@@ -508,6 +546,9 @@ BEGIN
           WHERE alias.league_key = alias_row->>'league_key' AND alias.league_player_key = alias_row->>'league_player_key';
           restored_row := NULL;
         ELSE
+          IF (before_row->>'active')::boolean AND before_row->>'league_key' = 'shotgun_pro_league' THEN
+            PERFORM private.results_check_pro_league_mapping(before_row->>'league_player_key', before_row->>'discord_user_id');
+          END IF;
           UPDATE public.player_league_aliases AS alias
           SET guild_id = source.guild_id, discord_user_id = source.discord_user_id, active = source.active
           FROM jsonb_populate_record(NULL::public.player_league_aliases, before_row) AS source
@@ -1224,5 +1265,175 @@ BEGIN
 EXCEPTION
   WHEN unique_violation THEN
     RAISE EXCEPTION 'Another admin added this stage at the same moment. Reload to see it.' USING ERRCODE = 'PT409';
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.results_admin_map_player(p_entrant_id bigint, p_discord_user_id text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  actor record;
+  edition public.results_editions%ROWTYPE;
+  entrant public.results_entrants%ROWTYPE;
+  alias_key text;
+  member public.discord_guild_members%ROWTYPE;
+  before_alias public.player_league_aliases%ROWTYPE;
+  after_alias public.player_league_aliases%ROWTYPE;
+  had_alias boolean;
+  action_id uuid;
+BEGIN
+  SELECT * INTO actor FROM private.require_admin_actor();
+
+  IF p_discord_user_id IS NULL OR p_discord_user_id !~ '^[0-9]{5,25}$' THEN
+    RAISE EXCEPTION 'A Discord user ID is 5 to 25 digits.' USING ERRCODE = '22023';
+  END IF;
+  edition := private.results_alias_edition(p_entrant_id);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('results-pro-league-aliases', 0));
+  SELECT * INTO entrant FROM public.results_entrants WHERE id = p_entrant_id FOR UPDATE;
+  alias_key := public.normalize_player_alias_key(entrant.display_name);
+  IF alias_key = '' THEN
+    RAISE EXCEPTION 'This player has no name to map.' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO before_alias FROM public.player_league_aliases AS alias
+  WHERE alias.league_key = 'shotgun_pro_league' AND alias.league_player_key = alias_key
+  FOR UPDATE;
+  had_alias := FOUND;
+  IF entrant.discord_user_id IS NOT NULL OR (had_alias AND before_alias.active) THEN
+    RAISE EXCEPTION '% is already mapped to a Discord user. Remove that mapping first.', entrant.display_name
+      USING ERRCODE = '55000';
+  END IF;
+
+  member := private.results_discord_member(p_discord_user_id);
+  IF member.discord_user_id IS NULL THEN
+    RAISE EXCEPTION 'That Discord user is not a member of the server.' USING ERRCODE = '22023';
+  END IF;
+
+  PERFORM private.results_check_pro_league_mapping(alias_key, p_discord_user_id);
+
+  IF had_alias THEN
+    UPDATE public.player_league_aliases AS alias
+    SET guild_id = member.guild_id, discord_user_id = member.discord_user_id, active = true
+    WHERE alias.league_key = before_alias.league_key AND alias.league_player_key = before_alias.league_player_key
+    RETURNING * INTO after_alias;
+  ELSE
+    INSERT INTO public.player_league_aliases (league_key, league_player_name, guild_id, discord_user_id, active, source)
+    VALUES ('shotgun_pro_league', entrant.display_name, member.guild_id, member.discord_user_id, true, 'results_editor')
+    RETURNING * INTO after_alias;
+  END IF;
+
+  action_id := private.results_admin_log(
+    'player_alias', edition,
+    format('%s mapped to %s in every Pro League season', entrant.display_name, member.display_name),
+    actor.actor_user_id, actor.actor_discord_user_id, actor.actor_username,
+    private.results_change('player_league_aliases', 0, CASE WHEN had_alias THEN to_jsonb(before_alias) END, to_jsonb(after_alias))
+  );
+  RETURN jsonb_build_object('action_id', action_id);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION private.results_member_entrant(
+  p_edition public.results_editions,
+  p_member public.discord_guild_members,
+  OUT entrant_id bigint,
+  OUT changes jsonb
+)
+LANGUAGE plpgsql
+VOLATILE
+SET search_path = ''
+AS $$
+DECLARE
+  entrant public.results_entrants%ROWTYPE;
+  before_alias public.player_league_aliases%ROWTYPE;
+  after_alias public.player_league_aliases%ROWTYPE;
+  had_alias boolean;
+  clean_name text;
+  entrant_key text;
+  alias_key text;
+  mapped_id bigint;
+  league_name text;
+BEGIN
+  changes := '[]'::jsonb;
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('results-pro-league-aliases', 0));
+  -- The season's player already mapped to this member.
+  SELECT other.id INTO mapped_id
+  FROM public.results_entrants AS other
+  LEFT JOIN public.player_league_aliases AS alias
+    ON alias.league_key = 'shotgun_pro_league' AND alias.active
+   AND alias.league_player_key = public.normalize_player_alias_key(other.display_name)
+  WHERE other.edition_id = p_edition.id
+    AND COALESCE(other.discord_user_id, alias.discord_user_id) = p_member.discord_user_id
+  ORDER BY other.id
+  LIMIT 1;
+
+  IF mapped_id IS NOT NULL THEN
+    SELECT * INTO entrant FROM public.results_entrants WHERE id = mapped_id FOR UPDATE;
+  ELSE
+    SELECT alias.league_player_name INTO league_name
+    FROM public.player_league_aliases AS alias
+    WHERE alias.league_key = 'shotgun_pro_league' AND alias.active AND alias.discord_user_id = p_member.discord_user_id
+    ORDER BY alias.updated_at DESC, alias.league_player_key
+    LIMIT 1;
+    clean_name := btrim(pg_catalog.regexp_replace(COALESCE(league_name, p_member.display_name, ''), '\s+', ' ', 'g'));
+    clean_name := btrim(pg_catalog.regexp_replace(clean_name, '[[:cntrl:]]', '', 'g'));
+    alias_key := public.normalize_player_alias_key(clean_name);
+    IF clean_name = '' OR length(clean_name) > 64 OR alias_key = '' THEN
+      RAISE EXCEPTION '%''s server name cannot be a player name. Add the player by name, then map them.', COALESCE(p_member.username, 'This member')
+        USING ERRCODE = '22023';
+    END IF;
+    entrant_key := lower(pg_catalog.normalize(clean_name, 'NFKC'));
+
+    SELECT * INTO entrant FROM public.results_entrants AS known
+    WHERE known.edition_id = p_edition.id AND known.name_key = entrant_key
+    FOR UPDATE;
+    IF FOUND AND entrant.discord_user_id IS NOT NULL THEN
+      RAISE EXCEPTION '% in % is mapped to another Discord user.', entrant.display_name, p_edition.label USING ERRCODE = '55000';
+    END IF;
+
+    -- A server name's league alias: every Pro League season with the name links to the member.
+    IF league_name IS NULL THEN
+      SELECT * INTO before_alias FROM public.player_league_aliases AS alias
+      WHERE alias.league_key = 'shotgun_pro_league' AND alias.league_player_key = alias_key
+      FOR UPDATE;
+      had_alias := FOUND;
+      IF had_alias AND before_alias.active THEN
+        RAISE EXCEPTION 'The name % is mapped to another Discord user.', clean_name USING ERRCODE = '55000';
+      END IF;
+    END IF;
+
+    IF entrant.id IS NULL THEN
+      INSERT INTO public.results_entrants (edition_id, name_key, display_name, sort_order)
+      VALUES (
+        p_edition.id, entrant_key, clean_name,
+        (SELECT COALESCE(max(other.sort_order), 0) + 1 FROM public.results_entrants AS other
+         WHERE other.edition_id = p_edition.id)
+      )
+      RETURNING * INTO entrant;
+      changes := changes || private.results_change('results_entrants', entrant.id, NULL, to_jsonb(entrant));
+    END IF;
+
+    IF league_name IS NULL THEN
+      PERFORM private.results_check_pro_league_mapping(alias_key, p_member.discord_user_id);
+    END IF;
+    IF league_name IS NULL AND had_alias THEN
+      UPDATE public.player_league_aliases AS alias
+      SET guild_id = p_member.guild_id, discord_user_id = p_member.discord_user_id, active = true
+      WHERE alias.league_key = before_alias.league_key AND alias.league_player_key = before_alias.league_player_key
+      RETURNING * INTO after_alias;
+    ELSIF league_name IS NULL THEN
+      INSERT INTO public.player_league_aliases (league_key, league_player_name, guild_id, discord_user_id, active, source)
+      VALUES ('shotgun_pro_league', entrant.display_name, p_member.guild_id, p_member.discord_user_id, true, 'results_editor')
+      RETURNING * INTO after_alias;
+    END IF;
+    IF league_name IS NULL THEN
+      changes := changes || private.results_change('player_league_aliases', 0, CASE WHEN had_alias THEN to_jsonb(before_alias) END, to_jsonb(after_alias));
+    END IF;
+  END IF;
+
+  entrant_id := entrant.id;
 END;
 $$;
