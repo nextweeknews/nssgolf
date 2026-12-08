@@ -629,7 +629,7 @@ BEGIN
   IF pg_temp.winners()->'finalists' <> '["Test Novas"]'::jsonb THEN
     RAISE EXCEPTION 'the semifinal winner did not replace its opponent: %', pg_temp.winners();
   END IF;
-  PERFORM pg_temp.call(pg_temp.win_sql(comets, 'sf', true));
+  saved := pg_temp.call(pg_temp.win_sql(comets, 'sf', true));
   PERFORM pg_temp.refused(pg_temp.win_sql(comets, 'sf', true), '55000', 'the same winner twice');
 
   -- A team that has played the final keeps its semifinal win.
@@ -637,6 +637,11 @@ BEGIN
   VALUES (pg_temp.tid('season'), championship, (pg_temp.entry(championship, 'Ann Comet')).entrant_id, 'f-1', -9);
   PERFORM pg_temp.refused(pg_temp.win_sql(novas, 'sf', true), '55000', 'replace a finalist with final scores');
   PERFORM pg_temp.refused(pg_temp.win_sql(comets, 'sf', false), '55000', 'clear a finalist with final scores');
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_undo(%L)', saved->>'action_id'),
+    '55000', 'undo would withdraw a finalist with a scored final');
+  IF NOT (pg_temp.winners()->'finalists' ? 'Test Comets') THEN
+    RAISE EXCEPTION 'refused semifinal undo removed a finalist';
+  END IF;
 
   -- The final: one champion, from the semifinal winners.
   PERFORM pg_temp.call(pg_temp.win_sql(meteors, 'sf', true));

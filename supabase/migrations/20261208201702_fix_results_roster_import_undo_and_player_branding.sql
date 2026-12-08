@@ -625,6 +625,21 @@ BEGIN
           RETURNING to_jsonb(entrant) INTO restored_row;
         END IF;
       WHEN 'results_editions' THEN
+        -- Round scores can change without updating the edition version.
+        -- Enforce the same dependency as a semifinal edit for each finalist
+        -- that restoring the earlier settings would remove.
+        IF target.action_type = 'championship_winner' AND EXISTS (
+          SELECT 1
+          FROM public.results_stages AS stage
+          JOIN public.results_teams AS team ON team.edition_id = stage.edition_id
+          WHERE stage.edition_id = row_id AND stage.stage_key = 'championship' AND stage.deleted_at IS NULL
+            AND COALESCE(after_row #> '{settings,championship,finalists}', '[]'::jsonb) ? team.name
+            AND NOT (COALESCE(before_row #> '{settings,championship,finalists}', '[]'::jsonb) ? team.name)
+            AND (after_row #>> '{settings,championship,champion}' = team.name
+                 OR private.results_team_played_final(stage.id, team.id))
+        ) THEN
+          RAISE EXCEPTION 'A finalist has played the final. Clear its final scores and champion before undoing this semifinal.' USING ERRCODE = '55000';
+        END IF;
         UPDATE public.results_editions AS ed
         SET status = before_row->>'status',
             completed_at = (before_row->>'completed_at')::timestamp with time zone,
