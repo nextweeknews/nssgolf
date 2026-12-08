@@ -36,10 +36,8 @@ const {
 } = require("./super-league-standings");
 
 const token = process.env.DISCORD_BOT_TOKEN;
-const guildId = process.env.DISCORD_GUILD_ID;
-const adminRoleId = normalizeDiscordId(
-  process.env.DISCORD_ADMIN_ROLE_ID || "1069007873985740890"
-);
+const { discordServers } = require("./discord-servers");
+const servers = discordServers(process.env);
 const supabaseUrl = process.env.NSSGOLF_SUPABASE_URL || process.env.SUPABASE_URL;
 const supabaseServiceRoleKey =
   process.env.NSSGOLF_SUPABASE_SERVICE_ROLE_KEY ||
@@ -59,8 +57,6 @@ const leaderboardMessageAvatarUrl =
   process.env.NSSGOLF_GLOBAL_RANKS_AVATAR_URL ||
   "https://www.nssgolf.com/logos/golf.png";
 const recordsButtonTealColor = 0x2dd4bf;
-const globalRankRecordsLink =
-  "[View all Global Rank data at nssgolf.com](https://nssgolf.com/records.html?view=global-ranks)";
 
 const rankDisplayConfigs = {
   current_global_rank: {
@@ -97,9 +93,9 @@ const messageCommandOperations = {
 const signupCreateRoleOptionCount = 5;
 const signupManageRoleOptionCount = 4;
 
-if (!token || !guildId) {
+if (!token) {
   console.error(
-    "Missing DISCORD_BOT_TOKEN or DISCORD_GUILD_ID. Add them to .env before starting the global ranks bot."
+    "Missing DISCORD_BOT_TOKEN. Configure it before starting the bot."
   );
   process.exit(1);
 }
@@ -254,7 +250,7 @@ function applyRoleListChanges(existingRoleIds, { addRoleIds = [], removeRoleIds 
   return nextRoleIds;
 }
 
-function slashCommands() {
+function slashCommands(server) {
   const displayCommands = Object.values(rankDisplayConfigs).map((config) =>
     new SlashCommandBuilder()
       .setName(config.commandName)
@@ -437,14 +433,16 @@ function slashCommands() {
     .setDescription("Create or refresh the auto-updating Super League standings.")
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 
-  return [...displayCommands, ...setCommands, ...signupCommands, superLeagueCommand].map((command) => command.toJSON());
+  const commands = [...displayCommands, ...setCommands, ...signupCommands];
+  if (server.hasSuperLeague) commands.push(superLeagueCommand);
+  return commands.map((command) => command.toJSON());
 }
 
-async function registerSlashCommands() {
-  await client.application.commands.set(slashCommands(), guildId);
+async function registerSlashCommands(server) {
+  await client.application.commands.set(slashCommands(server), server.guildId);
 }
 
-function memberIsRankAdmin(member) {
+function memberIsRankAdmin(server, member) {
   if (!member) {
     return false;
   }
@@ -461,15 +459,15 @@ function memberIsRankAdmin(member) {
     } catch {}
   }
 
-  if (!adminRoleId) {
+  if (!server.adminRoleId) {
     return false;
   }
 
-  if (member.roles?.cache?.has(adminRoleId)) {
+  if (member.roles?.cache?.has(server.adminRoleId)) {
     return true;
   }
 
-  return Array.isArray(member.roles) && member.roles.includes(adminRoleId);
+  return Array.isArray(member.roles) && member.roles.includes(server.adminRoleId);
 }
 
 function displayNameForMemberRow(member) {
@@ -586,9 +584,9 @@ function formatRoleList(roleIds) {
     : "none";
 }
 
-async function upsertDiscordMember(guildMember) {
-  if (!guildMember?.guild?.id || !guildMember?.user?.id) {
-    return;
+async function upsertDiscordMember(server, guildMember) {
+  if (guildMember?.guild?.id !== server.guildId || !guildMember?.user?.id) {
+    throw new Error("Member does not belong to the selected Discord server.");
   }
 
   const row = {
@@ -608,7 +606,7 @@ async function upsertDiscordMember(guildMember) {
   };
 
   const { error } = await supabase
-    .from("discord_guild_members")
+    .from(server.membersTable)
     .upsert(row, { onConflict: "guild_id,discord_user_id" });
 
   if (error) {
@@ -616,16 +614,16 @@ async function upsertDiscordMember(guildMember) {
   }
 }
 
-async function fetchGuildMember(discordUserId) {
-  const guild = await client.guilds.fetch(guildId);
+async function fetchGuildMember(server, discordUserId) {
+  const guild = await client.guilds.fetch(server.guildId);
   return guild.members.fetch(discordUserId);
 }
 
-async function loadSignupEventByName(name) {
+async function loadSignupEventByName(server, name) {
   const { data, error } = await supabase
     .from("events")
     .select("id,guild_id,name,required_role_id,deadline_at,created_by_discord_user_id,created_at,updated_at")
-    .eq("guild_id", guildId)
+    .eq("guild_id", server.guildId)
     .eq("name_key", eventNameKey(name))
     .maybeSingle();
 
@@ -636,11 +634,11 @@ async function loadSignupEventByName(name) {
   return data || null;
 }
 
-async function loadSignupEventById(eventId) {
+async function loadSignupEventById(server, eventId) {
   const { data, error } = await supabase
     .from("events")
     .select("id,guild_id,name,required_role_id,deadline_at,created_by_discord_user_id,created_at,updated_at")
-    .eq("guild_id", guildId)
+    .eq("guild_id", server.guildId)
     .eq("id", eventId)
     .maybeSingle();
 
@@ -651,11 +649,11 @@ async function loadSignupEventById(eventId) {
   return data || null;
 }
 
-async function createSignupEvent({ name, requiredRoleIds = [], deadlineAt, createdByDiscordUserId }) {
+async function createSignupEvent(server, { name, requiredRoleIds = [], deadlineAt, createdByDiscordUserId }) {
   const { data, error } = await supabase
     .from("events")
     .insert({
-      guild_id: guildId,
+      guild_id: server.guildId,
       name,
       required_role_id: requiredRoleIds[0] || null,
       deadline_at: deadlineAt,
@@ -689,7 +687,7 @@ async function loadRequiredRoleIds(eventId) {
   return (data || []).map((row) => normalizeDiscordId(row.role_id)).filter(Boolean);
 }
 
-async function addRequiredRole(event, roleId) {
+async function addRequiredRole(server, event, roleId) {
   const cleanRoleId = normalizeDiscordId(roleId);
   if (!cleanRoleId) {
     throw new Error("Choose a valid required role.");
@@ -700,7 +698,7 @@ async function addRequiredRole(event, roleId) {
     .upsert(
       {
         event_id: event.id,
-        guild_id: guildId,
+        guild_id: server.guildId,
         role_id: cleanRoleId,
       },
       { onConflict: "event_id,role_id" }
@@ -722,10 +720,10 @@ async function clearRequiredRoles(event) {
   }
 }
 
-async function replaceRequiredRoles(event, roleIds) {
+async function replaceRequiredRoles(server, event, roleIds) {
   await clearRequiredRoles(event);
   for (const roleId of roleIds) {
-    await addRequiredRole(event, roleId);
+    await addRequiredRole(server, event, roleId);
   }
 }
 
@@ -743,7 +741,7 @@ async function loadBlockedRoleIds(eventId) {
   return (data || []).map((row) => normalizeDiscordId(row.role_id)).filter(Boolean);
 }
 
-async function addBlockedRole(event, roleId) {
+async function addBlockedRole(server, event, roleId) {
   const cleanRoleId = normalizeDiscordId(roleId);
   if (!cleanRoleId) {
     throw new Error("Choose a valid blocked role.");
@@ -754,7 +752,7 @@ async function addBlockedRole(event, roleId) {
     .upsert(
       {
         event_id: event.id,
-        guild_id: guildId,
+        guild_id: server.guildId,
         role_id: cleanRoleId,
       },
       { onConflict: "event_id,role_id" }
@@ -793,18 +791,18 @@ async function clearBlockedRoles(event) {
   }
 }
 
-async function replaceBlockedRoles(event, roleIds) {
+async function replaceBlockedRoles(server, event, roleIds) {
   await clearBlockedRoles(event);
   for (const roleId of roleIds) {
-    await addBlockedRole(event, roleId);
+    await addBlockedRole(server, event, roleId);
   }
 }
 
-async function updateSignupEvent(event, updates) {
+async function updateSignupEvent(server, event, updates) {
   const { data, error } = await supabase
     .from("events")
     .update(updates)
-    .eq("guild_id", guildId)
+    .eq("guild_id", server.guildId)
     .eq("id", event.id)
     .select("id,guild_id,name,required_role_id,deadline_at,created_by_discord_user_id,created_at,updated_at")
     .single();
@@ -820,11 +818,11 @@ async function updateSignupEvent(event, updates) {
   return data;
 }
 
-async function deleteSignupEvent(event) {
+async function deleteSignupEvent(server, event) {
   const { error } = await supabase
     .from("events")
     .delete()
-    .eq("guild_id", guildId)
+    .eq("guild_id", server.guildId)
     .eq("id", event.id);
 
   if (error) {
@@ -861,13 +859,13 @@ async function loadSignupRow(eventId, discordUserId) {
   return data || null;
 }
 
-async function insertSignupRow(event, guildMember) {
+async function insertSignupRow(server, event, guildMember) {
   const { error } = await supabase
     .from("event_signups")
     .insert({
       event_id: event.id,
       event_name: event.name,
-      guild_id: guildId,
+      guild_id: server.guildId,
       discord_user_id: guildMember.user.id,
       username: guildMember.user.username,
       display_name: guildMember.displayName || guildMember.user.username,
@@ -897,9 +895,9 @@ async function deleteSignupRow(eventId, discordUserId) {
   return (data || []).length > 0;
 }
 
-async function loadSettingsByDiscordId(discordUserId) {
+async function loadSettingsByDiscordId(server, discordUserId) {
   const { data, error } = await supabase
-    .from("player_settings")
+    .from(server.ranksTable)
     .select("discord_user_id,current_global_rank,max_global_rank_no_cs,max_global_rank_cs")
     .eq("discord_user_id", discordUserId)
     .maybeSingle();
@@ -925,25 +923,25 @@ async function loadProfileUserIdByDiscordId(discordUserId) {
   return data?.user_id || "";
 }
 
-async function ensureSettingsRow(discordUserId) {
-  const existingSettings = await loadSettingsByDiscordId(discordUserId);
+async function ensureSettingsRow(server, discordUserId) {
+  const existingSettings = await loadSettingsByDiscordId(server, discordUserId);
   if (existingSettings) {
     return existingSettings;
   }
 
-  const userId = await loadProfileUserIdByDiscordId(discordUserId);
+  const identity = { discord_user_id: discordUserId };
+  if (server.ranksTable === "player_settings") {
+    identity.user_id = (await loadProfileUserIdByDiscordId(discordUserId)) || null;
+  }
   const { data, error } = await supabase
-    .from("player_settings")
-    .insert({
-      user_id: userId || null,
-      discord_user_id: discordUserId,
-    })
+    .from(server.ranksTable)
+    .insert(identity)
     .select("discord_user_id,current_global_rank,max_global_rank_no_cs,max_global_rank_cs")
     .single();
 
   if (error) {
     if (error.code === "23505") {
-      return loadSettingsByDiscordId(discordUserId);
+      return loadSettingsByDiscordId(server, discordUserId);
     }
 
     throwSupabaseError("Player settings creation failed", error);
@@ -952,7 +950,7 @@ async function ensureSettingsRow(discordUserId) {
   return data;
 }
 
-async function saveSettings(discordUserId, settings) {
+async function saveSettings(server, discordUserId, settings) {
   const payload = {
     current_global_rank: settings.current_global_rank,
     max_global_rank_no_cs: settings.max_global_rank_no_cs,
@@ -960,7 +958,7 @@ async function saveSettings(discordUserId, settings) {
   };
 
   const { data, error } = await supabase
-    .from("player_settings")
+    .from(server.ranksTable)
     .update(payload)
     .eq("discord_user_id", discordUserId)
     .select("discord_user_id,current_global_rank,max_global_rank_no_cs,max_global_rank_cs")
@@ -1056,17 +1054,17 @@ async function rankForOperation(existingSettings, operation, rankText) {
   );
 }
 
-async function applyPlayerRankOperation(discordUserId, operation, rankText) {
-  const settings = await ensureSettingsRow(discordUserId);
+async function applyPlayerRankOperation(server, discordUserId, operation, rankText) {
+  const settings = await ensureSettingsRow(server, discordUserId);
   const rankValue = await rankForOperation(settings, operation, rankText);
   const updateResult = applyRankUpdate(settings, operation, rankValue);
-  await saveSettings(discordUserId, updateResult.settings);
+  await saveSettings(server, discordUserId, updateResult.settings);
   return updateResult;
 }
 
-async function loadHiddenRankDiscordIds(rankKey) {
+async function loadHiddenRankDiscordIds(server, rankKey) {
   const { data, error } = await supabase
-    .from("player_global_rank_moderation")
+    .from(server.moderationTable)
     .select("discord_user_id")
     .eq("rank_key", rankKey);
 
@@ -1081,11 +1079,11 @@ async function loadHiddenRankDiscordIds(rankKey) {
   );
 }
 
-async function loadRankRows(rankKey, rankOrder) {
+async function loadRankRows(server, rankKey, rankOrder) {
   const [hiddenDiscordIds, settingsResponse] = await Promise.all([
-    loadHiddenRankDiscordIds(rankKey),
+    loadHiddenRankDiscordIds(server, rankKey),
     supabase
-      .from("player_settings")
+      .from(server.ranksTable)
       .select(`discord_user_id,${rankKey}`)
       .not(rankKey, "is", null),
   ]);
@@ -1111,9 +1109,9 @@ async function loadRankRows(rankKey, rankOrder) {
     }
 
     const { data, error } = await supabase
-      .from("discord_guild_members")
+      .from(server.membersTable)
       .select("discord_user_id,username,display_name,is_current_member")
-      .eq("guild_id", guildId)
+      .eq("guild_id", server.guildId)
       .in("discord_user_id", idChunk);
 
     if (error) {
@@ -1162,17 +1160,17 @@ function chunkRankSections(sections, maxLength = 3800) {
   return chunks.length ? chunks : ["_No players listed yet._"];
 }
 
-function appendGlobalRanksLink(description) {
-  return `${description}\n\n${globalRankRecordsLink}`;
+function appendGlobalRanksLink(server, description) {
+  return `${description}\n\n[View all Global Rank data at nssgolf.com](${server.recordsUrl})`;
 }
 
-async function buildRankEmbeds(rankKey) {
+async function buildRankEmbeds(server, rankKey) {
   const config = rankDisplayConfigs[rankKey];
   if (!config) {
     throw new Error(`Unknown rank display key: ${rankKey}`);
   }
 
-  const rows = await loadRankRows(rankKey, config.rankOrder);
+  const rows = await loadRankRows(server, rankKey, config.rankOrder);
   const rankValues = orderRankValuesDescending(
     rows.map((row) => row.rank),
     config.rankOrder
@@ -1196,17 +1194,17 @@ async function buildRankEmbeds(rankKey) {
     return new EmbedBuilder()
       .setTitle(title)
       .setColor(recordsButtonTealColor)
-      .setDescription(appendGlobalRanksLink(description))
+      .setDescription(appendGlobalRanksLink(server, description))
       .setFooter({ text: GLOBAL_RANK_FIELD_LABELS[rankKey] })
       .setTimestamp(new Date());
   });
 }
 
-async function loadDisplayRow(channelId, rankKey) {
+async function loadDisplayRow(server, channelId, rankKey) {
   const { data, error } = await supabase
     .from("discord_global_rank_display_messages")
     .select("guild_id,channel_id,rank_key,webhook_id,webhook_token,message_id")
-    .eq("guild_id", guildId)
+    .eq("guild_id", server.guildId)
     .eq("channel_id", channelId)
     .eq("rank_key", rankKey)
     .maybeSingle();
@@ -1346,9 +1344,9 @@ async function ensureWebhook(channel) {
   });
 }
 
-async function createOrUpdateDisplay(channel, rankKey, createdByDiscordUserId) {
-  const embeds = await buildRankEmbeds(rankKey);
-  const existingRow = await loadDisplayRow(channel.id, rankKey);
+async function createOrUpdateDisplay(server, channel, rankKey, createdByDiscordUserId) {
+  const embeds = await buildRankEmbeds(server, rankKey);
+  const existingRow = await loadDisplayRow(server, channel.id, rankKey);
 
   if (existingRow) {
     try {
@@ -1377,7 +1375,7 @@ async function createOrUpdateDisplay(channel, rankKey, createdByDiscordUserId) {
   });
 
   await saveDisplayRow({
-    guild_id: guildId,
+    guild_id: server.guildId,
     channel_id: channel.id,
     rank_key: rankKey,
     webhook_id: webhook.id,
@@ -1389,7 +1387,7 @@ async function createOrUpdateDisplay(channel, rankKey, createdByDiscordUserId) {
   return { action: existingRow ? "recreated" : "created", messageId: message.id };
 }
 
-async function loadDisplayRowsForFields(rankKeys) {
+async function loadDisplayRowsForFields(server, rankKeys) {
   const cleanRankKeys = [...new Set(rankKeys.filter((rankKey) => rankDisplayConfigs[rankKey]))];
   if (!cleanRankKeys.length) {
     return [];
@@ -1398,7 +1396,7 @@ async function loadDisplayRowsForFields(rankKeys) {
   const { data, error } = await supabase
     .from("discord_global_rank_display_messages")
     .select("guild_id,channel_id,rank_key,webhook_id,webhook_token,message_id")
-    .eq("guild_id", guildId)
+    .eq("guild_id", server.guildId)
     .in("rank_key", cleanRankKeys);
 
   if (error) {
@@ -1408,12 +1406,12 @@ async function loadDisplayRowsForFields(rankKeys) {
   return data || [];
 }
 
-async function refreshDisplaysForFields(rankKeys) {
-  const rows = await loadDisplayRowsForFields(rankKeys);
+async function refreshDisplaysForFields(server, rankKeys) {
+  const rows = await loadDisplayRowsForFields(server, rankKeys);
 
   for (const row of rows) {
     try {
-      const embeds = await buildRankEmbeds(row.rank_key);
+      const embeds = await buildRankEmbeds(server, row.rank_key);
       await editDisplayRow(row, embeds);
     } catch (error) {
       console.warn(`Unable to refresh rank display ${row.message_id}.`, error);
@@ -1423,34 +1421,35 @@ async function refreshDisplaysForFields(rankKeys) {
 
 const displayRefreshTimers = new Map();
 
-function scheduleDisplayRefreshForField(rankKey) {
-  if (!rankDisplayConfigs[rankKey] || displayRefreshTimers.has(rankKey)) {
+function scheduleDisplayRefreshForField(server, rankKey) {
+  const timerKey = `${server.guildId}:${rankKey}`;
+  if (!rankDisplayConfigs[rankKey] || displayRefreshTimers.has(timerKey)) {
     return;
   }
 
   const timer = setTimeout(() => {
-    displayRefreshTimers.delete(rankKey);
-    void refreshDisplaysForFields([rankKey]).catch((error) => {
+    displayRefreshTimers.delete(timerKey);
+    void refreshDisplaysForFields(server, [rankKey]).catch((error) => {
       console.warn(`Unable to refresh ${rankKey} display after moderation change.`, error);
     });
   }, 300);
 
-  displayRefreshTimers.set(rankKey, timer);
+  displayRefreshTimers.set(timerKey, timer);
 }
 
 function rankKeyFromModerationPayload(payload) {
   return payload?.new?.rank_key || payload?.old?.rank_key || "";
 }
 
-function subscribeGlobalRankModerationChanges() {
+function subscribeGlobalRankModerationChanges(server) {
   return supabase
-    .channel("global-rank-moderation-changes")
+    .channel(`rank-moderation-${server.guildId}`)
     .on(
       "postgres_changes",
       {
         event: "*",
         schema: "public",
-        table: "player_global_rank_moderation",
+        table: server.moderationTable,
       },
       (payload) => {
         const rankKey = rankKeyFromModerationPayload(payload);
@@ -1458,7 +1457,7 @@ function subscribeGlobalRankModerationChanges() {
           return;
         }
 
-        scheduleDisplayRefreshForField(rankKey);
+        scheduleDisplayRefreshForField(server, rankKey);
       }
     )
     .subscribe((status, error) => {
@@ -1475,9 +1474,9 @@ function signupEventIdFromPayload(payload) {
   return payload?.new?.event_id || payload?.old?.event_id || "";
 }
 
-function subscribeSignupChanges() {
+function subscribeSignupChanges(server) {
   return supabase
-    .channel("event-signup-changes")
+    .channel(`event-signups-${server.guildId}`)
     .on(
       "postgres_changes",
       {
@@ -1486,12 +1485,14 @@ function subscribeSignupChanges() {
         table: "event_signups",
       },
       (payload) => {
+        const changedGuild = payload.new?.guild_id || payload.old?.guild_id;
+        if (changedGuild && changedGuild !== server.guildId) return;
         const eventId = signupEventIdFromPayload(payload);
         if (!eventId) {
           return;
         }
 
-        scheduleSignupDisplayRefresh(eventId);
+        scheduleSignupDisplayRefresh(server, eventId);
       }
     )
     .subscribe((status, error) => {
@@ -1549,11 +1550,11 @@ async function signupMessagePayload(event) {
   };
 }
 
-async function loadSignupDisplayRow(channelId, eventId) {
+async function loadSignupDisplayRow(server, channelId, eventId) {
   const { data, error } = await supabase
     .from("event_signup_display_messages")
     .select("event_id,guild_id,channel_id,message_id,created_by_discord_user_id")
-    .eq("guild_id", guildId)
+    .eq("guild_id", server.guildId)
     .eq("channel_id", channelId)
     .eq("event_id", eventId)
     .maybeSingle();
@@ -1565,11 +1566,11 @@ async function loadSignupDisplayRow(channelId, eventId) {
   return data || null;
 }
 
-async function loadSignupDisplayRows(eventId) {
+async function loadSignupDisplayRows(server, eventId) {
   const { data, error } = await supabase
     .from("event_signup_display_messages")
     .select("event_id,guild_id,channel_id,message_id,created_by_discord_user_id")
-    .eq("guild_id", guildId)
+    .eq("guild_id", server.guildId)
     .eq("event_id", eventId);
 
   if (error) {
@@ -1601,36 +1602,36 @@ async function deleteSignupDisplayRow(row) {
   }
 }
 
-async function fetchSignupDisplayMessage(row) {
+async function fetchSignupDisplayMessage(server, row) {
   const channel = await client.channels.fetch(row.channel_id);
-  if (!channel || typeof channel.messages?.fetch !== "function") {
+  if (!channel || channel.guildId !== server.guildId || typeof channel.messages?.fetch !== "function") {
     throw new Error("Signup display channel is no longer a readable text channel.");
   }
 
   return channel.messages.fetch(row.message_id);
 }
 
-async function deleteSignupDisplayMessage(row) {
-  const message = await fetchSignupDisplayMessage(row);
+async function deleteSignupDisplayMessage(server, row) {
+  const message = await fetchSignupDisplayMessage(server, row);
   await message.delete();
 }
 
-async function editSignupDisplayRow(row, event) {
-  const message = await fetchSignupDisplayMessage(row);
+async function editSignupDisplayRow(server, row, event) {
+  const message = await fetchSignupDisplayMessage(server, row);
   await message.edit(await signupMessagePayload(event));
 }
 
-async function createOrUpdateSignupDisplay(channel, event, createdByDiscordUserId, initialMessage) {
+async function createOrUpdateSignupDisplay(server, channel, event, createdByDiscordUserId, initialMessage) {
   if (!channel || typeof channel.send !== "function") {
     throw new Error("Use this command in a server text channel where the bot can send messages.");
   }
 
   assertSignupDisplayPermissions(channel);
-  const existingRow = await loadSignupDisplayRow(channel.id, event.id);
+  const existingRow = await loadSignupDisplayRow(server, channel.id, event.id);
 
   if (existingRow) {
     try {
-      await deleteSignupDisplayMessage(existingRow);
+      await deleteSignupDisplayMessage(server, existingRow);
     } catch (error) {
       console.warn(
         `Unable to delete existing signup display ${existingRow.message_id}; creating a replacement.`,
@@ -1644,7 +1645,7 @@ async function createOrUpdateSignupDisplay(channel, event, createdByDiscordUserI
   const message = initialMessage || (await channel.send(await signupMessagePayload(event)));
   await saveSignupDisplayRow({
     event_id: event.id,
-    guild_id: guildId,
+    guild_id: server.guildId,
     channel_id: channel.id,
     message_id: message.id,
     created_by_discord_user_id: createdByDiscordUserId,
@@ -1653,27 +1654,27 @@ async function createOrUpdateSignupDisplay(channel, event, createdByDiscordUserI
   return { action: existingRow ? "recreated" : "created", messageId: message.id };
 }
 
-async function refreshSignupDisplaysForEvent(eventId) {
-  const event = await loadSignupEventById(eventId);
+async function refreshSignupDisplaysForEvent(server, eventId) {
+  const event = await loadSignupEventById(server, eventId);
   if (!event) {
     return;
   }
 
-  const rows = await loadSignupDisplayRows(event.id);
+  const rows = await loadSignupDisplayRows(server, event.id);
   for (const row of rows) {
     try {
-      await editSignupDisplayRow(row, event);
+      await editSignupDisplayRow(server, row, event);
     } catch (error) {
       console.warn(`Unable to refresh signup display ${row.message_id}.`, error);
     }
   }
 }
 
-async function deleteSignupDisplaysForEvent(eventId) {
-  const rows = await loadSignupDisplayRows(eventId);
+async function deleteSignupDisplaysForEvent(server, eventId) {
+  const rows = await loadSignupDisplayRows(server, eventId);
   for (const row of rows) {
     try {
-      await deleteSignupDisplayMessage(row);
+      await deleteSignupDisplayMessage(server, row);
     } catch (error) {
       console.warn(`Unable to delete signup display ${row.message_id}.`, error);
     }
@@ -1684,19 +1685,20 @@ async function deleteSignupDisplaysForEvent(eventId) {
 
 const signupDisplayRefreshTimers = new Map();
 
-function scheduleSignupDisplayRefresh(eventId) {
-  if (!eventId || signupDisplayRefreshTimers.has(eventId)) {
+function scheduleSignupDisplayRefresh(server, eventId) {
+  const timerKey = `${server.guildId}:${eventId}`;
+  if (!eventId || signupDisplayRefreshTimers.has(timerKey)) {
     return;
   }
 
   const timer = setTimeout(() => {
-    signupDisplayRefreshTimers.delete(eventId);
-    void refreshSignupDisplaysForEvent(eventId).catch((error) => {
+    signupDisplayRefreshTimers.delete(timerKey);
+    void refreshSignupDisplaysForEvent(server, eventId).catch((error) => {
       console.warn(`Unable to refresh signup displays for ${eventId}.`, error);
     });
   }, 300);
 
-  signupDisplayRefreshTimers.set(eventId, timer);
+  signupDisplayRefreshTimers.set(timerKey, timer);
 }
 
 function signupButtonParts(customId) {
@@ -1711,8 +1713,8 @@ function signupButtonParts(customId) {
   };
 }
 
-async function handleSignupCreateInteraction(interaction) {
-  if (!memberIsRankAdmin(interaction.member)) {
+async function handleSignupCreateInteraction(server, interaction) {
+  if (!memberIsRankAdmin(server, interaction.member)) {
     await interaction.reply({
       content: "Only server admins can create signup events.",
       ephemeral: true,
@@ -1741,18 +1743,18 @@ async function handleSignupCreateInteraction(interaction) {
   }
 
   await interaction.deferReply({ ephemeral: true });
-  const event = await createSignupEvent({
+  const event = await createSignupEvent(server, {
     name,
     requiredRoleIds,
     deadlineAt,
     createdByDiscordUserId: interaction.user.id,
   });
   for (const roleId of requiredRoleIds) {
-    await addRequiredRole(event, roleId);
+    await addRequiredRole(server, event, roleId);
   }
 
   for (const roleId of blockedRoleIds) {
-    await addBlockedRole(event, roleId);
+    await addBlockedRole(server, event, roleId);
   }
 
   const details = [
@@ -1768,8 +1770,8 @@ async function handleSignupCreateInteraction(interaction) {
   });
 }
 
-async function handleSignupDisplayInteraction(interaction) {
-  if (!memberIsRankAdmin(interaction.member)) {
+async function handleSignupDisplayInteraction(server, interaction) {
+  if (!memberIsRankAdmin(server, interaction.member)) {
     await interaction.reply({
       content: "Only server admins can post signup displays.",
       ephemeral: true,
@@ -1779,14 +1781,14 @@ async function handleSignupDisplayInteraction(interaction) {
 
   assertSignupDisplayPermissions(interaction.channel);
   await interaction.deferReply();
-  const event = await loadSignupEventByName(interaction.options.getString("event_name", true));
+  const event = await loadSignupEventByName(server, interaction.options.getString("event_name", true));
   if (!event) {
     await interaction.editReply("No signup event with that name exists.");
     return;
   }
 
   const message = await interaction.editReply(await signupMessagePayload(event));
-  await createOrUpdateSignupDisplay(
+  await createOrUpdateSignupDisplay(server,
     interaction.channel,
     event,
     interaction.user.id,
@@ -1794,8 +1796,8 @@ async function handleSignupDisplayInteraction(interaction) {
   );
 }
 
-async function handleSignupAddInteraction(interaction) {
-  if (!memberIsRankAdmin(interaction.member)) {
+async function handleSignupAddInteraction(server, interaction) {
+  if (!memberIsRankAdmin(server, interaction.member)) {
     await interaction.reply({
       content: "Only server admins can manually add signups.",
       ephemeral: true,
@@ -1813,16 +1815,16 @@ async function handleSignupAddInteraction(interaction) {
   }
 
   await interaction.deferReply({ ephemeral: true });
-  const event = await loadSignupEventByName(interaction.options.getString("event_name", true));
+  const event = await loadSignupEventByName(server, interaction.options.getString("event_name", true));
   if (!event) {
     await interaction.editReply("No signup event with that name exists.");
     return;
   }
 
-  const targetMember = await fetchGuildMember(targetUser.id);
-  await upsertDiscordMember(targetMember);
-  await insertSignupRow(event, targetMember);
-  await refreshSignupDisplaysForEvent(event.id);
+  const targetMember = await fetchGuildMember(server, targetUser.id);
+  await upsertDiscordMember(server, targetMember);
+  await insertSignupRow(server, event, targetMember);
+  await refreshSignupDisplaysForEvent(server, event.id);
 
   await interaction.editReply({
     content: `Added ${escapedDisplayName(targetMember.displayName || targetUser.username)} to **${escapedDisplayName(event.name)}**.`,
@@ -1830,8 +1832,8 @@ async function handleSignupAddInteraction(interaction) {
   });
 }
 
-async function handleSignupRemoveInteraction(interaction) {
-  if (!memberIsRankAdmin(interaction.member)) {
+async function handleSignupRemoveInteraction(server, interaction) {
+  if (!memberIsRankAdmin(server, interaction.member)) {
     await interaction.reply({
       content: "Only server admins can manually remove signups.",
       ephemeral: true,
@@ -1841,7 +1843,7 @@ async function handleSignupRemoveInteraction(interaction) {
 
   const targetUser = interaction.options.getUser("player", true);
   await interaction.deferReply({ ephemeral: true });
-  const event = await loadSignupEventByName(interaction.options.getString("event_name", true));
+  const event = await loadSignupEventByName(server, interaction.options.getString("event_name", true));
   if (!event) {
     await interaction.editReply("No signup event with that name exists.");
     return;
@@ -1853,15 +1855,15 @@ async function handleSignupRemoveInteraction(interaction) {
     return;
   }
 
-  await refreshSignupDisplaysForEvent(event.id);
+  await refreshSignupDisplaysForEvent(server, event.id);
   await interaction.editReply({
     content: `Removed ${escapedDisplayName(targetUser.username)} from **${escapedDisplayName(event.name)}**.`,
     allowedMentions: { parse: [] },
   });
 }
 
-async function handleSignupDeleteInteraction(interaction) {
-  if (!memberIsRankAdmin(interaction.member)) {
+async function handleSignupDeleteInteraction(server, interaction) {
+  if (!memberIsRankAdmin(server, interaction.member)) {
     await interaction.reply({
       content: "Only server admins can delete signup events.",
       ephemeral: true,
@@ -1870,22 +1872,22 @@ async function handleSignupDeleteInteraction(interaction) {
   }
 
   await interaction.deferReply({ ephemeral: true });
-  const event = await loadSignupEventByName(interaction.options.getString("event_name", true));
+  const event = await loadSignupEventByName(server, interaction.options.getString("event_name", true));
   if (!event) {
     await interaction.editReply("No signup event with that name exists.");
     return;
   }
 
-  await deleteSignupDisplaysForEvent(event.id);
-  await deleteSignupEvent(event);
+  await deleteSignupDisplaysForEvent(server, event.id);
+  await deleteSignupEvent(server, event);
   await interaction.editReply({
     content: `Deleted signup event **${escapedDisplayName(event.name)}** and its signups.`,
     allowedMentions: { parse: [] },
   });
 }
 
-async function handleSignupManageInteraction(interaction) {
-  if (!memberIsRankAdmin(interaction.member)) {
+async function handleSignupManageInteraction(server, interaction) {
+  if (!memberIsRankAdmin(server, interaction.member)) {
     await interaction.reply({
       content: "Only server admins can manage signup events.",
       ephemeral: true,
@@ -1962,7 +1964,7 @@ async function handleSignupManageInteraction(interaction) {
   }
 
   await interaction.deferReply({ ephemeral: true });
-  const event = await loadSignupEventByName(interaction.options.getString("event_name", true));
+  const event = await loadSignupEventByName(server, interaction.options.getString("event_name", true));
   if (!event) {
     await interaction.editReply("No signup event with that name exists.");
     return;
@@ -2016,14 +2018,14 @@ async function handleSignupManageInteraction(interaction) {
   }
 
   const updatedEvent = Object.keys(updates).length
-    ? await updateSignupEvent(event, updates)
+    ? await updateSignupEvent(server, event, updates)
     : event;
   if (requiredRolesChanged) {
-    await replaceRequiredRoles(updatedEvent, finalRequiredRoleIds);
+    await replaceRequiredRoles(server, updatedEvent, finalRequiredRoleIds);
   }
 
   if (blockedRolesChanged) {
-    await replaceBlockedRoles(updatedEvent, finalBlockedRoleIds);
+    await replaceBlockedRoles(server, updatedEvent, finalBlockedRoleIds);
   }
 
   const details = [
@@ -2039,24 +2041,24 @@ async function handleSignupManageInteraction(interaction) {
     content: details.join("\n"),
     allowedMentions: { parse: [] },
   });
-  await refreshSignupDisplaysForEvent(updatedEvent.id);
+  await refreshSignupDisplaysForEvent(server, updatedEvent.id);
 }
 
-async function handleSignupButtonInteraction(interaction) {
+async function handleSignupButtonInteraction(server, interaction) {
   const button = signupButtonParts(interaction.customId);
-  if (!button || interaction.guildId !== guildId) {
+  if (!button || interaction.guildId !== server.guildId) {
     return;
   }
 
   await interaction.deferReply({ ephemeral: true });
-  const event = await loadSignupEventById(button.eventId);
+  const event = await loadSignupEventById(server, button.eventId);
   if (!event) {
     await interaction.editReply("This signup event no longer exists.");
     return;
   }
 
   if (signupDeadlineHasPassed(event)) {
-    await refreshSignupDisplaysForEvent(event.id);
+    await refreshSignupDisplaysForEvent(server, event.id);
     const content =
       button.action === "leave"
         ? "Signups are closed. To remove yourself, contact an Admin."
@@ -2065,8 +2067,8 @@ async function handleSignupButtonInteraction(interaction) {
     return;
   }
 
-  const guildMember = await fetchGuildMember(interaction.user.id);
-  await upsertDiscordMember(guildMember);
+  const guildMember = await fetchGuildMember(server, interaction.user.id);
+  await upsertDiscordMember(server, guildMember);
 
   if (button.action === "join") {
     const blockedRoleIds = await loadBlockedRoleIds(event.id);
@@ -2099,8 +2101,8 @@ async function handleSignupButtonInteraction(interaction) {
       return;
     }
 
-    await insertSignupRow(event, guildMember);
-    await refreshSignupDisplaysForEvent(event.id);
+    await insertSignupRow(server, event, guildMember);
+    await refreshSignupDisplaysForEvent(server, event.id);
     await interaction.editReply("You're signed up.");
     return;
   }
@@ -2111,12 +2113,12 @@ async function handleSignupButtonInteraction(interaction) {
     return;
   }
 
-  await refreshSignupDisplaysForEvent(event.id);
+  await refreshSignupDisplaysForEvent(server, event.id);
   await interaction.editReply("Removed your signup.");
 }
 
-async function handleDisplayInteraction(interaction, rankKey) {
-  if (!memberIsRankAdmin(interaction.member)) {
+async function handleDisplayInteraction(server, interaction, rankKey) {
+  if (!memberIsRankAdmin(server, interaction.member)) {
     await interaction.reply({
       content: "Only server admins can use this command.",
       ephemeral: true,
@@ -2126,6 +2128,7 @@ async function handleDisplayInteraction(interaction, rankKey) {
 
   await interaction.deferReply({ ephemeral: true });
   const result = await createOrUpdateDisplay(
+    server,
     interaction.channel,
     rankKey,
     interaction.user.id
@@ -2212,8 +2215,9 @@ async function createOrUpdateSuperLeagueDisplay(channel) {
   return { action: "created", messageId: message.id };
 }
 
-async function refreshSuperLeagueDisplay() {
+async function refreshSuperLeagueDisplay(server) {
   const channel = await client.channels.fetch(superLeagueStandingsChannelId);
+  if (channel?.guildId !== server.guildId) throw new Error("Standings channel belongs to another server.");
   const message = await findSuperLeagueDisplayMessage(channel);
   if (!message) {
     console.warn("Super League auto-refresh skipped because no persistent display message exists.");
@@ -2226,26 +2230,26 @@ async function refreshSuperLeagueDisplay() {
 
 let superLeagueRefreshPending = false;
 
-function scheduleSuperLeagueRefresh() {
+function scheduleSuperLeagueRefresh(server) {
   if (superLeagueRefreshPending) {
     return;
   }
 
   superLeagueRefreshPending = true;
-  void queueSuperLeagueDisplayOperation(refreshSuperLeagueDisplay)
+  void queueSuperLeagueDisplayOperation(() => refreshSuperLeagueDisplay(server))
     .catch((error) => console.warn("Unable to refresh the Super League display.", error))
     .finally(() => {
       superLeagueRefreshPending = false;
     });
 }
 
-function startSuperLeagueRefresh() {
-  scheduleSuperLeagueRefresh();
-  setInterval(scheduleSuperLeagueRefresh, superLeagueRefreshIntervalMs);
+function startSuperLeagueRefresh(server) {
+  scheduleSuperLeagueRefresh(server);
+  setInterval(() => scheduleSuperLeagueRefresh(server), superLeagueRefreshIntervalMs);
 }
 
-async function handleSuperLeagueDisplayInteraction(interaction) {
-  if (!memberIsRankAdmin(interaction.member)) {
+async function handleSuperLeagueDisplayInteraction(server, interaction) {
+  if (!memberIsRankAdmin(server, interaction.member)) {
     await interaction.reply({
       content: "Only server admins can use this command.",
       ephemeral: true,
@@ -2268,8 +2272,8 @@ async function handleSuperLeagueDisplayInteraction(interaction) {
   await interaction.editReply(`Super League display ${result.action} and will refresh every five minutes.`);
 }
 
-async function handleSetInteraction(interaction, operation) {
-  if (!memberIsRankAdmin(interaction.member)) {
+async function handleSetInteraction(server, interaction, operation) {
+  if (!memberIsRankAdmin(server, interaction.member)) {
     await interaction.reply({
       content: "Only server admins can use this command.",
       ephemeral: true,
@@ -2288,12 +2292,12 @@ async function handleSetInteraction(interaction, operation) {
   }
 
   await interaction.deferReply();
-  const targetMember = await fetchGuildMember(targetUser.id);
-  await upsertDiscordMember(targetMember);
+  const targetMember = await fetchGuildMember(server, targetUser.id);
+  await upsertDiscordMember(server, targetMember);
 
-  const updateResult = await applyPlayerRankOperation(targetUser.id, operation, rankText);
+  const updateResult = await applyPlayerRankOperation(server, targetUser.id, operation, rankText);
   const changedFields = changedFieldsFromUpdate(updateResult);
-  await refreshDisplaysForFields(changedFields);
+  await refreshDisplaysForFields(server, changedFields);
 
   await interaction.editReply({
     content: formatUpdateMessage(targetUser.id, updateResult),
@@ -2301,14 +2305,14 @@ async function handleSetInteraction(interaction, operation) {
   });
 }
 
-async function handleInteraction(interaction) {
-  if (interaction.guildId !== guildId) {
+async function handleInteraction(server, interaction) {
+  if (interaction.guildId !== server.guildId) {
     return;
   }
 
   try {
     if (interaction.isButton()) {
-      await handleSignupButtonInteraction(interaction);
+      await handleSignupButtonInteraction(server, interaction);
       return;
     }
 
@@ -2320,48 +2324,48 @@ async function handleInteraction(interaction) {
       ([, config]) => config.commandName === interaction.commandName
     );
     if (displayEntry) {
-      await handleDisplayInteraction(interaction, displayEntry[0]);
+      await handleDisplayInteraction(server, interaction, displayEntry[0]);
       return;
     }
 
-    if (interaction.commandName === "display_super_league") {
-      await handleSuperLeagueDisplayInteraction(interaction);
+    if (server.hasSuperLeague && interaction.commandName === "display_super_league") {
+      await handleSuperLeagueDisplayInteraction(server, interaction);
       return;
     }
 
     const operation = slashSetCommandOperations[interaction.commandName];
     if (operation) {
-      await handleSetInteraction(interaction, operation);
+      await handleSetInteraction(server, interaction, operation);
       return;
     }
 
     if (interaction.commandName === "signup_create") {
-      await handleSignupCreateInteraction(interaction);
+      await handleSignupCreateInteraction(server, interaction);
       return;
     }
 
     if (interaction.commandName === "signup_display") {
-      await handleSignupDisplayInteraction(interaction);
+      await handleSignupDisplayInteraction(server, interaction);
       return;
     }
 
     if (interaction.commandName === "signup_add") {
-      await handleSignupAddInteraction(interaction);
+      await handleSignupAddInteraction(server, interaction);
       return;
     }
 
     if (interaction.commandName === "signup_remove") {
-      await handleSignupRemoveInteraction(interaction);
+      await handleSignupRemoveInteraction(server, interaction);
       return;
     }
 
     if (interaction.commandName === "signup_delete") {
-      await handleSignupDeleteInteraction(interaction);
+      await handleSignupDeleteInteraction(server, interaction);
       return;
     }
 
     if (interaction.commandName === "signup_manage") {
-      await handleSignupManageInteraction(interaction);
+      await handleSignupManageInteraction(server, interaction);
     }
   } catch (error) {
     console.error(error);
@@ -2374,8 +2378,8 @@ async function handleInteraction(interaction) {
   }
 }
 
-async function handleMessage(message) {
-  if (message.author.bot || message.guildId !== guildId) {
+async function handleMessage(server, message) {
+  if (message.author.bot || message.guildId !== server.guildId) {
     return;
   }
 
@@ -2387,10 +2391,11 @@ async function handleMessage(message) {
   const operation = messageCommandOperations[parsedCommand.command];
 
   try {
-    const guildMember = message.member || (await fetchGuildMember(message.author.id));
-    await upsertDiscordMember(guildMember);
+    const guildMember = message.member || (await fetchGuildMember(server, message.author.id));
+    await upsertDiscordMember(server, guildMember);
 
     const updateResult = await applyPlayerRankOperation(
+      server,
       message.author.id,
       operation,
       parsedCommand.rankText
@@ -2404,7 +2409,7 @@ async function handleMessage(message) {
       },
     });
 
-    await refreshDisplaysForFields(changedFields);
+    await refreshDisplaysForFields(server, changedFields);
   } catch (error) {
     console.error(error);
     await message.reply({
@@ -2417,26 +2422,51 @@ async function handleMessage(message) {
   }
 }
 
-client.once("ready", async () => {
+const pendingRegistrations = new Set();
+let superLeagueRefreshStarted = false;
+
+async function activateServer(server) {
+  if (!client.guilds.cache.has(server.guildId) || pendingRegistrations.has(server.guildId)) return;
+  pendingRegistrations.add(server.guildId);
   try {
-    await registerSlashCommands();
-    subscribeGlobalRankModerationChanges();
-    subscribeSignupChanges();
-    startSuperLeagueRefresh();
-    console.log(`Logged in as ${client.user.tag}. Global rank commands registered.`);
+    await registerSlashCommands(server);
+    if (server.hasSuperLeague && !superLeagueRefreshStarted) {
+      superLeagueRefreshStarted = true;
+      startSuperLeagueRefresh(server);
+    }
+    console.log(`Registered commands in guild ${server.guildId}.`);
   } catch (error) {
-    console.error("Unable to register global rank slash commands.", error);
-    process.exitCode = 1;
-    client.destroy();
+    console.error(`Command registration failed for ${server.guildId}. Retrying in one minute.`, error);
+    setTimeout(() => {
+      pendingRegistrations.delete(server.guildId);
+      void activateServer(server);
+    }, 60_000);
+    return;
+  }
+  pendingRegistrations.delete(server.guildId);
+}
+
+client.once("ready", () => {
+  for (const server of servers.values()) {
+    subscribeGlobalRankModerationChanges(server);
+    subscribeSignupChanges(server);
+    void activateServer(server);
   }
 });
 
-client.on("interactionCreate", (interaction) => {
-  void handleInteraction(interaction);
+client.on("guildCreate", guild => {
+  const server = servers.get(guild.id);
+  if (server) void activateServer(server);
 });
 
-client.on("messageCreate", (message) => {
-  void handleMessage(message);
+client.on("interactionCreate", interaction => {
+  const server = servers.get(interaction.guildId);
+  if (server) void handleInteraction(server, interaction);
+});
+
+client.on("messageCreate", message => {
+  const server = servers.get(message.guildId);
+  if (server) void handleMessage(server, message);
 });
 
 client.login(token);

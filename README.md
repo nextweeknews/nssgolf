@@ -92,6 +92,14 @@ The scheduled scanner reads Discord members and roles. It can run with or withou
 
 The bot does not need the Message Content intent for this scan.
 
+### NSSR server
+
+The same bot serves NSSR (`1550493522451234847`). Keep `DISCORD_GUILD_ID` set to NSS Golf. The **NSSR Discord member scan** workflow targets NSSR explicitly, runs at 00:15 UTC daily, and can be dispatched independently. A successful scan publishes its roster, roles, assignments, and completion time together. Its local audit export is `bot/output/nssr-members.json`.
+
+NSSR player commands, rank displays, and signup events use the originating server. Existing ranks belong to NSS Golf. NSSR starts with its own roster and ranks. The Records page has a server selector, and current NSSR members have a separate save button in Player Settings. NSSR has no Super League command or standings refresh.
+
+Discord administrators can manage NSSR ranks and signups. To delegate to an additional role, set the NSSR role ID in `NSSR_DISCORD_ADMIN_ROLE_ID` on Fly and as a GitHub Actions variable for the NSSR scan, and allow the role to use the bot's admin commands under Discord's **Server Settings → Integrations**. The scan publishes the NSSR rank moderators used by the website. NSS Golf site administration continues to use its own role scan.
+
 ## Discord Global Rank Bot
 
 The global rank bot adds admin slash commands and player chat commands for the unofficial global rank fields stored in `public.player_settings`.

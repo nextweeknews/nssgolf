@@ -44,6 +44,14 @@ VALUES (
 INSERT INTO public.discord_guild_sync_state (guild_id, completed_at)
 VALUES ('980000000000000001', '2026-08-24T00:00:00Z');
 
+-- Two identities shared with NSS Golf, with different nicknames and rank authority.
+SELECT public.sync_nssr_discord_members('2026-08-24T00:00:00Z',
+  '[{"guild_id":"1550493522451234847","discord_user_id":"990000000000000001","username":"local-admin","display_name":"Avery at NSSR","is_bot":false},
+    {"guild_id":"1550493522451234847","discord_user_id":"990000000000000002","username":"local-player","display_name":"Parker at NSSR","is_bot":false}]',
+  '[]', '[]', ARRAY['990000000000000002']);
+INSERT INTO public.nssr_player_ranks (discord_user_id, current_global_rank, max_global_rank_no_cs)
+VALUES ('990000000000000002', 'A25', 'A25');
+
 INSERT INTO public.internal_ranked_gpi_runs (
   id,
   calculation_version,

@@ -76,7 +76,7 @@
             </div>
           </section>
           <section class="site-panel settings-group is-wide" aria-labelledby="ranksGroupTitle">
-            <h2 class="site-panel-heading is-split" id="ranksGroupTitle">Global rank</h2>
+            <h2 class="site-panel-heading is-split" id="ranksGroupTitle">NSS Golf global rank</h2>
             <div class="site-panel-body">
               <div class="settings-grid settings-grid-ranks">
                 <label class="settings-field">
@@ -100,6 +100,24 @@
         </div>
       </form>
 
+      <form class="settings-form" id="nssrRankForm" hidden>
+        <section class="site-panel settings-group is-wide" aria-labelledby="nssrRankTitle">
+          <h2 class="site-panel-heading is-split" id="nssrRankTitle">NSSR global rank</h2>
+          <div class="site-panel-body"><div class="settings-grid settings-grid-ranks">
+            <label class="settings-field"><span class="settings-label">Current Global Rank</span>
+              <select class="settings-select" name="current_global_rank"></select></label>
+            <label class="settings-field"><span class="settings-label">Maximum Global Rank (no cloud saves)</span>
+              <select class="settings-select" name="max_global_rank_no_cs"></select></label>
+            <label class="settings-field"><span class="settings-label">Maximum Global Rank (with cloud saves)</span>
+              <select class="settings-select" name="max_global_rank_cs"></select></label>
+          </div></div>
+        </section>
+        <div class="settings-actions">
+          <button class="settings-button site-button is-primary" type="submit">Save NSSR ranks</button>
+        </div>
+        <p class="settings-status" aria-live="polite"></p>
+      </form>
+
       <div class="settings-actions" id="loginActions" hidden>
         <button class="settings-button site-button is-discord" id="loginBtn" type="button">Log In With Discord</button>
       </div>
@@ -110,7 +128,7 @@
   <script type="module" src="/site-topbar.js?v=f8045482cbe1"></script>
   <script type="module">
     import { buildAuthRedirectTo, createBrowserSupabaseClient } from "/auth/supabase-auth.js";
-    import { savePlayerSettings } from "/player-settings-save.mjs?v=20260827";
+    import { savePlayerSettings } from "/player-settings-save.mjs?v=20261207";
     import {
       buildCountryOptions,
       buildTimeZoneOptions,
@@ -311,6 +329,41 @@
       return "";
     }
 
+    const nssrForm = document.getElementById("nssrRankForm");
+    const nssrFields = [...nssrForm.querySelectorAll("select")];
+    async function loadNssrRanks(){
+      const { data: member, error } = await supabase.from("nssr_discord_guild_members")
+        .select("discord_user_id").eq("discord_user_id", currentDiscordId).maybeSingle();
+      if(error) throw error;
+      if(!member) return;
+      const result = await supabase.from("nssr_player_ranks")
+        .select("current_global_rank,max_global_rank_no_cs,max_global_rank_cs")
+        .eq("discord_user_id", currentDiscordId).maybeSingle();
+      if(result.error) throw result.error;
+      for(const field of nssrFields){
+        fillRankSelect(field, field.name === "max_global_rank_no_cs" ? GLOBAL_RANKS_NO_CS : GLOBAL_RANKS_WITH_CS);
+        setSelectValue(field, result.data?.[field.name]);
+      }
+      nssrForm.hidden = false;
+    }
+
+    nssrForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = nssrForm.querySelector("button");
+      const status = nssrForm.querySelector(".settings-status");
+      button.disabled = true;
+      try{
+        const ranks = Object.fromEntries(nssrFields.map(field => [field.name, readOptional(field)]));
+        const { error } = await savePlayerSettings(supabase, ranks, currentDiscordId, "nssr_player_ranks");
+        if(error) throw error;
+        status.textContent = "NSSR ranks saved.";
+      }catch(error){
+        status.textContent = error.message || "Unable to save NSSR ranks.";
+      }finally{
+        button.disabled = false;
+      }
+    });
+
     async function initialize(){
       fillSelect(country1, buildCountryOptions());
       fillSelect(country2, buildCountryOptions());
@@ -350,6 +403,7 @@
       loginActions.hidden = true;
       form.hidden = false;
       setStatus("");
+      await loadNssrRanks().catch(() => setStatus("Unable to load NSSR global ranks.", "error"));
     }
 
     customUrlSlug.addEventListener("blur", () => {
