@@ -1,6 +1,8 @@
 // The standings, broadcast graphics and Championship qualification page share
 // the same table layouts. Fill those layouts from the published edition, once
 // per stage, so their existing renderers agree on rosters, ties and scores.
+import { registerProLeagueTeams } from "./team-presentation.mjs";
+
 const stageTables = new WeakMap();
 
 function period(tab) {
@@ -21,7 +23,12 @@ function parseRange(range) {
   return { ...period(match[1]), left: column(match[2]), top: Number(match[3]), right: column(match[4]), bottom: match[5] ? Number(match[5]) : Infinity };
 }
 
-function advancingTeam(sides, phases, semifinalPlayers) {
+function advancingTeam(sides, phases, semifinalPlayers, ticked, teams) {
+  // The results editor's Winner tick decides the semifinal once it is set.
+  if (ticked) {
+    const winners = sides.filter(side => side && ticked.has(teams.get(side.team_id)));
+    return winners.length === 1 ? winners[0] : null;
+  }
   const finalists = sides.filter(side => side && phases.get(side.id)?.f != null);
   if (finalists.length) return finalists.length === 1 ? finalists[0] : null;
 
@@ -60,16 +67,18 @@ function championshipSummary(data, stage, teams, seeds, phases, put) {
     put(13 + index, 10, [rank, row.name, row.score]);
   });
 
-  // The bracket places seeds 1/4 in one semifinal and 2/3 in the other.
-  // A team with recorded final rounds advanced even when the semifinals tied.
+  // The bracket places seeds 1/4 in one semifinal and 2/3 in the other. A
+  // ticked semifinal winner advanced; without one, a team with recorded final
+  // rounds advanced even when the semifinals tied.
   const semifinalPlayers = data.stroke_player_group_totals.filter(row => row.stage_id === stage.id && row.round_group === "sf");
+  const ticked = Array.isArray(settings.finalists) ? new Set(settings.finalists) : null;
   for (const [index, pair] of [[1, 4], [2, 3]].entries()) {
     const sides = pair.map(seed => seeds.get(seed));
     sides.forEach((side, sideIndex) => {
       if (side) put(3 + index * 4 + sideIndex * 2, 15, [teams.get(side.team_id), phases.get(side.id)?.sf]);
     });
-    const finalist = advancingTeam(sides, phases, semifinalPlayers);
-    if (finalist) put(4 + index * 4, 18, [teams.get(finalist.team_id), phases.get(finalist.id).f]);
+    const finalist = advancingTeam(sides, phases, semifinalPlayers, ticked, teams);
+    if (finalist) put(4 + index * 4, 18, [teams.get(finalist.team_id), phases.get(finalist.id)?.f]);
   }
   put(6, 21, [settings.champion]);
 }
@@ -169,8 +178,65 @@ export function projectProLeagueRange(data, range) {
   return sliceTable(data, parseRange(range));
 }
 
+async function readEdition(edition) {
+  const { readTournamentEdition } = await import("../tournament-results.mjs");
+  const data = await readTournamentEdition("proleague", edition);
+  // Team colours and logos, for the pages that look teams up by name.
+  if (data) registerProLeagueTeams(data.teams);
+  return data;
+}
+
 export async function readProLeagueRange(range) {
   const selection = parseRange(range);
-  const { readTournamentEdition } = await import("../tournament-results.mjs");
-  return sliceTable(await readTournamentEdition("proleague", selection.edition), selection);
+  return sliceTable(await readEdition(selection.edition), selection);
+}
+
+// A staged season's published stages, as the stage dropdown values them:
+// "1", "2" ... for Stage 1, Stage 2 ..., then "championship". A deleted stage
+// is not published, so it is not listed.
+export function proLeagueStageValues(data) {
+  return (data?.stages ?? [])
+    .map(stage => /^stage-(\d+)$/.exec(stage.stage_key)?.[1] ?? (stage.stage_key === "championship" ? "championship" : null))
+    .filter(Boolean);
+}
+
+export async function readProLeagueStageValues(season) {
+  return proLeagueStageValues(await readEdition(String(season)));
+}
+
+// The numbered seasons that are published, oldest first. A season deleted in
+// the results editor is not listed.
+export function proLeagueSeasonNumbers(keys) {
+  return (keys ?? []).filter(key => /^\d+$/.test(key)).map(Number).sort((a, b) => a - b);
+}
+
+// The published list is authoritative, including an empty list. Before it loads,
+// use the configured periods so the selectors still work offline.
+export function listedProLeagueSeasons(published, fallback) {
+  return [...(published ?? fallback)].sort((a, b) => b - a);
+}
+
+export function listedProLeagueStages(published, fallbackCount) {
+  return published ?? [...Array.from({length: fallbackCount}, (_, i) => String(i + 1)), "championship"];
+}
+
+export async function readProLeagueSeasons() {
+  const { readPublishedEditions } = await import("../tournament-results.mjs");
+  return proLeagueSeasonNumbers(await readPublishedEditions("proleague"));
+}
+
+// The captains of a stage's teams, by the names the stage's tables list.
+export function proLeagueCaptainNames(data, tab) {
+  const { stage: stageKey } = period(tab);
+  const stage = data?.stages?.find(row => row.stage_key === stageKey);
+  if (!stage) return new Set();
+  const entrants = new Map(data.entrants.map(row => [row.id, row.display_name]));
+  return new Set(data.stage_entries
+    .filter(row => row.stage_id === stage.id && row.is_captain)
+    .map(row => row.display_name || entrants.get(row.entrant_id))
+    .filter(Boolean));
+}
+
+export async function readProLeagueCaptains(tab) {
+  return proLeagueCaptainNames(await readEdition(period(tab).edition), tab);
 }

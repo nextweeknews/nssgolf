@@ -1,16 +1,17 @@
 import { createBrowserSupabaseClient, createPublicReadSupabaseClient } from "/auth/supabase-auth.js";
 import { groupNssrPersonalBests, loadNssrPersonalBests } from "/nssr-personal-bests.mjs";
-import { liveStandings, rankedLeague, RESORT_SEASON } from "/ranked/data.mjs?v=b1a07f7415ea";
+import { liveStandings, rankedLeague } from "/ranked/data.mjs?v=b1a07f7415ea";
 import { setAdminVisibility } from "/admin/admin-visibility.mjs?v=20260818-audited-hide";
 import {
   CURRENT_RANKED_LEAGUE_SEASON,
+  NSSR_RANKED_LEAGUE_SEASON,
   RANKED_LEAGUE_TEAMUP_CLIENT_ID,
   RANKED_LEAGUE_TEAMUP_URL,
   SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON,
   SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE,
   SUPER_LEAGUE_SEASON,
   TEAMUP_API_BASE_URL,
-} from "/config.js?v=20260818-season-configuration";
+} from "/config.js?v=20261208-nssr-season";
 import {
   ADMIN_ROLE_ID,
   countryFlagCodeFor,
@@ -37,6 +38,7 @@ import {
 // results, through the same adapters the public pages use.
 import { lightningCupPlayerResults, playerEditions, proLeagueSummaries, readPlayerResults, resolveChampionshipPlacement, worldCupTeamData, worldOpenPlayerResults } from "/player-results.mjs";
 import { readSuperLeagueSeason } from "/superleague/published-results.mjs";
+import { getProLeagueTeamStyle } from "/proleague/team-presentation.mjs";
 import { buildHeadToHeadByDivision, rankSeasonDivision } from "/superleague/standings.mjs?v=df92d09049c5";
 import { readNoptationalRows } from "/noptational-results.mjs";
 import { archivedRankedSeasons } from "/ranked/archived-rankings.mjs";
@@ -88,11 +90,6 @@ const NOPTATIONAL_EDITION = "2026";
 const ARCHIVED_RANKED_LEAGUE_LAST_SEASON = 6;
 const LIGHTNING_CUP_EDITION = "2026";
 const WORLD_OPEN_EDITION = "2026";
-const PROLEAGUE_MANUAL_INITIAL_PERIOD = {
-  enabled: true,
-  season: SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON,
-  stage: SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE,
-};
 const SUPERLEAGUE_DIVISION_TITLES = ["Division 1", "Division 2", "Division 3"];
 const SUPERLEAGUE_SEASON_LAYOUTS = {
   7: {
@@ -101,26 +98,6 @@ const SUPERLEAGUE_SEASON_LAYOUTS = {
   default: {
     regularSeasonWeeks: 7,
   },
-};
-const PROLEAGUE_TEAM_STYLES = {
-  "ANIMALS": { bg: "#2b2020", fg: "#ffffff" },
-  "TERRIFIC TIGERS": { bg: "#fe6d01", fg: "#000000" },
-  "BREAKERS": { bg: "#f1c232", fg: "#1c4487" },
-  "DAGGERS": { bg: "#ea9999", fg: "#1d2244" },
-  "SNIPERS": { bg: "#275318", fg: "#ffe6cd" },
-  "MCSTROKERS": { bg: "#4d94d8", fg: "#ffffff" },
-  "INFERNIX": { bg: "#f6b26b", fg: "#000000" },
-  "INFERNIX*": { bg: "#f6b26b", fg: "#000000" },
-  "DOUBLE-EAGLES": { bg: "#1c4487", fg: "#ffffff" },
-  "PHANTOM TROUPE": { bg: "#674ea7", fg: "#ffffff" },
-  "ASTERISM": { bg: "#ba2636", fg: "#ffffff" },
-  "CARROTS": { bg: "#ff9966", fg: "#000000" },
-  "SPOCCO COWS": { bg: "#78206e", fg: "#ffffff" },
-  "BURGERS": { bg: "#7e5444", fg: "#ffffff" },
-  "TREEMEISTERS": { bg: "#2d6316", fg: "#ffffff" },
-  "FLAG SMOKERS": { bg: "#03384B", fg: "#ffffff" },
-  "REVERIE": { bg: "#d9d2e9", fg: "#00367a" },
-  "DELIRIUM": { bg: "#86c7f5", fg: "#052741" },
 };
 const NOPTATIONAL_COURSES = [
   { key: "classic", name: "Classic", minimum: -12, columns: [1, 2] },
@@ -160,10 +137,6 @@ const LIGHTNING_CUP_REGION_QUERY_VALUE_BY_NAME = {
 let superLeagueSeasonPromise = null;
 let superLeagueDiscordIdMapPromise = null;
 const discordMemberCache = new Map();
-let proLeagueCurrentSeason = SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON;
-let proLeagueCurrentStage = SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE;
-let proLeagueAvailableSeasons = [1, 2, 3, 4, 5];
-let proLeagueStageDataBySeason = new Map();
 let activePlayerDiscordId = "";
 
 function cleanRoleName(name){
@@ -912,9 +885,9 @@ function proLeagueAliasKey(value){
   return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 
+// Team colours come from the published team rows that player-results.mjs reads.
 function proLeagueTeamStyle(name){
-  const key = String(name || "").trim().toUpperCase();
-  return PROLEAGUE_TEAM_STYLES[key] || null;
+  return getProLeagueTeamStyle(name);
 }
 
 function normalizeSuperLeagueNameKey(value){
@@ -2146,70 +2119,6 @@ function pickProLeagueTop3RoundIndices(rounds){
   return picked;
 }
 
-function configuredProLeagueStageLimit(stage){
-  const cleanStage = String(stage ?? "").trim().toLowerCase();
-  if(cleanStage === "championship") return 3;
-  const numericStage = Number(stage);
-  if(!Number.isFinite(numericStage)) return 1;
-  return Math.max(1, Math.min(3, numericStage));
-}
-
-function initializeProLeaguePeriodsFromConfig(){
-  proLeagueStageDataBySeason = new Map();
-
-  const configuredSeason = Number(SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON);
-  const configuredStage = SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE;
-
-  if(Number.isFinite(configuredSeason) && configuredSeason >= 6){
-    proLeagueCurrentSeason = configuredSeason;
-    proLeagueCurrentStage = configuredStage;
-  }else if(Number.isFinite(configuredSeason) && configuredSeason >= 1){
-    proLeagueCurrentSeason = configuredSeason;
-    proLeagueCurrentStage = 1;
-  }else{
-    proLeagueCurrentSeason = 5;
-    proLeagueCurrentStage = 1;
-  }
-
-  const manualSeason = PROLEAGUE_MANUAL_INITIAL_PERIOD?.enabled ? Number(PROLEAGUE_MANUAL_INITIAL_PERIOD.season) : NaN;
-  const maxSeason = Math.max(proLeagueCurrentSeason, 5, Number.isFinite(manualSeason) ? manualSeason : 0);
-  proLeagueAvailableSeasons = Array.from({ length: maxSeason }, (_, index) => index + 1);
-
-  for(let season = 6; season <= maxSeason; season += 1){
-    const stageLimit = season === proLeagueCurrentSeason
-      ? configuredProLeagueStageLimit(proLeagueCurrentStage)
-      : 3;
-    proLeagueStageDataBySeason.set(season, stageLimit);
-  }
-}
-
-function configuredProLeaguePeriodsForProfile(){
-  initializeProLeaguePeriodsFromConfig();
-  const periods = [];
-  const currentSeason = Number(proLeagueCurrentSeason);
-  const currentStage = String(proLeagueCurrentStage ?? "").trim().toLowerCase();
-
-  proLeagueAvailableSeasons
-    .filter(season => Number(season) <= currentSeason)
-    .forEach((season) => {
-      if(!isProLeagueStagedSeason(season)){
-        periods.push({ season, stage: null });
-        return;
-      }
-
-      const stageLimit = proLeagueStageDataBySeason.get(season) || 1;
-      for(let stage = 1; stage <= stageLimit; stage += 1){
-        periods.push({ season, stage });
-      }
-
-      if(season < currentSeason || currentStage === "championship"){
-        periods.push({ season, stage: "championship" });
-      }
-    });
-
-  return periods;
-}
-
 async function loadProLeagueAliases(discordId){
   const { data, error } = await profileData
     .from("player_league_aliases")
@@ -2229,9 +2138,10 @@ async function loadProLeagueAliases(discordId){
 async function loadProLeagueSummaries(playerResultsPromise){
   const playerResults = await playerResultsPromise;
   if(!playerResults) throw new Error("Player results could not be loaded.");
-  // The configured current season and stage bound the periods listed.
-  const periods = new Set(configuredProLeaguePeriodsForProfile().map(period => `${period.season}/${period.stage}`));
-  const summaries = proLeagueSummaries(playerResults).filter(summary => periods.has(`${summary.season}/${summary.stage}`));
+  const summaries = proLeagueSummaries(playerResults, {
+    currentSeason:SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON,
+    currentStage:SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE,
+  });
   return Promise.all(summaries.map(summary => resolveChampionshipPlacement(summary)));
 }
 
@@ -3055,7 +2965,7 @@ async function loadPlayerProfile(){
   let fallbackName = rankedFallbackName(rankedRows) || (rankedRows.length ? `Player ${discordId}` : "");
   let fallbackAvatar = "";
   if(!member && !fallbackName){
-    const resortPlayers = await liveStandings(rankedLeague("resort", RESORT_SEASON));
+    const resortPlayers = await liveStandings(rankedLeague("resort", NSSR_RANKED_LEAGUE_SEASON));
     const player = resortPlayers.find(row => row.id === discordId);
     fallbackName = player?.name || "";
     fallbackAvatar = player?.avatar || "";

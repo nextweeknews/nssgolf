@@ -173,6 +173,11 @@ function importStageTab(document, edition, workbook, tab, { stageKey, label, sor
       entrant = appear(document, edition, stage, String(name), { team, slot: row, details: entryDetails });
     }
     seenPlayers.add(entrant);
+    // The first player listed under a team is its captain.
+    if (team && !block.captain) {
+      document.stageEntryRow(stage, `entrant:${entrant}`).is_captain = true;
+      block.captain = entrant;
+    }
     playerRows.push({ row, entrant });
     let roundsEntered = 0;
     for (const { column, roundKey } of roundColumns) {
@@ -332,6 +337,7 @@ function importChampionship(document, edition, workbook, tab, sortOrder) {
   });
 
   let team = null;
+  let needsCaptain = false;
   for (let row = headerRow + 1; row <= sheet.lastRowInColumn("B", headerRow + 1); row += 1) {
     const name = sheet.value(`B${row}`);
     if (isBlank(name)) continue;
@@ -339,6 +345,7 @@ function importChampionship(document, edition, workbook, tab, sortOrder) {
     const isTeamRow = /^IF\(SUM\(/.test(sheet.formula(`C${row}`) ?? "") || (seed !== null && !/^MIN\(/.test(sheet.formula(`C${row}`) ?? ""));
     if (isTeamRow) {
       team = document.team(edition, String(name));
+      needsCaptain = true;
       document.stageEntry(stage, { team, seed, slot: row });
       for (const [column, group] of [["C", "sf"], ["D", "f"]]) {
         if (sheet.isFormula(`${column}${row}`)) {
@@ -348,6 +355,10 @@ function importChampionship(document, edition, workbook, tab, sortOrder) {
       continue;
     }
     const entrant = appear(document, edition, stage, String(name), { team, slot: row });
+    if (needsCaptain) {
+      document.stageEntryRow(stage, `entrant:${entrant}`).is_captain = true;
+      needsCaptain = false;
+    }
     for (const [column, roundKey] of rounds) {
       const value = sheet.value(`${column}${row}`);
       if (isBlank(value)) continue;

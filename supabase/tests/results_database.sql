@@ -18,7 +18,7 @@ DECLARE
   results_tables text[] := ARRAY[
     'results_competitions', 'results_editions', 'results_stages', 'results_stage_rounds',
     'results_teams', 'results_entrants', 'results_matches', 'results_match_games',
-    'results_stage_entries', 'results_stroke_rounds', 'results_archived_rankings'
+    'results_stage_entries', 'results_stroke_rounds', 'results_archived_rankings', 'results_team_brands'
   ];
   results_views text[] := ARRAY[
     'results_stroke_player_totals', 'results_stroke_player_group_totals',

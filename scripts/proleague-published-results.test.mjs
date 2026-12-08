@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { projectProLeagueRange } from "../proleague/published-results.mjs";
+import { listedProLeagueSeasons, listedProLeagueStages, proLeagueCaptainNames, proLeagueSeasonNumbers, proLeagueStageValues, projectProLeagueRange } from "../proleague/published-results.mjs";
 import { normalizeAllStars } from "../proleague/all-stars.mjs";
 
 function fixture(stages) {
@@ -100,6 +100,17 @@ test("both finalists and rosters are available after the semifinals, before the 
     ambiguous.stroke_team_group_totals.push({ ...team, round_group: "f", group_total: 0 });
   }
   assert.deepEqual(read(ambiguous, "R4:S4"), []);
+
+  const cleared = structuredClone(data);
+  cleared.edition.settings.championship = { finalists: [] };
+  assert.deepEqual(read(cleared, "R4:S4"), []);
+  assert.deepEqual(read(cleared, "R8:S8"), []);
+
+  // A ticked semifinal winner advances whatever the scores say.
+  const ticked = structuredClone(partial);
+  ticked.edition.settings.championship = { finalists: ["Blue", "Red"] };
+  assert.deepEqual(read(ticked, "R4:S4"), [["Blue", ""]]);
+  assert.deepEqual(read(ticked, "R8:S8"), [["Red", ""]]);
 });
 
 test("All-Stars uses the published two-counting-round score for a single played round", () => {
@@ -121,4 +132,42 @@ test("the public All-Stars range includes players added after the imported roste
   const players = normalizeAllStars(projectProLeagueRange(data, "'2026 All-Stars'!B3:G"));
   assert.deepEqual(players.map(p => [p.name, p.best]), [["New player", [-7, null]]]);
   assert.deepEqual(normalizeAllStars(projectProLeagueRange(data, "'2026 All-Stars'!B3:G35")), []);
+});
+
+test("Pro League captains are the stage's flagged players, by the names its tables list", () => {
+  const data = fixture([{ id: 1, stage_key: "stage-1" }, { id: 2, stage_key: "stage-2" }]);
+  data.entrants = [{ id: 1, display_name: "Ava Alpha" }, { id: 2, display_name: "Blake Bravo" }];
+  data.stage_entries = [
+    { id: 1, stage_id: 1, entrant_id: 1, team_id: 1, is_captain: true },
+    { id: 2, stage_id: 1, entrant_id: 2, team_id: 1, is_captain: false },
+    { id: 3, stage_id: 2, entrant_id: 2, team_id: 1, is_captain: true, display_name: "Blake B." },
+  ];
+  assert.deepEqual([...proLeagueCaptainNames(data, "Season 7, Stage 1")], ["Ava Alpha"]);
+  assert.deepEqual([...proLeagueCaptainNames(data, "Season 7, Stage 2")], ["Blake B."]);
+  assert.deepEqual([...proLeagueCaptainNames(data, "Season 7, Championship")], []);
+});
+
+test("a season's published stages are listed as the stage dropdown values them", () => {
+  assert.deepEqual(proLeagueStageValues(fixture([{ id: 1, stage_key: "stage-1" }])), ["1"]);
+  assert.deepEqual(proLeagueStageValues(fixture([{ id: 3, stage_key: "stage-3" }])), ["3"]);
+  assert.deepEqual(proLeagueStageValues(fixture([
+    { id: 1, stage_key: "stage-1" }, { id: 2, stage_key: "stage-2" }, { id: 9, stage_key: "championship" },
+  ])), ["1", "2", "championship"]);
+  assert.deepEqual(proLeagueStageValues(fixture([{ id: 1, stage_key: "season" }])), []);
+  assert.deepEqual(proLeagueStageValues(null), []);
+});
+
+test("the published numbered seasons are listed in order, without other editions", () => {
+  assert.deepEqual(proLeagueSeasonNumbers(["7", "1", "all-stars-2026", "6", "deleted-12"]), [1, 6, 7]);
+  assert.deepEqual(proLeagueSeasonNumbers([]), []);
+  assert.deepEqual(proLeagueSeasonNumbers(null), []);
+});
+
+test("published periods replace fallback options for dropdowns and player history", () => {
+  assert.deepEqual(listedProLeagueSeasons([6, 9], [6, 7, 8]), [9, 6]);
+  assert.deepEqual(listedProLeagueSeasons([], [6]), []);
+  assert.deepEqual(listedProLeagueSeasons(null, [6, 7]), [7, 6]);
+  assert.deepEqual(listedProLeagueStages(["2", "4", "championship"], 3), ["2", "4", "championship"]);
+  assert.deepEqual(listedProLeagueStages([], 2), []);
+  assert.deepEqual(listedProLeagueStages(null, 2), ["1", "2", "championship"]);
 });

@@ -5,10 +5,14 @@ import test from "node:test";
 import {
   COMPETITIONS,
   actionLabel,
+  aliasIdentities,
   chunk,
-  completionControl,
   defaultEditionKey,
   defaultStage,
+  deleteTarget,
+  isNewPlayerEdit,
+  newPlayerRows,
+  newPlayerSaves,
   editableStages,
   editorSearch,
   gamesPayload,
@@ -18,6 +22,9 @@ import {
   matchResultLabel,
   matchRows,
   matchStageModel,
+  memberSearchTerm,
+  normalizePlayerAliasKey,
+  nextStrokeSort,
   parseEditorRoute,
   parsePlayerName,
   parseResultCell,
@@ -28,15 +35,31 @@ import {
   saveMatchDraft,
   saveResultCalls,
   resultCellText,
+  rowMatchesPlayerFilter,
   rpcErrorMessage,
   settledConfirmPrompt,
   settledEditionNotice,
   editionSeries,
+  sortStrokePlayers,
   stageScreen,
   standingEdit,
   standingPlayers,
   strokeChanges,
+  strokeDefaultSections,
   strokeStageModel,
+  strokeStandings,
+  strokeTotal,
+  isNumberedSeason,
+  nextSeasonNumber,
+  stageAddOptions,
+  teamImportSummary,
+  teamStageKind,
+  championshipBracket,
+  championshipTeamChoices,
+  isChampionshipStage,
+  rankMemberMatches,
+  joinNames,
+  strokeGroupTotals,
 } from "./results-database-core.mjs";
 import { RESULT_EVENTS } from "./dashboard-core.mjs";
 
@@ -139,7 +162,7 @@ function proLeaguePayload(){
       { id:31, stage_key:"stage-1", label:"Stage 1", format:"stroke", sort_order:1, rules:{} },
       { id:32, stage_key:"championship", label:"Championship", format:"stroke", sort_order:2, rules:{} },
     ],
-    teams:[{ id:7, name:"Team Kestrel" }],
+    teams:[{ id:7, name:"Team Kestrel" }, { id:8, name:"Team Osprey" }, { id:9, name:"Team Heron" }],
     entrants:[
       { id:1, display_name:"Ava Alpha", team_id:7 },
       { id:2, display_name:"Blake Bravo", team_id:null },
@@ -148,6 +171,7 @@ function proLeaguePayload(){
       { id:41, stage_id:31, entrant_id:2, slot:66 },
       { id:42, stage_id:31, entrant_id:1, team_id:7, slot:5 },
       { id:43, stage_id:31, team_id:7, slot:4 },
+      { id:44, stage_id:31, team_id:8, slot:3 },
     ],
     stage_rounds:[
       { stage_id:31, round_key:"1-2", round_group:"w1", round_order:2, label:"1-2" },
@@ -448,6 +472,9 @@ test("builds the Pro League grid by week in page order and sends only changed ce
     ["Ava Alpha", "Team Kestrel", -4], ["Blake Bravo", "", 0],
   ]);
   assert.equal(strokeStageModel(superLeaguePayload(), 11), null);
+  // Only teams with their own entry in the stage can take players; Team Heron plays elsewhere.
+  assert.deepEqual(model.stageTeams.map(({ id, name }) => ({ id, name })), [{ id:8, name:"Team Osprey" }, { id:7, name:"Team Kestrel" }]);
+  assert.deepEqual(model.players.map((player) => [player.entryId, player.teamId]), [[42, 7], [41, null]]);
 
   const edits = new Map([
     ["1:1-1", { text:"-4", version:901 }],
@@ -478,6 +505,313 @@ test("checks a new player's name before asking the database to add them", () => 
   assert.equal(actionLabel({ action_type:"entry_standings" }), "Standings");
 });
 
+test("sorts the Pro League table by team, player, total and rank, keeping blanks last", () => {
+  const players = [
+    { name:"Cara", teamName:"Osprey", total:-2, rank:2 },
+    { name:"abe", teamName:"", total:null, rank:null },
+    { name:"Bo", teamName:"kestrel", total:-6, rank:1 },
+    { name:"Dee", teamName:"Osprey", total:-2, rank:2 },
+  ];
+  const names = (sorted) => sorted.map((player) => player.name);
+  assert.deepEqual(names(sortStrokePlayers(players, null)), ["Cara", "abe", "Bo", "Dee"]);
+  assert.deepEqual(names(sortStrokePlayers(players, { key:"team", direction:"asc" })), ["Bo", "Cara", "Dee", "abe"]);
+  assert.deepEqual(names(sortStrokePlayers(players, { key:"team", direction:"desc" })), ["Cara", "Dee", "Bo", "abe"]);
+  assert.deepEqual(names(sortStrokePlayers(players, { key:"player", direction:"asc" })), ["abe", "Bo", "Cara", "Dee"]);
+  assert.deepEqual(names(sortStrokePlayers(players, { key:"total", direction:"asc" })), ["Bo", "Cara", "Dee", "abe"]);
+  assert.deepEqual(names(sortStrokePlayers(players, { key:"rank", direction:"desc" })), ["Cara", "Dee", "Bo", "abe"]);
+  // The shown (Discord) name decides the player order.
+  const shown = { Cara:"Zed", abe:"Yan", Bo:"Xia", Dee:"Wu" };
+  assert.deepEqual(names(sortStrokePlayers(players, { key:"player", direction:"asc" }, (player) => shown[player.name])), ["Dee", "Bo", "abe", "Cara"]);
+  assert.deepEqual(nextStrokeSort(null, "rank"), { key:"rank", direction:"asc" });
+  assert.deepEqual(nextStrokeSort({ key:"rank", direction:"asc" }, "rank"), { key:"rank", direction:"desc" });
+  assert.equal(nextStrokeSort({ key:"rank", direction:"desc" }, "rank"), null);
+  assert.deepEqual(nextStrokeSort({ key:"rank", direction:"desc" }, "team"), { key:"team", direction:"asc" });
+});
+
+test("totals a player's rounds by the stage's counting rules, as the stroke views do", () => {
+  assert.equal(strokeTotal([3, -2, null, 1]), 2);
+  assert.equal(strokeTotal([3, -2, 1, 0], { counting_rounds:2 }), -2);
+  assert.equal(strokeTotal([3, -2, 1, 0], { counting_rounds:"3" }), -1);
+  assert.equal(strokeTotal([], {}), 0);
+  assert.equal(strokeTotal([null, null], { blank_unplayed_total:true }), null);
+  assert.equal(strokeTotal([-5], { counting_rounds:3, require_counting_rounds:true }), 0);
+  assert.equal(strokeTotal([-5, 1], { total_scoring:"none" }), null);
+});
+
+test("ranks players and teams by their totals, with unsaved scores typed over the saved ones", () => {
+  const payload = proLeaguePayload();
+  payload.entrants.push({ id:3, display_name:"Cleo Charlie", team_id:8 }, { id:4, display_name:"Dev Delta", team_id:7 });
+  payload.stage_entries.push({ id:45, stage_id:31, entrant_id:3, team_id:8, slot:7 }, { id:46, stage_id:31, entrant_id:4, team_id:7, slot:8 });
+  payload.stroke_rounds.push(
+    { stage_id:31, entrant_id:3, round_key:"1-1", score:-3, row_version:903 },
+    { stage_id:31, entrant_id:4, round_key:"1-2", score:2, row_version:904 },
+  );
+  const model = strokeStageModel(payload, 31);
+  const saved = strokeStandings(model);
+  assert.deepEqual(Object.fromEntries(saved.players), {
+    1:{ total:-4, rank:1 }, 2:{ total:0, rank:3 }, 3:{ total:-3, rank:2 }, 4:{ total:2, rank:4 },
+  });
+  // Kestrel -4 + 2; Osprey -3. Heron plays in no team entry of this stage and has no players.
+  assert.deepEqual(Object.fromEntries(saved.teams), { 7:{ total:-2, rank:2 }, 8:{ total:-3, rank:1 } });
+  const edited = strokeStandings(model, new Map([
+    ["4:1-2", { text:"-1", version:904 }],
+    ["3:2-1", { text:"abc", version:null }],
+  ]));
+  assert.deepEqual(edited.teams.get(7), { total:-5, rank:1 });
+  assert.deepEqual(edited.teams.get(8), { total:-3, rank:2 });
+  assert.deepEqual(edited.players.get(3), { total:-3, rank:2 });
+  model.stage.rules = { total_scoring:"none" };
+  assert.deepEqual(strokeStandings(model).teams.get(7), { total:null, rank:null });
+});
+
+test("carries each team's colours, logo and captain, and totals a team by its own counting rounds", () => {
+  const payload = proLeaguePayload();
+  payload.teams[0] = { id:7, name:"Team Kestrel", color_bg:"#123456", color_fg:"#ffffff", logo_path:"7/0b9f4a8e-3c1d-4e5f-9a7b-1c2d3e4f5a6b.png", brand_version:55 };
+  payload.stage_entries[1] = { ...payload.stage_entries[1], is_captain:true, team_counting_rounds:1 };
+  payload.stroke_rounds.push({ stage_id:31, entrant_id:1, round_key:"1-2", score:-2, row_version:903 });
+  const model = strokeStageModel(payload, 31);
+  assert.deepEqual(model.teams.get(7), {
+    id:7, name:"Team Kestrel", colorBg:"#123456", colorFg:"#ffffff",
+    logoPath:"7/0b9f4a8e-3c1d-4e5f-9a7b-1c2d3e4f5a6b.png", brandVersion:55,
+  });
+  assert.deepEqual(model.teams.get(8), { id:8, name:"Team Osprey", colorBg:null, colorFg:null, logoPath:null, brandVersion:null });
+  const ava = model.players.find((player) => player.entrantId === 1);
+  assert.equal(ava.isCaptain, true);
+  assert.equal(model.players.find((player) => player.entrantId === 2).isCaptain, false);
+  // Ava plays -4 and -2; her team counts only her best round, her own total counts both.
+  const standings = strokeStandings(model);
+  assert.equal(standings.players.get(1).total, -6);
+  assert.equal(standings.teams.get(7).total, -4);
+});
+
+test("lists the default view as team sections by rank, then the solo players", () => {
+  const payload = proLeaguePayload();
+  payload.entrants.push(
+    { id:3, display_name:"Cleo Charlie", team_id:8 },
+    { id:4, display_name:"Dev Delta", team_id:8 },
+    { id:5, display_name:"Abe Echo", team_id:null },
+  );
+  payload.stage_entries.push(
+    { id:45, stage_id:31, entrant_id:3, team_id:8, slot:7 },
+    { id:46, stage_id:31, entrant_id:4, team_id:8, slot:8 },
+    { id:47, stage_id:31, entrant_id:5, slot:9 },
+  );
+  payload.stroke_rounds.push(
+    { stage_id:31, entrant_id:3, round_key:"1-1", score:-2, row_version:903 },
+    { stage_id:31, entrant_id:4, round_key:"1-1", score:-2, row_version:904 },
+    { stage_id:31, entrant_id:5, round_key:"1-1", score:0, row_version:905 },
+  );
+  const model = strokeStageModel(payload, 31);
+  const view = (sections) => sections.map((section) => [section.team?.name ?? "Solo", section.players.map((player) => player.name)]);
+  // Osprey -4 and Kestrel -4 tie and are listed by name; tied players are listed by name too.
+  assert.deepEqual(view(strokeDefaultSections(model)), [
+    ["Team Kestrel", ["Ava Alpha"]],
+    ["Team Osprey", ["Cleo Charlie", "Dev Delta"]],
+    ["Solo", ["Abe Echo", "Blake Bravo"]],
+  ]);
+  // The shown (Discord) name breaks ties.
+  const shown = { "Cleo Charlie":"Zed", "Dev Delta":"Yan" };
+  assert.deepEqual(strokeDefaultSections(model, (player) => shown[player.name] ?? player.name)[1].players.map((player) => player.name), ["Dev Delta", "Cleo Charlie"]);
+  // A saved score reorders the teams.
+  payload.stroke_rounds.push({ stage_id:31, entrant_id:3, round_key:"1-2", score:-6, row_version:906 });
+  assert.deepEqual(view(strokeDefaultSections(strokeStageModel(payload, 31))).slice(0, 2), [
+    ["Team Osprey", ["Cleo Charlie", "Dev Delta"]],
+    ["Team Kestrel", ["Ava Alpha"]],
+  ]);
+});
+
+test("summarises a team import: each source team with its players and what happens to them", () => {
+  const summary = teamImportSummary({
+    kind:"regular",
+    source:{ stage_id:21, stage_label:"Stage 3", edition_label:"Season 6" },
+    teams:[{ name:"Team Kestrel", listed:false }, { name:"Team Osprey", listed:true }],
+    players:[
+      { name:"Ava Alpha", team:"Team Kestrel", action:"add", captain:true },
+      { name:"Blake Bravo", team:"Team Kestrel", action:"move", captain:false },
+      { name:"Cleo Charlie", team:"Team Osprey", action:"keep", captain:false },
+    ],
+  });
+  assert.equal(summary.sourceLabel, "Season 6 Stage 3");
+  assert.deepEqual(summary.counts, { teamsAdded:1, playersAdded:1, playersMoved:1, captainsAssigned:0 });
+  assert.equal(summary.changes, 3);
+  assert.deepEqual(summary.teams[0], {
+    name:"Team Kestrel",
+    listed:false,
+    players:[{ name:"Ava Alpha", action:"add", captain:true, assignCaptain:false }, { name:"Blake Bravo", action:"move", captain:false, assignCaptain:false }],
+  });
+  const captainOnly = teamImportSummary({
+    teams:[{name:"Team Kestrel", listed:true}],
+    players:[{name:"Ava Alpha", team:"Team Kestrel", action:"keep", captain:true, assign_captain:true}],
+  });
+  assert.equal(captainOnly.changes, 1);
+  assert.equal(captainOnly.counts.captainsAssigned, 1);
+  assert.equal(captainOnly.teams[0].players[0].assignCaptain, true);
+  const empty = teamImportSummary({ kind:"championship", source:null, teams:[], players:[] });
+  assert.equal(empty.source, null);
+  assert.equal(empty.changes, 0);
+  assert.equal(teamImportSummary(null).changes, 0);
+});
+
+test("knows the Pro League team stages, the next season, and the stages a season can add", () => {
+  assert.equal(teamStageKind({ stage_key:"stage-3", format:"stroke" }), "regular");
+  assert.equal(teamStageKind({ stage_key:"season", format:"stroke" }), "regular");
+  assert.equal(teamStageKind({ stage_key:"championship", format:"stroke" }), "championship");
+  assert.equal(teamStageKind({ stage_key:"all-stars", format:"stroke" }), "");
+  assert.equal(teamStageKind({ stage_key:"stage-1", format:"stroke" }, "superleague"), "");
+  assert.equal(isNumberedSeason({ edition_key:"7" }), true);
+  assert.equal(isNumberedSeason({ edition_key:"all-stars-2026" }), false);
+  assert.equal(nextSeasonNumber([{ edition_key:"7" }, { edition_key:"all-stars-2026" }, { edition_key:"12" }]), 13);
+  assert.equal(nextSeasonNumber([]), 1);
+
+  const options = stageAddOptions(proLeaguePayload());
+  assert.equal(options.regular.label, "Stage 2");
+  assert.equal(options.regular.available, true);
+  assert.equal(options.championship.available, false);
+  assert.match(options.championship.reason, /already has a championship/);
+  const single = stageAddOptions({ stages:[{ stage_key:"season", format:"stroke" }] });
+  assert.equal(single.regular.available, false);
+  assert.equal(single.championship.available, false);
+  const legacy = stageAddOptions({ edition:{ edition_key:"5" }, stages:[] });
+  assert.equal(legacy.regular.available, false);
+  assert.equal(legacy.championship.available, false);
+  const full = stageAddOptions({ edition:{ edition_key:"9" }, stages:[{ stage_key:"stage-99" }] });
+  assert.equal(full.regular.available, false);
+  assert.equal(full.championship.available, true);
+  // The championship is added without teams; its seeds are chosen on its page.
+  const empty = stageAddOptions({ stages:[], teams:[] });
+  assert.equal(empty.championship.available, true);
+  assert.equal(empty.championship.reason, "");
+  assert.equal(empty.regular.label, "Stage 1");
+});
+
+// A championship: seeds 1 to 4, two semifinal rounds and two final rounds, each week's lower round counting.
+function championshipPayload(settings = {}){
+  const teams = [[7, "Kestrel"], [8, "Osprey"], [9, "Heron"], [10, "Plover"]];
+  return {
+    edition:{ id:2, competition_key:"proleague", status:"published", can_edit:true, row_version:5, settings:{ championship:{ qualified:[], ...settings } } },
+    stages:[{ id:32, stage_key:"championship", label:"Championship", format:"stroke", sort_order:2,
+      rules:{ group_scoring:"min", total_scoring:"none", blank_unplayed_team_group:true } }],
+    teams:teams.map(([id, name]) => ({ id, name })),
+    entrants:[1, 2, 3, 4, 5].map((id) => ({ id, display_name:`Player ${id}` })),
+    stage_entries:[
+      // Seeds by slot: 1 at 4, 2 at 9, 3 at 14, 4 at 19.
+      ...teams.map(([id], index) => ({ id:50 + index, stage_id:32, team_id:id, slot:4 + index * 5, seed:index + 1 })),
+      { id:61, stage_id:32, entrant_id:1, team_id:7, slot:5 },
+      { id:62, stage_id:32, entrant_id:2, team_id:7, slot:6 },
+      { id:63, stage_id:32, entrant_id:3, team_id:10, slot:20 },
+      { id:64, stage_id:32, entrant_id:4, team_id:8, slot:10 },
+      { id:65, stage_id:32, entrant_id:5, slot:66 },
+    ],
+    stage_rounds:["sf-1", "sf-2", "f-1", "f-2"].map((key, index) => ({
+      stage_id:32, round_key:key, round_group:key.split("-")[0], round_order:index + 1, label:key.toUpperCase(),
+    })),
+    stroke_rounds:[
+      { stage_id:32, entrant_id:1, round_key:"sf-1", score:-5, row_version:1 },
+      { stage_id:32, entrant_id:1, round_key:"sf-2", score:-8, row_version:2 },
+      { stage_id:32, entrant_id:2, round_key:"sf-2", score:-3, row_version:3 },
+      { stage_id:32, entrant_id:3, round_key:"sf-1", score:-9, row_version:4 },
+      { stage_id:32, entrant_id:5, round_key:"sf-1", score:-12, row_version:5 },
+    ],
+    stroke_player_totals:[],
+  };
+}
+
+test("a championship week counts each player's lower round, and the team's week is the sum", () => {
+  const model = strokeStageModel(championshipPayload(), 32);
+  assert.equal(isChampionshipStage(model.stage), true);
+  assert.equal(isChampionshipStage({ stage_key:"stage-1", format:"stroke" }), false);
+  const weeks = strokeGroupTotals(model);
+  assert.equal(weeks.players.get(1).get("sf"), -8);
+  assert.equal(weeks.players.get(2).get("sf"), -3);
+  assert.equal(weeks.players.get(1).get("f"), null);
+  // Kestrel -8 + -3; Plover -9; a team that has not played the week is blank; a solo player counts for no team.
+  assert.equal(weeks.teams.get(7).get("sf"), -11);
+  assert.equal(weeks.teams.get(10).get("sf"), -9);
+  assert.equal(weeks.teams.get(8)?.get("sf") ?? null, null);
+  assert.equal(weeks.teams.get(7).get("f") ?? null, null);
+  // Unsaved edits count as they are typed.
+  const edited = strokeGroupTotals(model, new Map([["2:sf-1", { text:"-10" }], ["3:f-1", { text:"E" }]]));
+  assert.equal(edited.teams.get(7).get("sf"), -18);
+  assert.equal(edited.teams.get(10).get("f"), 0);
+  // A regular stage sums a week's rounds.
+  const regular = strokeGroupTotals({ ...model, stage:{ ...model.stage, rules:{ group_scoring:"sum" } } });
+  assert.equal(regular.teams.get(7).get("sf"), -16);
+});
+
+test("a championship lists its teams as the bracket pairs them, with the ticked winners", () => {
+  const open = championshipBracket(strokeStageModel(championshipPayload(), 32));
+  assert.deepEqual(open.order.map((team) => team.name), ["Kestrel", "Plover", "Osprey", "Heron"]);
+  assert.deepEqual([...open.status.values()], ["", "", "", ""]);
+  assert.equal(open.opponent(7).name, "Plover");
+  assert.equal(open.opponent(8).name, "Heron");
+  assert.equal(open.opponent(99), null);
+
+  const model = strokeStageModel(championshipPayload({ finalists:["Kestrel", "Heron"] }), 32);
+  const bracket = championshipBracket(model);
+  assert.deepEqual([...bracket.finalists], [7, 9]);
+  assert.deepEqual(Object.fromEntries(bracket.status), { 7:"finalist", 8:"out", 9:"finalist", 10:"out" });
+  const decided = championshipBracket(strokeStageModel(championshipPayload({ finalists:["Kestrel", "Heron"], champion:"Heron" }), 32));
+  assert.equal(decided.champion, 9);
+  assert.deepEqual(Object.fromEntries(decided.status), { 7:"runner-up", 8:"out", 9:"champion", 10:"out" });
+  // A name that is not a seeded team of the stage is ignored.
+  assert.equal(championshipBracket(model, { championship:{ finalists:["Nobody"], champion:"Nobody" } }).champion, null);
+
+  // The default view lists the teams in bracket order, then the solo players.
+  assert.deepEqual(strokeDefaultSections(model).map((section) => section.team?.name ?? "Solo"), ["Kestrel", "Plover", "Osprey", "Heron", "Solo"]);
+});
+
+test("an empty championship seed keeps its bracket place and is filled from the season's other teams", () => {
+  const payload = championshipPayload();
+  assert.deepEqual(championshipTeamChoices(payload).map((team) => team.name), ["Heron", "Kestrel", "Osprey", "Plover"]);
+  // Seeds 2 (Osprey) and 3 (Heron) have no team yet.
+  payload.stage_entries = payload.stage_entries.filter((entry) => ![51, 52, 64].includes(entry.id));
+  const model = strokeStageModel(payload, 32);
+  assert.deepEqual(championshipTeamChoices(payload, model).map((team) => team.name), ["Heron", "Osprey"]);
+  assert.deepEqual(strokeDefaultSections(model).map((section) => section.team?.name ?? (section.seed ? `Seed ${section.seed}` : "Solo")),
+    ["Kestrel", "Plover", "Seed 2", "Seed 3", "Solo"]);
+  // A championship with no teams lists its four seeds in bracket order.
+  payload.stage_entries = [];
+  assert.deepEqual(strokeDefaultSections(strokeStageModel(payload, 32)).map((section) => section.seed), [1, 4, 2, 3]);
+  assert.equal(actionLabel({ action_type:"championship_winner" }), "Winner");
+});
+
+test("resolves Pro League players to Discord members through their aliases, as the database does", () => {
+  assert.equal(normalizePlayerAliasKey("  Rae  Red-1 "), "raered1");
+  assert.equal(normalizePlayerAliasKey(null), "");
+  const identities = aliasIdentities(
+    [{ id:1, display_name:"RAE RED" }, { id:2, display_name:"Bea Blue" }, { id:3, display_name:"Nobody" }],
+    [
+      { league_player_key:"raered", discord_user_id:"11", updated_at:"2026-01-01" },
+      { league_player_key:"raered", discord_user_id:"12", updated_at:"2026-02-01" },
+      { league_player_key:"beablue", discord_user_id:"13", updated_at:"2026-01-01" },
+    ],
+    [
+      { discord_user_id:"12", display_name:"Old Rae", username:"rae", avatar_url:"a.png", is_current_member:false, updated_at:"2026-03-01" },
+      { discord_user_id:"12", display_name:"Rae", username:"rae", avatar_url:"a.png", server_avatar_url:"s.png", is_current_member:true, updated_at:"2026-01-01" },
+    ],
+  );
+  // The newest alias wins, and a current member's server avatar is used.
+  assert.deepEqual(identities.get(1), {
+    entrant_id:1, row_version:null, discord_user_id:null, resolved_discord_user_id:"12", mapped_by:"alias",
+    member_display_name:"Rae", member_username:"rae", avatar_url:"s.png",
+  });
+  // An alias whose member is not listed still counts as mapped, with no name.
+  assert.equal(identities.get(2).mapped_by, "alias");
+  assert.equal(identities.get(2).member_display_name, null);
+  assert.equal(identities.get(3).mapped_by, null);
+});
+
+test("keeps a member search to characters safe in a filter, and filters rows by chosen players", () => {
+  assert.equal(memberSearchTerm("  Rae (Red), *x*  "), "Rae Red x");
+  assert.equal(memberSearchTerm("ｒａｅ_red.1-2"), "rae_red.1-2");
+  assert.equal(memberSearchTerm("a".repeat(60)).length, 40);
+  assert.equal(memberSearchTerm(null), "");
+  const selected = new Map([["rae red", "Rae Red"]]);
+  assert.equal(rowMatchesPlayerFilter(["bea blue"], new Map()), true);
+  assert.equal(rowMatchesPlayerFilter(["bea blue"], selected), false);
+  assert.equal(rowMatchesPlayerFilter(["Bea Blue", "Rae Red"], selected), true);
+});
+
 test("splits large saves into batches the database accepts", () => {
   const cells = Array.from({ length:450 }, (_, index) => index);
   assert.deepEqual(chunk(cells).map((part) => part.length), [200, 200, 50]);
@@ -495,19 +829,46 @@ test("explains a concurrent change instead of showing the raw database error", (
 
 test("the editor writes results only through the admin functions", async () => {
   const script = await readFile(new URL("./results-database.js", import.meta.url), "utf8");
-  assert.doesNotMatch(script, /supabase\s*\.\s*from\(/);
+  // Tables are read directly only for public Discord names: the member search, and
+  // the alias and member lists when the editor's identity function is unavailable.
+  // Storage is written only to upload a team logo, which the brand function then checks.
+  const reads = [...script.matchAll(/(?<!storage)\.from\(([^)]+)\)/g)].map((match) => match[1]);
+  assert.deepEqual(reads, ["table", '"discord_guild_members"']);
+  assert.deepEqual([...script.matchAll(/storage\.from\(([^)]+)\)\.(\w+)\(/g)].map((match) => [match[1], match[2]]), [['"team-logos"', "upload"]]);
+  assert.match(script, /upsert:false/);
+  assert.match(script, /readIn\(\s*"player_league_aliases"/);
+  assert.match(script, /readIn\(\s*"discord_guild_members"/);
+  for(const index of [...script.matchAll(/(?<!storage)\.from\(/g)].map((match) => match.index)){
+    const query = script.slice(index).split(";")[0];
+    assert.match(query, /^\.from\([^)]+\)\.select\(|^\.from\("discord_guild_members"\)\s*\.select\(/);
+    assert.doesNotMatch(query, /\.(insert|update|upsert|delete|rpc)\(/);
+  }
   assert.doesNotMatch(script, /fetch\(/);
   assert.doesNotMatch(script, /innerHTML/);
   for(const name of [
     "results_admin_editions",
     "results_admin_edition",
-    "results_admin_actions",
     "results_admin_set_stroke_rounds",
     "results_admin_add_stroke_player",
     "results_admin_set_entry_withdrawn",
-    "results_admin_set_edition_status",
-    "results_admin_set_edition_complete",
-    "results_admin_undo",
+    "results_admin_entrant_identities",
+    "results_admin_set_entry_team",
+    "results_admin_map_player",
+    "results_admin_unmap_player",
+    "results_admin_stage_team_import_preview",
+    "results_admin_import_stage_teams",
+    "results_admin_add_season",
+    "results_admin_add_stage",
+    "results_admin_add_stage_team",
+    "results_admin_remove_stage_team",
+    "results_admin_set_team_brand",
+    "results_admin_set_captain",
+    "results_admin_set_championship_winner",
+    "results_admin_set_championship_seed",
+    "results_admin_add_team_member",
+    "results_admin_add_stage_members",
+    "results_admin_delete_stage",
+    "results_admin_delete_season",
   ]){
     assert.match(script, new RegExp(`rpc\\("${name}"`), name);
   }
@@ -516,6 +877,112 @@ test("the editor writes results only through the admin functions", async () => {
     assert.match(core, new RegExp(`fn:"${name}"`), name);
   }
   assert.match(script, /fn:"results_admin_set_entry_standings"/);
+  // Saves go straight to the public page: the editor has no draft/published control.
+  assert.doesNotMatch(script, /results_admin_set_edition_status|resultsStatusSelect/);
+  const page = await readFile(new URL("./results-database.html", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /resultsStatusSelect|resultsStatusBtn|Set status/);
+  // Events are chosen from the admin sidebar, not a dropdown in the editor.
+  assert.doesNotMatch(page + script, /resultsCompetitionSelect|competitionSelect/);
+  // Edits end in Save changes or Cancel: no reload, completion control or status card.
+  assert.match(page, /id="resultsSaveBtn"[\s\S]*Save changes/);
+  assert.match(page, /id="resultsCancelBtn"[\s\S]*>Cancel</);
+  assert.doesNotMatch(page + script, /resultsReloadBtn|resultsResetBtn|resultsCompleteBtn|resultsStatusBar|Mark complete|results_admin_set_edition_complete/);
+  assert.doesNotMatch(script, /Blank means no round|Saves show on the public page/);
+  // Changes are listed and undone on the Action Logs page, not under the table.
+  assert.doesNotMatch(page + script, /resultsHistory|Recent changes|results_admin_undo|Adds a player without a team/);
+  // The player filter adds chips from a list; importing teams asks first in a dialog.
+  for(const id of ["resultsPlayerFilterChips", "resultsPlayerFilterInput", "resultsPlayerFilterOptions", "resultsPlayerFilterClear", "resultsImportDialog", "resultsImportConfirm"]){
+    assert.match(page, new RegExp(`id="${id}"`), id);
+  }
+  assert.match(page, /id="resultsImportConfirm"[^>]*>Import teams</);
+  // The toolbar adds seasons, stages and teams to the left of Import teams, in that order.
+  const toolbar = script.slice(script.indexOf("const toolbar = [defaultButton];"), script.indexOf("const parts = [element(\"div\", { className:\"results-db-table-toolbar\" }"));
+  const order = ["\"Add season\"", "\"Add stage\"", "\"Create team\"", "\"Import teams\""].map((label) => toolbar.indexOf(label));
+  assert.ok(order.every((index, position) => index > 0 && (position === 0 || index > order[position - 1])), order.join());
+  // A championship has no Create team, Import teams or Add player: its teams come from its seeds.
+  assert.match(toolbar, /if\(kind === "regular"\)\{\s*toolbarButton\("users", "Create team"[\s\S]*toolbarButton\("import", "Import teams"[^\n]*\n\s*\}/);
+  // Every toolbar action leads with a Lucide icon; Delete is red and the Add actions green.
+  assert.match(script, /toolbarLabel\("rotate-ccw", "Default view"\)/);
+  assert.match(toolbar, /toolbarButton\("trash-2", deleting\.button, [^\n]*"is-danger"\);/);
+  assert.match(toolbar, /toolbarButton\("calendar-plus", "Add season", [^\n]*"is-add"\);/);
+  assert.match(toolbar, /isNumberedSeason\(state\.payload\?\.edition\), "is-add"\);/);
+  // A Pro League regular-season stage adds players from the player filter, so neither stage shows Add player.
+  assert.match(script, /bracket \|\| addsMembers\(\) \? null : element\("div", \{ className:"results-db-add-player" \}/);
+  // A season with one stage shows no Stage dropdown, like a season played as a single stage.
+  assert.match(page, /<label class="editor-select-wrap" id="resultsStageField">/);
+  assert.match(script, /stageField\.hidden = stages\.length < 2;/);
+  // Add stage asks for a regular-season stage or the championship; Create team asks for a name.
+  assert.match(page, /id="resultsStageDialog"[\s\S]*value="regular"[\s\S]*value="championship"/);
+  // Add stage has no descriptive copy or seed choices: the championship's seeds are chosen on its page.
+  const stageDialogHtml = page.slice(page.indexOf('id="resultsStageDialog"'), page.indexOf("</dialog>", page.indexOf('id="resultsStageDialog"')));
+  assert.doesNotMatch(stageDialogHtml, /results-db-dialog-(copy|note)|data-seed|resultsStageError|Kind of stage/);
+  assert.match(stageDialogHtml, /<legend>Stage type<\/legend>/);
+  // Add season asks only whether to add the season.
+  assert.doesNotMatch(script, /can't be undone or deleted here|once Season Configuration moves to it/);
+  assert.doesNotMatch(script, /p_team_ids|results-db-stage-seed/);
+  assert.match(page, /id="resultsBrandNameInput"[^>]*maxlength="60"/);
+  // Each team colour has a system colour picker before its hex value.
+  for(const key of ["Bg", "Fg"]){
+    assert.match(page, new RegExp(`id="resultsBrand${key}Swatch" type="color"[^>]*/>\\s*<input[^>]*id="resultsBrand${key}Input"`));
+  }
+  assert.match(script, /menuItem\("Remove team", \(\) => removeTeam\(team\), \{ danger:true \}\)/);
+  assert.equal(actionLabel({ action_type:"teams_imported" }), "Teams imported");
+  assert.equal(actionLabel({ action_type:"edition_added" }), "Season added");
+  // The player menu offers one "Add to team" entry that opens a picker of this stage's teams.
+  assert.match(page, /id="resultsTeamDialog"[\s\S]*id="resultsTeamOptions"/);
+  assert.match(script, /menuItem\(player\.teamId \? "Change team" : "Add to team"/);
+  assert.doesNotMatch(script, /Move" : "Add"\} to \$\{team\.name\}/);
+  assert.match(script, /teamDialog\.showModal\(\)/);
+  // Icons are Lucide's, not text characters.
+  assert.doesNotMatch(script, /text:"[⋯×▲▼↕]"/);
+  assert.match(script, /lucideIcon\("ellipsis"/);
+  // The player menu has no header line; it lists its actions only.
+  assert.doesNotMatch(script, /results-db-menu-title/);
+  // A Pro League player's menu maps an unmapped player, or removes a mapping.
+  assert.match(script, /menuItem\("Remove Discord mapping"/);
+  assert.match(script, /menuItem\("Map to user"/);
+  assert.equal(actionLabel({ action_type:"player_alias" }), "Player mapping");
+  // Sortable headings carry no icons; the sorted one is coloured.
+  const sortHeading = script.slice(script.indexOf("function sortHeader("), script.indexOf("function strokeGrouped("));
+  assert.doesNotMatch(sortHeading, /lucideIcon|chevron/);
+  // Only the Team column takes a team's colours.
+  const playerCell = script.slice(script.indexOf("function playerCell("), script.indexOf("function sortHeader("));
+  assert.doesNotMatch(playerCell, /applyTeamStyle/);
+  // The default view lists team sections; a sort or a player filter shows the flat list with its Team column.
+  assert.match(script, /return showTeams && !state\.sort && !state\.selectedPlayers\.size;/);
+  assert.match(script, /defaultButton\.disabled = isDefaultView\(\);/);
+  assert.match(script, /text:"Solo players"/);
+  // Typed scores update the totals and ranks in place.
+  assert.match(script, /updateLiveTotals\(\);\n    updateActions\(\);/);
+  assert.match(script, /importDialog\.showModal\(\)/);
+  assert.match(script, /returnValue !== "confirm"/);
+  // Team rows in the default view open a menu to edit the team's branding or its roster.
+  assert.match(script, /menu\.dataset\.teamMenu = String\(section\.team\.id\);/);
+  assert.match(script, /menuItem\("Edit team info", \(\) => openBrandDialog\(team\)\)/);
+  // The logo is dropped on, or clicked to choose, beside the team name; the dialog has no explanation paragraph.
+  assert.match(page, /id="resultsBrandDrop"[\s\S]*id="resultsBrandLogoInput"[^>]*accept="image\/png"[\s\S]*id="resultsBrandNameInput"/);
+  assert.match(script, /brandDrop\.addEventListener\("drop"/);
+  assert.doesNotMatch(page + script, /resultsBrandCopy|This development view is read-only, so/);
+  assert.match(script, /menuItem\("Edit roster", \(\) => openRosterDialog\(team\)\)/);
+  assert.match(page, /id="resultsRosterTitle">Edit roster</);
+  assert.match(page, /id="resultsBrandDialog"[\s\S]*id="resultsBrandLogoInput"[^>]*accept="image\/png"/);
+  assert.match(page, /id="resultsRosterDialog"/);
+  // Each colour is chosen with its swatch, which opens the system colour picker: no second, inline picker.
+  assert.doesNotMatch(page + script, /hex-color-picker|vanilla-colorful|resultsBrand(Bg|Fg)Picker/);
+  // Players on a team can be made or removed as its captain, who wears the captain badge.
+  assert.match(script, /menuItem\("Remove captain", \(\) => setCaptain\(player, false\)\)/);
+  assert.match(script, /menuItem\("Make captain", \(\) => setCaptain\(player, true\)\)/);
+  // Edit roster: a check marks the captain, an x removes the player, and a search adds one.
+  assert.match(script, /rosterIconButton\("check", "results-db-roster-captain"/);
+  assert.match(script, /rosterIconButton\("x", "results-db-roster-remove"/);
+  assert.match(page, /id="resultsRosterSearch"[^>]*type="search"/);
+  assert.match(script, /player\.teamId && player\.isCaptain/);
+  // The development views of production render exactly as production does: the editor has no
+  // read-only mode of its own, and the views' relay refuses each write with its own error.
+  const styles = await readFile(new URL("./results-database.css", import.meta.url), "utf8");
+  assert.doesNotMatch(page + script + styles, /READ_ONLY_VIEW|NSSGOLF_SUPABASE_CONFIG|is-read-only|This development view|view of production is read-only/);
+  assert.equal(actionLabel({ action_type:"team_details" }), "Team branding");
+  assert.equal(actionLabel({ action_type:"entry_captain" }), "Captain");
   // Nothing here reaches the Worker's sheet routes or Google.
   assert.doesNotMatch(script + core, /workers\.dev|tournament-results"|googleapis|docs\.google/);
 });
@@ -613,7 +1080,7 @@ test("the editor page no longer offers to lock an edition", async () => {
   assert.doesNotMatch(html, /value="locked"/);
 });
 
-test("a completed stroke event asks before edits and offers Reopen", () => {
+test("a completed stroke event asks before edits", () => {
   const payload = settledPayload({ key:"2026", label:"2026", ordinal:2026,
     stages:[{ id:30, stage_key:"rounds", label:"Rounds", format:"stroke", sort_order:1 }] });
   payload.edition.completed_at = "2026-11-30T20:00:00Z";
@@ -621,18 +1088,6 @@ test("a completed stroke event asks before edits and offers Reopen", () => {
   const notice = settledEditionNotice({ editions:[], payload, stageId:30 });
   assert.equal(notice.kind, "finished");
   assert.match(notice.message, /^2026 was marked complete on .+2026\.$/);
-  assert.deepEqual(completionControl(payload.edition), {
-    action:"reopen", label:"Reopen", enabled:true, hint:"Marked complete. Reopen it if it is still being played.",
-  });
-});
-
-test("Mark complete follows the database's readiness and is hidden for match events", () => {
-  assert.equal(completionControl({ completion:{ eligible:false, ready:false, reason:"Only stroke-play events are marked complete." } }), null);
-  assert.equal(completionControl(null), null);
-  assert.deepEqual(completionControl({ completed_at:null, completion:{ eligible:true, ready:false, reason:"Final has no scores yet." } }), {
-    action:"complete", label:"Mark complete", enabled:false, hint:"Final has no scores yet.",
-  });
-  assert.equal(completionControl({ completed_at:null, completion:{ eligible:true, ready:true, reason:null } }).enabled, true);
 });
 
 test("uses the published winner in a games-scored bracket", () => {
@@ -727,4 +1182,119 @@ test("a stale final draft keeps its values and never overwrites new opponents, s
     assert.deepEqual(draft, original);
     assert.equal(attempts, 1);
   }
+});
+
+test("Add player lists the closest server members first, and names several players in a sentence", () => {
+  const members = [
+    { display_name:"Zed Avery", username:"zed" },
+    { display_name:"Avery Admin", username:"local-admin" },
+    { display_name:"Bravery", username:"brave" },
+    { display_name:"Ava", username:"avery_alt" },
+    { display_name:"Avery", username:"av" },
+  ];
+  assert.deepEqual(rankMemberMatches(members, "Avery").map((member) => member.display_name),
+    ["Avery", "Avery Admin", "Ava", "Zed Avery", "Bravery"]);
+  assert.deepEqual(rankMemberMatches([], "x"), []);
+  assert.equal(joinNames([]), "");
+  assert.equal(joinNames(["Ava"]), "Ava");
+  assert.equal(joinNames(["Ava", "Bo"]), "Ava and Bo");
+  assert.equal(joinNames(["Ava", "Bo", "Cy"]), "Ava, Bo and Cy");
+});
+
+test("Delete deletes the stage on screen while the season has another, else the season", () => {
+  const stage = (id, key, label, sort) => ({ id, stage_key:key, label, sort_order:sort });
+  const payload = (stages, edition = { id:1, edition_key:"9", label:"Season 9" }) => ({ edition, stages });
+  const one = stage(1, "stage-1", "Stage 1", 1);
+  const two = stage(2, "stage-2", "Stage 2", 2);
+  const three = stage(3, "stage-3", "Stage 3", 3);
+  const championship = stage(4, "championship", "Championship", 9);
+
+  assert.deepEqual(deleteTarget(payload([one]), one), { kind:"season", name:"Season 9", button:"Delete season", moves:[] });
+  assert.deepEqual(deleteTarget(payload([two, one, three, championship]), two), {
+    kind:"stage", name:"Season 9 · Stage 2", button:"Delete stage", openStageKey:"stage-1", moves:["Stage 3 becomes Stage 2"],
+  });
+  // Deleting the first stage shows the stage that takes its number.
+  assert.equal(deleteTarget(payload([one, two, three]), one).openStageKey, "stage-1");
+  assert.deepEqual(deleteTarget(payload([one, two, three]), one).moves, ["Stage 2 becomes Stage 1", "Stage 3 becomes Stage 2"]);
+  // A championship moves no stage.
+  assert.deepEqual(deleteTarget(payload([one, championship]), championship).moves, []);
+  assert.equal(deleteTarget(payload([one, championship]), championship).openStageKey, "stage-1");
+  // Only numbered Pro League seasons are deleted here.
+  assert.equal(deleteTarget(payload([one], { id:2, edition_key:"all-stars-2026", label:"2026 All-Stars" }), one), null);
+  assert.equal(deleteTarget(payload([one]), null), null);
+  assert.equal(deleteTarget(null, one), null);
+});
+
+test("the Delete dialog asks for the word DELETE before it deletes", async () => {
+  const page = await readFile(new URL("./results-database.html", import.meta.url), "utf8");
+  const script = await readFile(new URL("./results-database.js", import.meta.url), "utf8");
+  assert.match(page, /id="resultsDeleteDialog"[\s\S]*Type DELETE to confirm[\s\S]*id="resultsDeleteConfirm" disabled/);
+  assert.match(script, /deleteConfirm\.disabled = deleteInput\.value\.trim\(\) !== DELETE_WORD/);
+  assert.match(script, /p_confirmation:DELETE_WORD/);
+  // Delete comes before Add season in the toolbar.
+  assert.ok(script.indexOf('toolbarButton("trash-2", deleting.button, "deletePeriod"') < script.indexOf('toolbarButton("calendar-plus", "Add season"'));
+  assert.equal(actionLabel({ action_type:"stage_deleted" }), "Stage deleted");
+  assert.equal(actionLabel({ action_type:"edition_deleted" }), "Season deleted");
+});
+
+test("a server member chosen in the filter has a row of their own until changes are saved", () => {
+  const rounds = [{ round_key:"1-1", label:"1-1" }, { round_key:"1-2", label:"1-2" }];
+  const model = { rounds, stageTeams:[{ id:7, name:"Red" }], teams:new Map([[7, { id:7, name:"Red" }]]) };
+  const scored = { discord_user_id:"11111", display_name:"Sam Scored", username:"sam", teamId:null };
+  const teamed = { discord_user_id:"22222", display_name:"Tia Team", username:"tia", teamId:7 };
+  const empty = { discord_user_id:"33333", display_name:"Eli Empty", username:"eli", teamId:null };
+  const gone = { discord_user_id:"44444", display_name:"Gus Gone", username:"gus", teamId:99 };
+
+  const [row, teamRow, , goneRow] = newPlayerRows(model, [scored, teamed, empty, gone]);
+  assert.equal(row.entrantId, "new-11111");
+  assert.equal(row.isNew, true);
+  assert.equal(row.entryId, null);
+  assert.deepEqual(row.cells, { "1-1":{ score:null, version:null }, "1-2":{ score:null, version:null } });
+  assert.deepEqual([teamRow.teamId, teamRow.teamName], [7, "Red"]);
+  // A team that is not in the stage is not kept.
+  assert.equal(goneRow.teamId, null);
+
+  const edits = new Map([
+    ["new-11111:1-1", { text:"-4", version:null }],
+    ["new-11111:1-2", { text:"", version:null }],
+    ["new-33333:1-1", { text:"", version:null }],
+    ["5:1-1", { text:"-2", version:3 }],
+  ]);
+  const saves = newPlayerSaves(model, [scored, teamed, empty, gone], edits);
+  assert.deepEqual(saves.errors, []);
+  assert.deepEqual(saves.plans.map((plan) => [plan.member.display_name, plan.teamId, plan.scores]), [
+    ["Sam Scored", null, [{ round_key:"1-1", score:-4 }]],
+    ["Tia Team", 7, []],
+  ]);
+  // A chip with no score or team adds no one.
+  assert.deepEqual(saves.dropped.map((member) => member.display_name), ["Eli Empty", "Gus Gone"]);
+  assert.match(newPlayerSaves(model, [scored], new Map([["new-11111:1-1", { text:"abc" }]])).errors[0], /^Sam Scored, 1-1: /);
+
+  // A new player's scores are saved with the player, not as a change to an existing player's rounds.
+  assert.equal(isNewPlayerEdit("new-11111:1-1"), true);
+  assert.equal(isNewPlayerEdit("5:1-1"), false);
+  const existing = { rounds, players:[{ entrantId:5, name:"Five", cells:{ "1-1":{ score:null, version:3 } } }] };
+  assert.deepEqual(strokeChanges(existing, edits), {
+    changes:[{ entrant_id:5, round_key:"1-1", expected_version:3, score:-2 }],
+    errors:[],
+  });
+});
+
+test("the player filter adds server members, and new rows are saved with the other changes", async () => {
+  const script = await readFile(new URL("./results-database.js", import.meta.url), "utf8");
+  const css = await readFile(new URL("./results-database.css", import.meta.url), "utf8");
+  // The filter lists server members after the stage's players, in a regular-season Pro League stage only.
+  assert.match(script, /choice\.dataset\.filterMember = member\.discord_user_id/);
+  assert.match(script, /state\.route\.competition === "proleague" && canEdit\(\) && state\.screen === "rounds"\s*&& teamStageKind\(state\.model\?\.stage\) === "regular"/);
+  // A new row: a Lucide + before the avatar, a green wash, and the standard menu.
+  assert.match(script, /plus:\[\["path", \{ d:"M5 12h14" \}\], \["path", \{ d:"M12 5v14" \}\]\]/);
+  assert.match(script, /player\.isNew \? "results-db-new-row" : ""/);
+  assert.match(script, /menu\.dataset\.playerMenu = player\.isNew \? player\.entrantId : String\(player\.entryId\)/);
+  assert.match(css, /tr\.results-db-new-row td:not\(\.is-dirty\):not\(\.has-team-style\)\{ background:color-mix\(in srgb,var\(--good\) 8%/);
+  // Save adds a teamed player to the team and the rest as solo players, then saves every score.
+  const save = script.slice(script.indexOf("async function saveRounds(){"), script.indexOf("async function save(){"));
+  assert.ok(save.indexOf('rpc("results_admin_add_team_member"') < save.indexOf('rpc("results_admin_add_stage_members"'));
+  assert.ok(save.indexOf('rpc("results_admin_add_stage_members"') < save.indexOf('rpc("results_admin_set_stroke_rounds"'));
+  // The old Add player field for server members is gone.
+  assert.doesNotMatch(script, /resultsAddPlayerField|addMemberField|data-add-member/);
 });

@@ -656,6 +656,8 @@
   <script type="module">
     // ---------------- CONFIG ----------------
     import { readProLeagueRange as fetchRange } from "./published-results.mjs";
+    // Team colours and logos come from the published team rows.
+    import { getProLeagueTeamStyle, proLeagueTeamLogoSrc } from "./team-presentation.mjs";
 
     const SEASON_CONFIG = {
       9: { sheet: "Season 7, Stage 1", rosters: "A3:S250", teamRank: "U4:X15" },
@@ -663,10 +665,10 @@
       7: { sheet: "Season 6, Stage 2", rosters: "A3:S250", teamRank: "U4:X15" },
       6: { sheet: "Season 6, Stage 1", rosters: "A3:S250", teamRank: "U4:X15" },
       5: { sheet: "Season 5",         rosters: "A3:S250", teamRank: "U4:X15" },
-      4: { sheet: "Season 4",         rosters: "A3:S250", teamRank: "U4:X13" },
-      3: { sheet: "Season 3",         rosters: "A3:S250", teamRank: "U4:X12" },
-      2: { sheet: "Season 2",         rosters: "A3:S250", teamRank: "U4:X11" },
-      1: { sheet: "Season 1",         rosters: "A3:S250", teamRank: "U4:X10" },
+      4: { sheet: "Season 4",         rosters: "A3:S250", teamRank: "U4:X15" },
+      3: { sheet: "Season 3",         rosters: "A3:S250", teamRank: "U4:X15" },
+      2: { sheet: "Season 2",         rosters: "A3:S250", teamRank: "U4:X15" },
+      1: { sheet: "Season 1",         rosters: "A3:S250", teamRank: "U4:X15" },
     };
 
     const RANGE_PLAYER_STANDINGS_A1 = "AE4:AH101";
@@ -676,30 +678,6 @@
     const RANGE_W4_A1 = "Z40:AC49";
     const LOOKUP_RANGE_A1 = "A3:S250";
     const LOOKUP_RANGE_FOR_ROUNDS_A1 = "A3:S250";
-
-    const TEAM_LOGO_DIR = "logos";
-    const TEAM_LOGO_EXT = "png";
-
-    const TEAM_STYLES = {
-      "ANIMALS":         { bg: "#2b2020", fg: "#ffffff" },
-      "TERRIFIC TIGERS": { bg: "#fe6d01", fg: "#000000" },
-      "BREAKERS":        { bg: "#f1c232", fg: "#1c4487" },
-      "DAGGERS":         { bg: "#ea9999", fg: "#1d2244" },
-      "SNIPERS":         { bg: "#275318", fg: "#ffe6cd" },
-      "MCSTROKERS":      { bg: "#4d94d8", fg: "#ffffff" },
-      "INFERNIX":        { bg: "#f6b26b", fg: "#000000" },
-      "INFERNIX*":       { bg: "#f6b26b", fg: "#000000" },
-      "DOUBLE-EAGLES":   { bg: "#1c4487", fg: "#ffffff" },
-      "PHANTOM TROUPE":  { bg: "#674ea7", fg: "#ffffff" },
-      "ASTERISM":        { bg: "#ba2636", fg: "#ffffff" },
-      "CARROTS":         { bg: "#ff9966", fg: "#000000" },
-      "SPOCCO COWS":     { bg: "#78206e", fg: "#ffffff" },
-      "BURGERS":         { bg: "#7e5444", fg: "#ffffff" },
-      "TREEMEISTERS":    { bg: "#2d6316", fg: "#ffffff" },
-      "FLAG SMOKERS":    { bg: "#03384B", fg: "#ffffff" },
-      "REVERIE":         { bg: "#d9d2e9", fg: "#00367a" }, // ✅ exact
-      "DELIRIUM":        { bg: "#86c7f5", fg: "#052741" },
-    };
 
     // ---------------- DOM ----------------
     const statusEl = document.getElementById("status");
@@ -768,13 +746,11 @@
       return rank === 1 ? "gold" : rank === 2 ? "silver" : rank === 3 ? "bronze" : "";
     }
     function getTeamStyle(name) {
-      if (!name) return null;
-      const key = String(name).trim().toUpperCase();
-      return TEAM_STYLES[key] || null;
+      return name ? getProLeagueTeamStyle(name) : null;
     }
     function teamLogoSrc(teamName){
-      const rel = `${TEAM_LOGO_DIR}/${slugify(teamName)}.${TEAM_LOGO_EXT}`;
-      return new URL(rel, location.href).href;
+      const src = proLeagueTeamLogoSrc(teamName);
+      return src ? new URL(src, location.href).href : "";
     }
 
     function normalizeStandingsGeneric(rows){
@@ -943,7 +919,7 @@
         nameCell.style.background = bg;
         nameCell.style.color = fg;
 
-        const logo = teamName ? `
+        const logo = teamName && teamLogoSrc(teamName) ? `
           <img class="team-logo"
                src="${escapeHtml(teamLogoSrc(teamName))}"
                crossorigin="anonymous"
@@ -1072,7 +1048,7 @@
         const bg = style.bg || "rgba(255,255,255,0.08)";
         const fg = style.fg || "#ffffff";
 
-        const logo = teamName ? `
+        const logo = teamName && teamLogoSrc(teamName) ? `
           <img class="team-logo"
                src="${escapeHtml(teamLogoSrc(teamName))}"
                crossorigin="anonymous"
@@ -1236,6 +1212,6 @@
       });
     })();
   </script>
-  <script type="module" src="/site-topbar.js?v=de985d8e8557"></script>
+  <script type="module" src="/site-topbar.js?v=b8c627700383"></script>
 </body>
 </html>

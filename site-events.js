@@ -42,7 +42,7 @@ function renderCommunities() {
   }
 }
 
-export function mountEventsSidebar({ proSeason, proStage, rankedSeason, superSeason }) {
+export function mountEventsSidebar({ proSeason, proStage, rankedSeason, resortSeason = RESORT_SEASON, superSeason }) {
   const topbar = document.querySelector(".topbar");
   if (!topbar || document.getElementById("siteEventsSidebar")) return;
   const sidebar = document.createElement("aside");
@@ -66,7 +66,7 @@ export function mountEventsSidebar({ proSeason, proStage, rankedSeason, superSea
   // Pro League seasons before 6 had no stages.
   const proStaged = Number(proSeason) >= 6 && proStage;
   const leagueRows = [
-    ["NSSR Golf Ranked", `S${RESORT_SEASON}`, "/ranked/resort/", "#ff6c53", `Season ${RESORT_SEASON}`],
+    ["NSSR Golf Ranked", `S${resortSeason}`, "/ranked/resort/", "#ff6c53", `Season ${resortSeason}`],
     ["NSS Golf Ranked", `S${ranked.season}`, "/ranked/", "#16bac9", `Season ${ranked.season}`],
     ["Shotgun Pro League", `S${proSeason}${proStaged ? `S${proStage}` : ""}`, "/proleague/index.html", "#5eb96f", `Season ${proSeason}${proStaged ? `, Stage ${proStage}` : ""}`],
     ["Super League", `S${superNumber}`, `/superleague/index.html?season=${superNumber}&page=season`, "#b48cf2", `Season ${superNumber}`],

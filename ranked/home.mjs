@@ -1,10 +1,10 @@
-import { CURRENT_RANKED_LEAGUE_SEASON } from "../config.js";
+import { CURRENT_RANKED_LEAGUE_SEASON, NSSR_RANKED_LEAGUE_SEASON } from "../config.js";
 import { rankedSeasonInfo } from "../home-leagues-data.mjs?v=7524437d6757";
-import { RESORT_SEASON, liveStandings, rankedLeague } from "./data.mjs?v=b1a07f7415ea";
+import { liveStandings, rankedLeague } from "./data.mjs?v=b1a07f7415ea";
 import { podium, standingsTable } from "./table.mjs?v=c8e3e06aee57";
 import { applyServerAvatars, refreshAvatarImages, serverAvatars } from "./avatars.mjs?v=59d32a52f0ac";
 
-const leagues = [rankedLeague("resort", RESORT_SEASON), rankedLeague("nss", rankedSeasonInfo(CURRENT_RANKED_LEAGUE_SEASON).season)];
+const leagues = [rankedLeague("resort", NSSR_RANKED_LEAGUE_SEASON), rankedLeague("nss", rankedSeasonInfo(CURRENT_RANKED_LEAGUE_SEASON).season)];
 
 async function showPreview(league) {
   const panel = document.querySelector(`[data-preview="${league.game}"]`);

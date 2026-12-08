@@ -35,22 +35,34 @@ test("defaults the dashboard to its landing page", () => {
     section:"home",
     eventKey:"",
     groupLabel:"Admin",
-    label:"Overview",
-    frameUrl:"/admin/landing.html",
+    label:"Dashboard",
+    frameUrl:"/admin/landing.html?embed=1&v=20261208-dashboard-seasons",
     canonicalUrl:"/admin/",
   });
+  // Season Configuration moved onto the dashboard; its old address opens it.
+  assert.equal(parseAdminRoute("?section=season-configuration").canonicalUrl, "/admin/");
+  assert.equal(routeFromEmbeddedPage("/admin/season-configuration.html"), "");
+});
+
+test("leads the admin sidebar with a Dashboard link to the landing page", async () => {
+  const [page, script] = await Promise.all([
+    readFile(new URL("./index.html", import.meta.url), "utf8"),
+    readFile(new URL("./dashboard.js", import.meta.url), "utf8"),
+  ]);
+  const nav = page.slice(page.indexOf('<nav class="admin-nav">'));
+  assert.ok(nav.indexOf('id="adminDashboardLink" href="/admin/"') < nav.indexOf("admin-nav-label"));
+  assert.match(nav, /lucide-layout-dashboard/);
+  assert.match(script, /dashboardLink\.setAttribute\("aria-current", "page"\)/);
 });
 
 test("maps every standalone admin surface into the dashboard frame", () => {
   assert.deepEqual(ADMIN_SECTIONS.map(({ key }) => key), [
-    "season-configuration",
     "event-signups",
     "build-list",
     "championship-points",
     "custom-player-urls",
     "action-logs",
   ]);
-  assert.equal(parseAdminRoute("?section=season-configuration").frameUrl, "/admin/season-configuration.html?embed=1&v=20260818-season-configuration");
   assert.equal(parseAdminRoute("?section=event-signups&event=summer").frameUrl, "/event-signups.html?event=summer&embed=1&v=20260818-season-configuration");
   assert.equal(parseAdminRoute("?section=build-list").frameUrl, "/build.html?embed=1&v=20260818-season-configuration");
   assert.equal(parseAdminRoute("?section=championship-points").frameUrl, "/championship.html?view=settings&embed=1&v=20260818-season-configuration");
@@ -64,12 +76,14 @@ test("maps every standalone admin surface into the dashboard frame", () => {
 test("normalizes public season configuration rows for existing config consumers", () => {
   const configuration = normalizeSeasonConfiguration({
     ranked_league_season:14,
+    nssr_ranked_league_season:2,
     shotgun_pro_league_season:8,
     shotgun_pro_league_stage:2,
     super_league_season:7,
   });
   assert.deepEqual(configuration, {
     rankedLeagueSeason:14,
+    nssrRankedLeagueSeason:2,
     shotgunProLeagueSeason:8,
     shotgunProLeagueStage:2,
     superLeagueSeason:7,
@@ -77,15 +91,17 @@ test("normalizes public season configuration rows for existing config consumers"
   const expectedConfiguration = normalizeSeasonConfiguration();
   assert.deepEqual(seasonConfigurationRpcParams(configuration, expectedConfiguration), {
     p_ranked_league_season:14,
+    p_nssr_ranked_league_season:2,
     p_shotgun_pro_league_season:8,
     p_shotgun_pro_league_stage:2,
     p_super_league_season:7,
     p_expected_configuration:expectedConfiguration,
   });
-  assert.deepEqual(normalizeSeasonConfiguration({ rankedLeagueSeason:6, shotgunProLeagueStage:8 }), {
+  assert.deepEqual(normalizeSeasonConfiguration({ rankedLeagueSeason:6, nssrRankedLeagueSeason:0, shotgunProLeagueStage:8 }), {
     rankedLeagueSeason:13,
+    nssrRankedLeagueSeason:1,
     shotgunProLeagueSeason:7,
-    shotgunProLeagueStage:3,
+    shotgunProLeagueStage:8,
     superLeagueSeason:6,
   });
 });
@@ -100,6 +116,9 @@ test("uses the public configuration row while preserving config.js exports", asy
   const connection = await readFile(new URL("../supabase-public-config.mjs", import.meta.url), "utf8");
   assert.match(connection, /NSSGOLF_SUPABASE_CONFIG/);
   assert.match(source, /export const CURRENT_RANKED_LEAGUE_SEASON/);
+  assert.match(source, /export const NSSR_RANKED_LEAGUE_SEASON = configuration\.nssrRankedLeagueSeason;/);
+  assert.match(loader, /SEASON_COLUMNS = "ranked_league_season,nssr_ranked_league_season,/);
+  assert.match(loader, /if\(response\.status === 400\) response = await request\(SEASON_COLUMNS_BEFORE_NSSR\);/);
   assert.match(source, /export const SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON/);
   assert.match(source, /export const SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE/);
   assert.match(source, /export const SUPER_LEAGUE_SEASON/);
@@ -115,9 +134,9 @@ function memoryStorage(initial = {}){
 }
 
 const SEASON_SOURCE = "https://kwaprkwemtxizorpnrzq.supabase.co";
-const SAVED_SEASONS = { rankedLeagueSeason:14, shotgunProLeagueSeason:8, shotgunProLeagueStage:2, superLeagueSeason:7 };
-const LIVE_SEASON_ROW = { ranked_league_season:15, shotgun_pro_league_season:9, shotgun_pro_league_stage:1, super_league_season:8 };
-const LIVE_SEASONS = { rankedLeagueSeason:15, shotgunProLeagueSeason:9, shotgunProLeagueStage:1, superLeagueSeason:8 };
+const SAVED_SEASONS = { rankedLeagueSeason:14, nssrRankedLeagueSeason:1, shotgunProLeagueSeason:8, shotgunProLeagueStage:2, superLeagueSeason:7 };
+const LIVE_SEASON_ROW = { ranked_league_season:15, nssr_ranked_league_season:2, shotgun_pro_league_season:9, shotgun_pro_league_stage:1, super_league_season:8 };
+const LIVE_SEASONS = { rankedLeagueSeason:15, nssrRankedLeagueSeason:2, shotgunProLeagueSeason:9, shotgunProLeagueStage:1, superLeagueSeason:8 };
 
 test("keeps a saved copy of the seasons per data source and for one day", () => {
   const storage = memoryStorage();
@@ -140,10 +159,10 @@ test("ignores a damaged saved copy and bounds its values", () => {
   const edited = memoryStorage({ [SAVED_SEASON_CONFIGURATION_KEY]:JSON.stringify({
     source:SEASON_SOURCE,
     savedAt:"soon",
-    configuration:{ rankedLeagueSeason:2, shotgunProLeagueStage:9, superLeagueSeason:7 },
+    configuration:{ rankedLeagueSeason:2, shotgunProLeagueStage:100, superLeagueSeason:7 },
   }) });
   assert.deepEqual(readSavedSeasonConfiguration(edited, SEASON_SOURCE, 2000), {
-    configuration:{ rankedLeagueSeason:13, shotgunProLeagueSeason:7, shotgunProLeagueStage:3, superLeagueSeason:7 },
+    configuration:{ rankedLeagueSeason:13, nssrRankedLeagueSeason:1, shotgunProLeagueSeason:7, shotgunProLeagueStage:3, superLeagueSeason:7 },
     fresh:false,
   });
   const blocked = { getItem(){ throw new Error("blocked"); }, setItem(){ throw new Error("blocked"); }, removeItem(){ throw new Error("blocked"); } };
@@ -233,11 +252,15 @@ test("admin season changes drop the saved copy", async () => {
   assert.match(logs, /undo\.rpc === "undo_season_configuration_action"\) forgetSavedSeasonConfiguration\(\);/);
 });
 
-test("renders the season editor in the requested order and saves only through its RPC", async () => {
-  const [page, script] = await Promise.all([
-    readFile(new URL("./season-configuration.html", import.meta.url), "utf8"),
+test("renders the season editor at the top of the dashboard and saves only through its RPC", async () => {
+  const [landing, script] = await Promise.all([
+    readFile(new URL("./landing.html", import.meta.url), "utf8"),
     readFile(new URL("./season-configuration.js", import.meta.url), "utf8"),
   ]);
+  const page = landing.slice(landing.indexOf("<main"));
+  assert.ok(page.indexOf('id="seasonConfigurationForm"') < page.indexOf('id="adminResultsHeading"'));
+  assert.ok(page.indexOf('name="rankedLeagueSeason"') < page.indexOf('name="nssrRankedLeagueSeason"'));
+  assert.ok(page.indexOf('name="nssrRankedLeagueSeason"') < page.indexOf("Shotgun Pro League"));
   assert.ok(page.indexOf("Ranked League") < page.indexOf("Shotgun Pro League"));
   assert.ok(page.indexOf("Shotgun Pro League") < page.indexOf("Super League"));
   assert.match(script, /\.rpc\(\s*"update_season_configuration"/);
@@ -275,7 +298,7 @@ test("anchors the entire mobile admin shell to visual-viewport keyboard shifts",
 test("opens every results editor on the results database, not the Google Sheet editor", () => {
   RESULT_EVENTS.forEach((event) => {
     const route = parseAdminRoute(`?section=results-editor&eventKey=${event.key}`);
-    assert.equal(route.frameUrl, `/admin/results-database.html?competition=${event.key}&embed=1&v=20261207-all-competitions`);
+    assert.equal(route.frameUrl, `/admin/results-database.html?competition=${event.key}&embed=1&v=20261208-championship`);
     assert.equal(route.canonicalUrl, `/admin/?section=results-editor&eventKey=${event.key}`);
     assert.equal(Object.hasOwn(route, "sheetUrl"), false);
     assert.equal(Object.hasOwn(event, "sheetId"), false);
@@ -285,7 +308,7 @@ test("opens every results editor on the results database, not the Google Sheet e
 test("preserves result editor and signup subview state in the dashboard URL", () => {
   assert.equal(
     parseAdminRoute("?section=results-editor&eventKey=superleague&edition=7&stage=regular").frameUrl,
-    "/admin/results-database.html?competition=superleague&edition=7&stage=regular&embed=1&v=20261207-all-competitions",
+    "/admin/results-database.html?competition=superleague&edition=7&stage=regular&embed=1&v=20261208-championship",
   );
   assert.equal(
     routeFromEmbeddedPage("/admin/results-database.html", "?competition=superleague&edition=7&stage=regular&embed=1"),

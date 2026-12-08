@@ -368,6 +368,8 @@ test("proleague: teams, solo players, stage rules, championship and All-Stars", 
   assert.equal(document.stageRounds.filter((round) => round.stage_key === "stage-1").length, 8);
   assert.deepEqual(stage(document, "championship", "6").rules, { group_scoring: "min", total_scoring: "none", blank_unplayed_team_group: true });
   assert.equal(entry(document, "championship", "team:blue team", "6").seed, 2);
+  const captains = document.stageEntries.filter(row => row.edition_key === "6" && row.stage_key === "championship" && row.is_captain);
+  assert.deepEqual(captains.map(row => row.entry_key), ["entrant:rae red", "entrant:bea blue"]);
   assert.deepEqual(document.editions.find((row) => row.edition_key === "6").settings.championship, {
     qualified: [{ slot: "1", team: "Red Team" }, { slot: "W", team: "Blue Team" }], champion: "Blue Team",
   });

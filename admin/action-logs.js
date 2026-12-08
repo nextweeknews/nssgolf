@@ -9,7 +9,7 @@ import {
   adminActionStatus,
   adminActionUndo,
   describeAdminAction,
-} from "/admin/action-logs-core.mjs?v=20261207-results-editor-log";
+} from "/admin/action-logs-core.mjs?v=20261208-championship";
 import { forgetSavedSeasonConfiguration } from "/season-configuration-loader.mjs";
 import { RESULT_EVENTS } from "/admin/dashboard-core.mjs?v=20260818-season-configuration";
 
@@ -197,12 +197,13 @@ function actionCard(log){
     if(status.title) badge.title = status.title;
     actions.appendChild(badge);
   }else if(adminActionUndo(log)){
+    const { label = "Undo", icon = '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>' } = adminActionUndo(log);
     const undo = document.createElement("button");
     undo.className = "editor-button action-log-undo";
     undo.type = "button";
-    undo.innerHTML = actionButtonContent('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>', "Undo");
-    undo.title = "Undo";
-    undo.setAttribute("aria-label", "Undo");
+    undo.innerHTML = actionButtonContent(icon, label);
+    undo.title = label;
+    undo.setAttribute("aria-label", label);
     undo.dataset.undoActionId = log.action_id;
     undo.disabled = busy;
     actions.appendChild(undo);

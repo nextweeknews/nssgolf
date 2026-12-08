@@ -19,6 +19,10 @@ These rules apply to the entire repository. `main` is the production source. Dev
 - `worker/` is the source for the `small-mud-2771` Cloudflare Worker. Keep secrets in Cloudflare; never place secret values in `wrangler.jsonc`, browser code, logs, or commits.
 - The linked Supabase project is `kwaprkwemtxizorpnrzq`. Stop if `supabase projects list` or linked metadata identifies a different target.
 
+## Site interface conventions
+
+- Use [Lucide](https://lucide.dev) icons for every interface icon on the site. Inline the icon's SVG as existing pages do: `class="lucide lucide-<icon-name>"`, `viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, `stroke-width="2"`, `stroke-linecap="round"`, `stroke-linejoin="round"`, `aria-hidden="true"` and `focusable="false"`, with the button or link carrying the accessible name. Do not draw custom icons, use text characters (such as `⋯` or `×`) as icons, or add another icon set or icon package. Brand, league, and team logos are images, not icons.
+
 ## Local testing environment
 
 - The project uses Supabase project ID `nssgolf`, Docker network `nssgolf-local`, ports `54520`-`54529`, and fixed site ports: `8080` for `npm run dev`, `8081` for `npm run dev:live`, and `8082` for `npm run dev:owner`. Do not reuse another repository's project ID, network, ports, or containers. Never start a mode on another port or copy the dev script to change its port; to preview a different worktree, restart that mode with `-- --root <checkout>`. If the port is held by a server you did not start, ask the user before stopping it.

@@ -5,6 +5,8 @@
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./supabase-public-config.mjs";
 import { readProLeagueRange } from "./proleague/published-results.mjs";
 
+import { registerProLeagueTeams } from "./proleague/team-presentation.mjs";
+
 const reads = new Map();
 export function readPlayerResults(discordId, proLeagueNames = []) {
   const names = [...new Set(proLeagueNames.map(name => String(name || "").trim()).filter(Boolean))].sort();
@@ -94,16 +96,21 @@ function proLeaguePeriod(slice, stage) {
   return number ? { season, stage: Number(number) } : null;
 }
 
-export function proLeagueSummaries(results) {
+export function proLeagueSummaries(results, { currentSeason = Infinity, currentStage = "championship" } = {}) {
   const summaries = [];
   for (const slice of playerEditions(results, "proleague")) {
+    registerProLeagueTeams(slice.teams);
     const playerIds = new Set(slice.player_entrant_ids);
     const teams = new Map(slice.teams.map(row => [row.id, row.name]));
     const champion = String(slice.edition.settings?.championship?.champion || "").trim();
     for (const stage of slice.stages) {
       const period = proLeaguePeriod(slice, stage);
       const entry = slice.stage_entries.find(row => row.stage_id === stage.id && playerIds.has(row.entrant_id));
-      if (!period || !entry) continue;
+      if (!period || !entry || period.season > currentSeason) continue;
+      // Past seasons include every published stage. Only the current season
+      // uses the configured stage cutoff.
+      if (period.season === currentSeason && currentStage !== "championship"
+        && (period.stage === "championship" || period.stage > currentStage)) continue;
       const teamName = teams.get(entry.team_id) || null;
 
       if (period.stage === "championship") {

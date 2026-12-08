@@ -1,6 +1,6 @@
-import { CURRENT_RANKED_LEAGUE_SEASON } from "../config.js";
+import { CURRENT_RANKED_LEAGUE_SEASON, NSSR_RANKED_LEAGUE_SEASON } from "../config.js";
 import { rankedSeasonInfo } from "../home-leagues-data.mjs?v=7524437d6757";
-import { RESORT_SEASON, rankedLeague } from "./data.mjs?v=b1a07f7415ea";
+import { rankedLeague } from "./data.mjs?v=b1a07f7415ea";
 import { seasonStandings } from "./archive.mjs?v=6b9baf011f93";
 import { standingsSkeleton, standingsTable, replaceBrokenAvatars } from "./table.mjs?v=c8e3e06aee57";
 import { markPersonalBests, refreshMatchTimes, showRecentMatches } from "./matches.mjs?v=adc4e6c080f6";
@@ -10,7 +10,7 @@ import { showMatchHistory } from "./match-history.mjs?v=6f76ab97b191";
 import { countdown, localDateTime, seasonDates } from "./season-dates.mjs?v=e44941c85170";
 
 const game = document.body.dataset.game;
-const current = game === "resort" ? RESORT_SEASON : rankedSeasonInfo(CURRENT_RANKED_LEAGUE_SEASON).season;
+const current = game === "resort" ? NSSR_RANKED_LEAGUE_SEASON : rankedSeasonInfo(CURRENT_RANKED_LEAGUE_SEASON).season;
 const picker = document.querySelector("#ranking-season");
 const content = document.querySelector("#season-table");
 const matches = document.querySelector("#recent-matches");

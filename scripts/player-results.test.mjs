@@ -1,3 +1,4 @@
+import { getProLeagueTeamStyle } from "../proleague/team-presentation.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -80,6 +81,18 @@ test("Pro League summaries list each stage with team and player standings", () =
   assert.equal(summaries[1].teamName, null);
   assert.equal(summaries[1].playerRank, null);
   assert.equal(summaries[3].champResult, "champion");
+});
+
+test("profiles keep extra published stages after a season rollover", () => {
+  const season = number => slice("proleague", String(number), {
+    player_entrant_ids:[1],
+    stages:[{id:1, stage_key:"stage-2"}, {id:2, stage_key:"stage-4"}],
+    stage_entries:[{id:11, stage_id:1, entrant_id:1}, {id:12, stage_id:2, entrant_id:1}],
+  });
+  const published = [season(8), season(9), season(10)];
+  const visible = (currentSeason, currentStage) => proLeagueSummaries(published, { currentSeason, currentStage }).map(row => [row.season, row.stage]);
+  assert.deepEqual(visible(8, 4), [[8, 2], [8, 4]]);
+  assert.deepEqual(visible(9, 2), [[8, 2], [8, 4], [9, 2]]);
 });
 
 test("Pro League Championship results follow the final-phase totals and the champion", () => {
@@ -287,4 +300,11 @@ test("GPI projects the Championship bracket from the published edition", () => {
   assert.deepEqual(projected[0].top, { seed: 32, name: "Moss Harrow", discordId: "", score: "F" });
   assert.deepEqual(championshipProjectionMatches(null, () => ""), []);
   assert.equal(normalizeChampionshipRound("Semifinals"), "R4");
+});
+
+test("player history reads Pro League colours from its own results payload", () => {
+  const team = { id: 9, name: "Profile Test Team", color_bg: "#123456", color_fg: "#ffffff" };
+  assert.equal(getProLeagueTeamStyle(team.name), null);
+  proLeagueSummaries([slice("proleague", "9", {teams: [team]})]);
+  assert.deepEqual(getProLeagueTeamStyle(team.name), {bg: team.color_bg, fg: team.color_fg});
 });
