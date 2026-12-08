@@ -37,6 +37,14 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION pg_temp.apply_import(dst bigint, src bigint) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE preview jsonb;
+BEGIN
+  preview := public.results_admin_stage_team_import_preview(dst);
+  RETURN public.results_admin_import_stage_teams(dst, src, preview->>'snapshot');
+END;
+$$;
+
 CREATE FUNCTION pg_temp.refused(p_sql text, p_state text, p_label text) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
   got text := 'no error';
@@ -113,7 +121,7 @@ BEGIN
     'public.results_admin_add_stage_team(bigint,text)',
     'public.results_admin_remove_stage_team(bigint,bigint,bigint)',
     'public.results_admin_stage_team_import_preview(bigint)',
-    'public.results_admin_import_stage_teams(bigint,bigint)',
+    'public.results_admin_import_stage_teams(bigint,bigint,text)',
     'public.results_admin_add_team_member(bigint,bigint,text)',
     'public.results_admin_add_stage_members(bigint,text[])',
     'public.results_admin_delete_stage(bigint,text)',
@@ -398,9 +406,9 @@ BEGIN
     RAISE EXCEPTION 'the import preview is not Stage 1''s teams: %', preview;
   END IF;
 
-  PERFORM pg_temp.refused(format('SELECT public.results_admin_import_stage_teams(%s, %s)', stage_two, stage_two),
+  PERFORM pg_temp.refused(format('SELECT pg_temp.apply_import(%s, %s)', stage_two, stage_two),
     'PT409', 'import from a stage other than the previewed one');
-  saved := pg_temp.call(format('SELECT public.results_admin_import_stage_teams(%s, %s)', stage_two, pg_temp.tid('stage-1')));
+  saved := pg_temp.call(format('SELECT pg_temp.apply_import(%s, %s)', stage_two, pg_temp.tid('stage-1')));
   IF pg_temp.layout(stage_two) <> '4:T Test Comets 5:P Ann Comet 6:P Bo Comet* 7:P Cy Comet 8:P Di Comet 9:T Test Meteors 10:P Mo Meteor' THEN
     RAISE EXCEPTION 'the import did not copy Stage 1''s teams: %', pg_temp.layout(stage_two);
   END IF;
@@ -411,7 +419,7 @@ BEGIN
      NOT LIKE 'Stage 2 · imported from Season % Stage 1: 2 teams and 4 players added, 1 player moved onto a team, 1 captain assigned' THEN
     RAISE EXCEPTION 'the import was not logged';
   END IF;
-  PERFORM pg_temp.refused(format('SELECT public.results_admin_import_stage_teams(%s, %s)', stage_two, pg_temp.tid('stage-1')),
+  PERFORM pg_temp.refused(format('SELECT pg_temp.apply_import(%s, %s)', stage_two, pg_temp.tid('stage-1')),
     '55000', 'a second import of the same teams');
 
   -- Undo puts Stage 2 back as it was.
@@ -419,7 +427,7 @@ BEGIN
   IF pg_temp.layout(stage_two) <> '66:P Cy Comet' THEN
     RAISE EXCEPTION 'undo did not restore Stage 2: %', pg_temp.layout(stage_two);
   END IF;
-  saved := pg_temp.call(format('SELECT public.results_admin_import_stage_teams(%s, %s)', stage_two, pg_temp.tid('stage-1')));
+  saved := pg_temp.call(format('SELECT pg_temp.apply_import(%s, %s)', stage_two, pg_temp.tid('stage-1')));
 
   -- A new season imports from this one, creating its teams and players.
   next_season := pg_temp.call($q$SELECT public.results_admin_add_season('proleague')$q$);
@@ -427,7 +435,7 @@ BEGIN
   IF preview->'source'->>'stage_id' <> stage_two::text THEN
     RAISE EXCEPTION 'the next season does not import from the latest regular stage: %', preview;
   END IF;
-  saved := pg_temp.call(format('SELECT public.results_admin_import_stage_teams(%s, %s)', next_season->>'stage_id', stage_two));
+  saved := pg_temp.call(format('SELECT pg_temp.apply_import(%s, %s)', next_season->>'stage_id', stage_two));
   IF pg_temp.layout((next_season->>'stage_id')::bigint) <> '4:T Test Comets 5:P Ann Comet 6:P Bo Comet* 7:P Cy Comet 8:P Di Comet 9:T Test Meteors 10:P Mo Meteor'
     OR (SELECT discord_user_id FROM public.results_entrants
         WHERE edition_id = (next_season->>'edition_id')::bigint AND name_key = 'ann comet') IS DISTINCT FROM '900000000000000001'
@@ -454,13 +462,22 @@ DECLARE
   saved jsonb;
   next_season jsonb;
 BEGIN
+  preview := pg_temp.call(format('SELECT public.results_admin_stage_team_import_preview(%s)', dst));
   UPDATE public.results_stage_entries SET is_captain = false WHERE stage_id = dst AND is_captain;
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_import_stage_teams(%s, %s, %L)', dst, src, preview->>'snapshot'),
+    'PT409', 'destination changed after the roster preview');
   preview := pg_temp.call(format('SELECT public.results_admin_stage_team_import_preview(%s)', dst));
   IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(preview->'players') AS player
                  WHERE player->>'name' = 'Bo Comet' AND player->>'action' = 'keep' AND (player->>'assign_captain')::boolean) THEN
     RAISE EXCEPTION 'preview omitted the missing captain: %', preview;
   END IF;
-  saved := pg_temp.call(format('SELECT public.results_admin_import_stage_teams(%s, %s)', dst, src));
+  -- A change on the source also invalidates the confirmation even when the
+  -- same stage still supplies the roster.
+  UPDATE public.results_stage_entries SET is_captain = false WHERE stage_id = src AND is_captain;
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_import_stage_teams(%s, %s, %L)', dst, src, preview->>'snapshot'),
+    'PT409', 'source changed after the roster preview');
+  UPDATE public.results_stage_entries SET is_captain = true WHERE id = (pg_temp.entry(src, 'Bo Comet')).id;
+  saved := pg_temp.call(format('SELECT pg_temp.apply_import(%s, %s)', dst, src));
   IF saved->>'captains_assigned' <> '1' OR saved->>'players_moved' <> '0'
     OR NOT (pg_temp.entry(dst, 'Bo Comet')).is_captain THEN
     RAISE EXCEPTION 'captain-only import did not match its preview: %', saved;
@@ -509,7 +526,7 @@ BEGIN
   UPDATE public.results_stage_entries SET team_id = meteors, is_captain = true WHERE id = ann;
   UPDATE public.results_stage_entries SET team_id = comets WHERE id = mo;
   before_import := pg_temp.layout(dst);
-  saved := pg_temp.call(format('SELECT public.results_admin_import_stage_teams(%s,%s)', dst, src));
+  saved := pg_temp.call(format('SELECT pg_temp.apply_import(%s,%s)', dst, src));
   IF pg_temp.layout(dst) IS DISTINCT FROM expected_roster OR (saved->>'players_moved')::int <> 2 THEN
     RAISE EXCEPTION 'full roster swap failed: %', pg_temp.layout(dst);
   END IF;

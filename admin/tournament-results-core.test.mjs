@@ -116,6 +116,12 @@ test("reads Pro League team colours and logos from published team rows", () => {
   );
   assert.equal(getProLeagueTeamStyle("Plain"), null);
   assert.equal(proLeagueTeamLogoSrc("Plain"), "");
+  registerProLeagueTeams([{ name:"TERRIFIC TIGERS", color_bg:"#112233", color_fg:"#ffffff", logo_path:"/uppercase.png" }]);
+  assert.deepEqual(getProLeagueTeamStyle("Terrific Tigers"), { bg:"#fe6d01", fg:"#000000" });
+  assert.deepEqual(getProLeagueTeamStyle("TERRIFIC TIGERS"), { bg:"#112233", fg:"#ffffff" });
+  assert.equal(proLeagueTeamLogoSrc("Terrific Tigers"), "/proleague/logos/terrific-tigers.png");
+  assert.equal(proLeagueTeamLogoSrc("TERRIFIC TIGERS"), "/uppercase.png");
+  assert.equal(proLeagueTeamLogoSrc("terrific tigers"), "");
   assert.deepEqual(teamStyleOf({ colorBg: "#112233", colorFg: "#ffffff" }), { bg: "#112233", fg: "#ffffff" });
   assert.equal(teamLogoUrl(""), "");
 });

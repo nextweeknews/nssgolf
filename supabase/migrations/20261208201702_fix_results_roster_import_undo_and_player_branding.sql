@@ -1,5 +1,110 @@
 -- Preserve the audited roster during full-team exchanges and expose published team branding on player profiles.
-CREATE OR REPLACE FUNCTION public.results_admin_import_stage_teams(p_stage_id bigint, p_source_stage_id bigint)
+-- Choose the latest source when previewing, then read only the confirmed
+-- stage while applying the import, including after new target teams exist.
+CREATE OR REPLACE FUNCTION private.results_team_import_plan(p_stage_id bigint, p_source_stage_id bigint)
+ RETURNS TABLE(source_stage_id bigint, team_key text, team_name text, team_slot integer, team_id bigint, team_listed boolean, name_key text, display_name text, discord_user_id text, is_captain boolean, player_slot integer, entrant_id bigint, entry_id bigint, current_team_id bigint)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  WITH target AS (
+    SELECT stage.id, stage.edition_id, stage.sort_order, edition.competition_key, edition.ordinal,
+           private.results_team_stage_kind(stage.id) AS kind
+    FROM public.results_stages AS stage
+    JOIN public.results_editions AS edition ON edition.id = stage.edition_id
+    WHERE stage.id = p_stage_id
+  ),
+  source AS (
+    SELECT candidate.id
+    FROM target
+    CROSS JOIN public.results_stages AS candidate
+    JOIN public.results_editions AS candidate_edition ON candidate_edition.id = candidate.edition_id
+    WHERE target.kind IS NOT NULL
+      AND candidate_edition.competition_key = target.competition_key
+      AND candidate.format = 'stroke'
+      AND candidate.stage_key ~ '^(season|stage-[0-9]+)$'
+      AND candidate.deleted_at IS NULL AND candidate_edition.deleted_at IS NULL
+      AND candidate.id <> target.id
+      AND (p_source_stage_id IS NULL OR candidate.id = p_source_stage_id)
+      AND (
+        candidate_edition.ordinal < target.ordinal
+        OR (candidate.edition_id = target.edition_id AND candidate.sort_order < target.sort_order)
+      )
+      AND EXISTS (
+        SELECT 1 FROM public.results_stage_entries AS listed
+        WHERE listed.stage_id = candidate.id AND listed.entrant_id IS NULL
+          AND listed.from_match_id IS NULL AND listed.team_id IS NOT NULL
+      )
+    ORDER BY candidate_edition.ordinal DESC, candidate.sort_order DESC, candidate.id DESC
+    LIMIT 1
+  ),
+  source_team AS (
+    SELECT source.id AS stage_id, team.id, team.team_key, team.name, listed.slot
+    FROM source
+    JOIN public.results_stage_entries AS listed
+      ON listed.stage_id = source.id AND listed.entrant_id IS NULL
+     AND listed.from_match_id IS NULL AND listed.team_id IS NOT NULL
+    JOIN public.results_teams AS team ON team.id = listed.team_id
+  )
+  SELECT
+    source_team.stage_id,
+    source_team.team_key,
+    COALESCE(target_team.name, source_team.name),
+    source_team.slot,
+    target_team.id,
+    target_entry.id IS NOT NULL,
+    entrant.name_key,
+    entrant.display_name,
+    entrant.discord_user_id,
+    player.is_captain,
+    player.slot,
+    target_entrant.id,
+    target_player.id,
+    target_player.team_id
+  FROM target
+  CROSS JOIN source_team
+  LEFT JOIN public.results_teams AS target_team
+    ON target_team.edition_id = target.edition_id AND target_team.team_key = source_team.team_key
+  LEFT JOIN public.results_stage_entries AS target_entry
+    ON target_entry.stage_id = target.id AND target_entry.team_id = target_team.id
+   AND target_entry.entrant_id IS NULL AND target_entry.from_match_id IS NULL
+  LEFT JOIN public.results_stage_entries AS player
+    ON player.stage_id = source_team.stage_id AND player.team_id = source_team.id
+   AND player.entrant_id IS NOT NULL
+  LEFT JOIN public.results_entrants AS entrant ON entrant.id = player.entrant_id
+  LEFT JOIN public.results_entrants AS target_entrant
+    ON target_entrant.edition_id = target.edition_id AND target_entrant.name_key = entrant.name_key
+  LEFT JOIN public.results_stage_entries AS target_player
+    ON target_player.stage_id = target.id AND target_player.entrant_id = target_entrant.id
+  WHERE target.kind = 'regular' OR target_entry.id IS NOT NULL
+$function$;
+REVOKE ALL ON FUNCTION private.results_team_import_plan(bigint,bigint) FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION private.results_team_import_plan(p_stage_id bigint)
+ RETURNS TABLE(source_stage_id bigint, team_key text, team_name text, team_slot integer, team_id bigint, team_listed boolean, name_key text, display_name text, discord_user_id text, is_captain boolean, player_slot integer, entrant_id bigint, entry_id bigint, current_team_id bigint)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  SELECT * FROM private.results_team_import_plan(p_stage_id, NULL)
+$function$;
+
+-- Include both rosters and their plan. A different destination assignment
+-- can still have the same preview label ("move"), so retain row versions.
+CREATE FUNCTION private.results_team_import_snapshot(p_stage_id bigint, p_source_id bigint)
+RETURNS text LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT pg_catalog.md5(jsonb_build_array(p_stage_id, p_source_id,
+    (SELECT jsonb_agg(jsonb_build_array(e.id,e.row_version) ORDER BY e.stage_id,e.id)
+     FROM public.results_stage_entries AS e WHERE e.stage_id IN (p_stage_id, p_source_id)),
+    (SELECT jsonb_agg(to_jsonb(plan) ORDER BY plan.team_slot, plan.player_slot, plan.name_key)
+     FROM private.results_team_import_plan(p_stage_id, p_source_id) AS plan)
+  )::text)
+$$;
+REVOKE ALL ON FUNCTION private.results_team_import_snapshot(bigint,bigint) FROM PUBLIC, anon, authenticated;
+
+-- Only the versioned import may apply a confirmed plan.
+DROP FUNCTION public.results_admin_import_stage_teams(bigint, bigint);
+CREATE FUNCTION public.results_admin_import_stage_teams(p_stage_id bigint, p_source_stage_id bigint, p_expected_snapshot text)
 RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
@@ -45,7 +150,21 @@ BEGIN
     RAISE EXCEPTION 'Teams can be imported into Pro League season stages only.' USING ERRCODE = '22023';
   END IF;
   edition := private.results_admin_edition_for_edit(stage.edition_id);
-  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('results-stroke-stage:' || stage.id, 0));
+  PERFORM source.id FROM public.results_editions AS source
+    JOIN public.results_stages AS confirmed ON confirmed.edition_id = source.id
+    WHERE confirmed.id = p_source_stage_id FOR SHARE OF source NOWAIT;
+  -- Take stage locks in the same order for overlapping imports. Parent row
+  -- locks also serialize inserts through the stage foreign key, while entry
+  -- locks protect existing players and captains until the import finishes.
+  FOR player_id IN SELECT id FROM public.results_stages WHERE id IN (p_stage_id, p_source_stage_id) ORDER BY id LOOP
+    IF NOT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('results-stroke-stage:' || player_id, 0)) THEN
+      RAISE EXCEPTION 'A roster is being edited. Review the import again.' USING ERRCODE = 'PT409';
+    END IF;
+  END LOOP;
+  PERFORM id FROM public.results_stages WHERE id IN (p_stage_id, p_source_stage_id) ORDER BY id FOR UPDATE NOWAIT;
+  -- Other editors can lock entries in a different order (for example, a new
+  -- captain and then their predecessor). A busy row invalidates this attempt.
+  PERFORM id FROM public.results_stage_entries WHERE stage_id IN (p_stage_id, p_source_stage_id) ORDER BY stage_id, id FOR UPDATE NOWAIT;
 
   SELECT listed.source_stage_id INTO planned_source FROM private.results_team_import_plan(stage.id) AS listed LIMIT 1;
   IF planned_source IS NULL THEN
@@ -53,6 +172,10 @@ BEGIN
       THEN 'Create the championship teams before importing their players.'
       ELSE 'There is no earlier stage with teams to import from.' END
       USING ERRCODE = '55000';
+  END IF;
+  IF private.results_team_import_snapshot(p_stage_id, planned_source) IS DISTINCT FROM p_expected_snapshot
+    OR p_expected_snapshot IS NULL THEN
+    RAISE EXCEPTION 'The roster preview changed. Review the import again.' USING ERRCODE = 'PT409';
   END IF;
   IF planned_source <> p_source_stage_id THEN
     RAISE EXCEPTION 'The stage to import from changed. Reload before importing.' USING ERRCODE = 'PT409';
@@ -63,7 +186,7 @@ BEGIN
   -- Teams first, in the order the source lists them.
   FOR plan IN
     SELECT DISTINCT listed.team_key, listed.team_name, listed.team_slot, listed.team_id, listed.team_listed
-    FROM private.results_team_import_plan(stage.id) AS listed
+    FROM private.results_team_import_plan(stage.id, planned_source) AS listed
     ORDER BY listed.team_slot
   LOOP
     IF plan.team_listed THEN
@@ -98,7 +221,7 @@ BEGIN
   -- Log each original row once so that a full-team exchange can also be undone.
   FOR entry IN
     SELECT current_entry.*
-    FROM private.results_team_import_plan(stage.id) AS listed
+    FROM private.results_team_import_plan(stage.id, planned_source) AS listed
     JOIN public.results_stage_entries AS current_entry ON current_entry.id = listed.entry_id
     WHERE current_entry.team_id IS NOT NULL AND current_entry.team_id IS DISTINCT FROM listed.team_id
     ORDER BY current_entry.id FOR UPDATE OF current_entry
@@ -109,7 +232,7 @@ BEGIN
 
   -- Then each team's players: added to the stage, or moved onto the team.
   FOR plan IN
-    SELECT * FROM private.results_team_import_plan(stage.id) AS listed
+    SELECT * FROM private.results_team_import_plan(stage.id, planned_source) AS listed
     WHERE listed.name_key IS NOT NULL
     ORDER BY listed.team_slot, listed.player_slot
   LOOP
@@ -150,7 +273,7 @@ BEGIN
 
   -- A team without a captain here takes the captain it had in the source.
   FOR plan IN
-    SELECT * FROM private.results_team_import_plan(stage.id) AS listed
+    SELECT * FROM private.results_team_import_plan(stage.id, planned_source) AS listed
     WHERE listed.is_captain AND listed.entry_id IS NOT NULL
       AND listed.current_team_id = listed.team_id
       AND NOT EXISTS (
@@ -204,10 +327,12 @@ BEGIN
     'players_added', players_added, 'players_moved', players_moved, 'captains_assigned', captains_assigned
   );
 EXCEPTION
-  WHEN unique_violation THEN
+  WHEN lock_not_available OR unique_violation THEN
     RAISE EXCEPTION 'This stage changed while importing. Reload and try again.' USING ERRCODE = 'PT409';
 END;
 $$;
+REVOKE ALL ON FUNCTION public.results_admin_import_stage_teams(bigint,bigint,text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.results_admin_import_stage_teams(bigint,bigint,text) TO authenticated;
 
 -- An active name resolves every entrant with that name and no explicit ID.
 -- Check the projected identities before mapping, roster creation, or undo.
@@ -1451,6 +1576,7 @@ AS $$
 DECLARE
   stage_kind text;
   source_id bigint;
+  preview jsonb;
 BEGIN
   PERFORM 1 FROM private.require_admin_actor();
 
@@ -1461,7 +1587,7 @@ BEGIN
 
   SELECT plan.source_stage_id INTO source_id FROM private.results_team_import_plan(p_stage_id) AS plan LIMIT 1;
 
-  RETURN jsonb_build_object(
+  preview := jsonb_build_object(
     'kind', stage_kind,
     'source', (
       SELECT jsonb_build_object('stage_id', stage.id, 'stage_label', stage.label, 'edition_label', edition.label)
@@ -1500,5 +1626,6 @@ BEGIN
       WHERE plan.name_key IS NOT NULL
     ), '[]'::jsonb)
   );
+  RETURN preview || jsonb_build_object('snapshot', private.results_team_import_snapshot(p_stage_id, source_id));
 END;
 $$;

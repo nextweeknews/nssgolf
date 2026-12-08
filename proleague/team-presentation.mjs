@@ -26,24 +26,33 @@ export function teamStyleOf(team){
 // Teams by name, filled by readProLeagueRange from each published season it
 // reads, for the pages that look a team up by the name in their tables. Every
 // page imports this module without a version query, as published-results.mjs
-// does, so they share one registry. Pages may show a name in capitals, so the
-// lookup ignores case.
+// does, so they share one registry. Match the database name first. Older
+// display-only callers can use capitals when that spelling is unambiguous.
 const teamsByName = new Map();
-const nameKey = (name) => String(name || "").trim().toUpperCase();
+const namesByCapitalization = new Map();
 
 export function registerProLeagueTeams(teams){
-  (teams ?? []).forEach((team) => {
-    const key = nameKey(team?.name);
-    if(key) teamsByName.set(key, team);
-  });
+  for(const team of teams ?? []){
+    if(!team?.name) continue;
+    const name = team.name;
+    const folded = name.toUpperCase();
+    const previous = namesByCapitalization.get(folded);
+    namesByCapitalization.set(folded, previous === undefined || previous === name ? name : null);
+    teamsByName.set(name, team);
+  }
+}
+
+function teamByName(name){
+  const key = String(name ?? "");
+  return teamsByName.get(key) ?? teamsByName.get(namesByCapitalization.get(key.toUpperCase()));
 }
 
 // A team's colours by name, or null.
 export function getProLeagueTeamStyle(name){
-  return teamStyleOf(teamsByName.get(nameKey(name)));
+  return teamStyleOf(teamByName(name));
 }
 
 // A team's logo URL by name, or "".
 export function proLeagueTeamLogoSrc(name){
-  return teamLogoUrl(teamsByName.get(nameKey(name))?.logo_path);
+  return teamLogoUrl(teamByName(name)?.logo_path);
 }

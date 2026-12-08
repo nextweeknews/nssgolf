@@ -2492,7 +2492,7 @@ importDialog.addEventListener("close", () => {
   if(importDialog.returnValue !== "confirm" || !plan) return;
   const stage = state.model?.stage?.label ?? "this stage";
   void runAction("Importing teams", async () => {
-    const saved = await rpc("results_admin_import_stage_teams", { p_stage_id:state.stageId, p_source_stage_id:plan.source.stage_id });
+    const saved = await rpc("results_admin_import_stage_teams", { p_stage_id:state.stageId, p_source_stage_id:plan.source.stage_id, p_expected_snapshot:plan.snapshot });
     const teams = saved?.teams_added ?? 0;
     const added = saved?.players_added ?? 0;
     const moved = saved?.players_moved ?? 0;

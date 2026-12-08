@@ -861,6 +861,7 @@ export function teamImportSummary(preview){
   };
   return {
     kind:preview?.kind ?? "",
+    snapshot:preview?.snapshot ?? null,
     source,
     sourceLabel:source ? `${source.edition_label} ${source.stage_label}` : "",
     teams,
