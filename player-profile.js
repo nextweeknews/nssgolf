@@ -1,4 +1,5 @@
 import { createBrowserSupabaseClient, createPublicReadSupabaseClient } from "/auth/supabase-auth.js";
+import { groupNssrPersonalBests, loadNssrPersonalBests } from "/nssr-personal-bests.mjs";
 import { liveStandings, rankedLeague, RESORT_SEASON } from "/ranked/data.mjs?v=b1a07f7415ea";
 import { setAdminVisibility } from "/admin/admin-visibility.mjs?v=20260818-audited-hide";
 import {
@@ -292,7 +293,13 @@ async function profileReadClient(){
     ? supabase.from("player_custom_urls").select("discord_user_id").eq("slug", slug).eq("status", "approved")
     : supabase.from("discord_guild_members").select("discord_user_id").eq("discord_user_id", id);
   const { data } = await query.limit(1);
-  return data?.length ? supabase : createPublicReadSupabaseClient();
+  if(data?.length) return supabase;
+  if(id && !slug){
+    const { data: nssrRows } = await supabase.from("nssr_qualified_personal_bests")
+      .select("discord_user_id").eq("discord_user_id", id).limit(1);
+    if(nssrRows?.length) return supabase;
+  }
+  return createPublicReadSupabaseClient();
 }
 
 async function resolvePlayerRoute(){
@@ -530,7 +537,7 @@ function formatLongDate(value){
 }
 
 function isRecordRole(name){
-  return /record/i.test(String(name || ""));
+  return /record|\bWR\b/i.test(String(name || ""));
 }
 
 function normalizeUnderParValue(value){
@@ -549,6 +556,9 @@ function normalizePointValue(value){
 }
 
 function displayRecordValue(role){
+  if(Number.isInteger(role.score)){
+    return role.groupTitle === "Global" ? `${role.score}pts` : String(role.score);
+  }
   if(role.groupTitle === "18-hole" || role.groupTitle === "9-hole"){
     return normalizeUnderParValue(role.name) || role.name;
   }
@@ -3332,7 +3342,7 @@ function createProfileRankVisibilityToggle(member, rank, viewerContext, onToggle
   return button;
 }
 
-function renderProfile(member, trackedRoles, rankedRows = [], proLeagueAliases = [], superLeaguePlayerName = "", playerSettings = null, isVerified = false, globalRankModeration = new Set(), viewerContext = { isAdmin: false, isOwner: false }){
+function renderProfile(member, personalBests, rankedRows = [], proLeagueAliases = [], superLeaguePlayerName = "", playerSettings = null, isVerified = false, globalRankModeration = new Set(), viewerContext = { isAdmin: false, isOwner: false }){
   document.title = `${displayNameFor(member)} | NSS Golf`;
   rootEl.innerHTML = "";
 
@@ -3408,15 +3418,22 @@ function renderProfile(member, trackedRoles, rankedRows = [], proLeagueAliases =
   historyGrid.className = "site-grid profile-grid profile-history-grid";
   historyBand.append(historyTitle, historyGrid);
 
-  const bestRoles = getTopRoleByGroup(trackedRoles);
-  if(bestRoles.length){
-    const recordsSection = document.createElement("section");
-    recordsSection.className = "profile-section site-panel profile-stat-panel";
-
-    const recordsTitle = document.createElement("h2");
-    recordsTitle.className = "profile-section-title site-panel-heading";
-    recordsTitle.textContent = "Qualified Personal Bests";
-    recordsSection.appendChild(recordsTitle);
+  for(const { title, bestRoles, error } of personalBests){
+    if(!bestRoles.length && !error) continue;
+    const category = document.createElement("section");
+    category.className = "profile-section site-panel profile-stat-panel";
+    const heading = document.createElement("h2");
+    heading.className = "profile-section-title site-panel-heading";
+    heading.textContent = `${title} Qualified Personal Bests`;
+    category.appendChild(heading);
+    overviewGrid.appendChild(category);
+    if(error){
+      const status = document.createElement("p");
+      status.className = "profile-muted";
+      status.textContent = "Unable to load NSSR personal bests.";
+      category.appendChild(status);
+      continue;
+    }
 
     const list = document.createElement("ul");
     list.className = "profile-record-list";
@@ -3441,7 +3458,7 @@ function renderProfile(member, trackedRoles, rankedRows = [], proLeagueAliases =
       list.appendChild(item);
     }
 
-    recordsSection.appendChild(list);
+    category.appendChild(list);
 
     if(bestRoles.some(role => isRecordRole(role.name))){
       const recordKey = document.createElement("p");
@@ -3453,10 +3470,8 @@ function renderProfile(member, trackedRoles, rankedRows = [], proLeagueAliases =
       star.textContent = "★";
 
       recordKey.append(star, document.createTextNode(" = RECORD"));
-      recordsSection.appendChild(recordKey);
+      category.appendChild(recordKey);
     }
-
-    overviewGrid.appendChild(recordsSection);
   }
 
   const unofficialRanks = getUnofficialRankItems(playerSettings, globalRankModeration, viewerContext);
@@ -3469,7 +3484,7 @@ function renderProfile(member, trackedRoles, rankedRows = [], proLeagueAliases =
       }else{
         nextModeration.delete(key);
       }
-      renderProfile(member, trackedRoles, rankedRows, proLeagueAliases, superLeaguePlayerName, playerSettings, isVerified, nextModeration, viewerContext);
+      renderProfile(member, personalBests, rankedRows, proLeagueAliases, superLeaguePlayerName, playerSettings, isVerified, nextModeration, viewerContext);
     };
 
     const ranksSection = document.createElement("section");
@@ -3560,7 +3575,7 @@ async function loadPlayerProfile(){
 
   setStatus("Loading player...");
 
-  const [membersRes, linksRes, rankedRows, proLeagueAliases, superLeaguePlayerName, playerSettings, globalRankModeration, viewerContext] = await Promise.all([
+  const [membersRes, linksRes, rankedRows, proLeagueAliases, superLeaguePlayerName, playerSettings, globalRankModeration, viewerContext, nssrRows] = await Promise.all([
     profileData
       .from("discord_guild_members")
       .select("discord_user_id,username,display_name,avatar_url,server_avatar_url,joined_at,is_current_member")
@@ -3578,12 +3593,16 @@ async function loadPlayerProfile(){
     loadPlayerSettings(discordId),
     loadGlobalRankModerationForPlayer(discordId),
     loadPlayerProfileViewerContext(discordId),
+    loadNssrPersonalBests(profileData, discordId).catch(error => {
+      console.error("Unable to load NSSR personal bests", error);
+      return null;
+    }),
   ]);
 
   if(membersRes.error) throw membersRes.error;
   if(linksRes.error) throw linksRes.error;
 
-  const member = (membersRes.data || [])[0] || null;
+  const member = membersRes.data?.[0] || nssrRows?.[0] || null;
   let fallbackName = rankedFallbackName(rankedRows) || (rankedRows.length ? `Player ${discordId}` : "");
   let fallbackAvatar = "";
   if(!member && !fallbackName){
@@ -3593,6 +3612,7 @@ async function loadPlayerProfile(){
     fallbackAvatar = player?.avatar || "";
   }
   if(!member && !fallbackName){
+    if(nssrRows === null) throw new Error("Unable to check NSSR player records.");
     renderNotFound();
     return;
   }
@@ -3638,7 +3658,13 @@ async function loadPlayerProfile(){
     }
   }
 
-  renderProfile(resolvedMember, trackedRoles, rankedRows, proLeagueAliases, superLeaguePlayerName, playerSettings, heldRoleIds.has(VERIFIED_ROLE_ID), globalRankModeration, viewerContext);
+  const nssrBests = groupNssrPersonalBests(nssrRows || []).filter(group => group.roles.length)
+    .map(group => ({ groupTitle: group.title, ...group.roles[0] }));
+  const personalBests = [
+    { title: "NSS Golf", bestRoles: getTopRoleByGroup(trackedRoles) },
+    { title: "NSSR", bestRoles: nssrBests, error: nssrRows === null },
+  ];
+  renderProfile(resolvedMember, personalBests, rankedRows, proLeagueAliases, superLeaguePlayerName, playerSettings, heldRoleIds.has(VERIFIED_ROLE_ID), globalRankModeration, viewerContext);
 }
 
 loadPlayerProfile().catch(error => {
