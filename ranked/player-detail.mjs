@@ -286,7 +286,15 @@ export function attachHeadToHead(body, { self, history, resolve, lookup, initial
       other.pending.then(() => { if (request === latest && input.isConnected) show(input.value, announce); });
       return;
     }
-    result.innerHTML = comparisonHtml({ row: self, history }, { row: other.row, history: other.history || [] });
+    if (!Array.isArray(other.history)) {
+      result.innerHTML = '<p class="player-detail-empty">Opponent match history is unavailable. <button type="button" class="league-retry">Try again</button></p>';
+      result.querySelector("button").addEventListener("click", () => {
+        other.retry();
+        show(input.value, true);
+      });
+      return;
+    }
+    result.innerHTML = comparisonHtml({ row: self, history }, { row: other.row, history: other.history });
     onChange?.(id);
   };
   input.addEventListener("input", () => show(input.value, false));

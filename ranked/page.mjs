@@ -4,7 +4,7 @@ import { RESORT_SEASON, rankedLeague } from "./data.mjs?v=b1a07f7415ea";
 import { seasonStandings } from "./archive.mjs?v=6b9baf011f93";
 import { standingsSkeleton, standingsTable, replaceBrokenAvatars } from "./table.mjs?v=c8e3e06aee57";
 import { markPersonalBests, refreshMatchTimes, showRecentMatches } from "./matches.mjs?v=45ec45f34782";
-import { attachHeadToHead, attachTooltips, comparisonPanel, drawPlayerCharts, playerDetail } from "./player-detail.mjs?v=b988fe63b3d1";
+import { attachHeadToHead, attachTooltips, comparisonPanel, drawPlayerCharts, playerDetail } from "./player-detail.mjs?v=c5781f62c325";
 import { applyServerAvatars, refreshAvatarImages, serverAvatars } from "./avatars.mjs?v=59d32a52f0ac";
 import { showMatchHistory } from "./match-history.mjs?v=0f1859df10f9";
 import { countdown, seasonDates } from "./season-dates.mjs?v=b3e2eac534d7";
@@ -130,7 +130,7 @@ function placeCutoff() {
   else body.append(cutoffRow);
 }
 
-const loadResortStats = () => import("./resort-stats.mjs?v=f1091d5944bd");
+const loadResortStats = () => import("./resort-stats.mjs?v=1f0cd8770224");
 
 // A player's season history: from the full season once loaded, otherwise their own matches, fetched once.
 // `history` is undefined while loading and null when unavailable; `promise` settles when it is known.
@@ -239,7 +239,7 @@ function openComparison(id) {
     resolve: text => nameIndex.get(normalize(text)) || null,
     lookup: other => {
       const { history: theirs, promise } = playerHistory(other);
-      return { row: rowsById.get(other), history: theirs || [], pending: theirs === undefined ? promise : null };
+      return { row: rowsById.get(other), history: theirs, retry: () => playerHistories.delete(other), pending: theirs === undefined ? promise : null };
     },
     initial: optionById.get(comparisons.get(id)),
     onChange: other => other ? comparisons.set(id, other) : comparisons.delete(id),

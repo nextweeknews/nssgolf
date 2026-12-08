@@ -80,10 +80,12 @@ async function seasonMatches(league, request, known = null) {
   const cursors = new Set();
   const seenMatches = new Set();
   const matches = [];
-  let statsReported = false;
+  let statsReported = true;
   for (;;) {
     const page = await matchPage(league, params, request);
-    if (page.stat_definitions) statsReported = true;
+    if (page.matches.length && !page.stat_definitions && !page.matches.some(match => matchPlayers(match).some(player => player.stats != null))) {
+      statsReported = false;
+    }
     let reachedKnown = false;
     for (const match of page.matches) {
       const key = matchKey(match);
@@ -120,7 +122,7 @@ export function personalBests(histories) {
   return keys;
 }
 
-export function seasonStats(matches, teams = {}, statsReported = false) {
+export function seasonStats(matches, teams = {}, statsReported) {
   const records = new Map();
   const histories = new Map();
   const scores = {};
@@ -137,7 +139,8 @@ export function seasonStats(matches, teams = {}, statsReported = false) {
     addOpponentResults(records, match, teams[match.timestamp], placed);
   }
   for (const history of histories.values()) history.sort((a, b) => a.timestamp - b.timestamp);
-  return { scores: statsReported || hasPlayerStats || !matches.length ? scores : null, records, histories, personalBests: personalBests(histories) };
+  const complete = statsReported ?? (hasPlayerStats || !matches.length);
+  return { scores: complete ? scores : null, records, histories, personalBests: complete ? personalBests(histories) : new Set() };
 }
 
 export async function resortHistoryStats(league, teams, request = getJson) {
@@ -147,7 +150,7 @@ export async function resortHistoryStats(league, teams, request = getJson) {
 
 // The browser keeps the season's matches between visits, in a compact form holding only what the stats,
 // histories and match popovers read (about 300 KB for a full season).
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 const cacheKey = league => `nssgolf:resort-matches:${league.leaderboard}`;
 
 export function packMatch(match) {
@@ -174,15 +177,15 @@ function readCache(storage, league) {
     const saved = JSON.parse(storage?.getItem(cacheKey(league)) || "null");
     if (saved?.version !== CACHE_VERSION || !Array.isArray(saved.matches) || !saved.matches.length) return null;
     const matches = saved.matches.map(unpackMatch);
-    return { matches, keys: new Set(matches.map(matchKey)) };
+    return { matches, statsReported: saved.statsReported === true, keys: new Set(matches.map(matchKey)) };
   } catch {
     return null;
   }
 }
 
-function writeCache(storage, league, matches) {
+function writeCache(storage, league, matches, statsReported) {
   try {
-    storage?.setItem(cacheKey(league), JSON.stringify({ version: CACHE_VERSION, savedAt: Date.now(), matches: matches.map(packMatch) }));
+    storage?.setItem(cacheKey(league), JSON.stringify({ version: CACHE_VERSION, statsReported, savedAt: Date.now(), matches: matches.map(packMatch) }));
   } catch {
     try { storage?.removeItem(cacheKey(league)); } catch { /* Storage is unavailable. */ }
   }
@@ -243,17 +246,18 @@ export async function resortSeasonStats(league, request = getJson, storage = bro
     const [archive, newest] = await Promise.all([archiveLoad, seasonMatches(league, request, cached.keys).catch(() => null)]);
     const teams = archive?.teams || {};
     const matches = newest?.complete ? newest.matches : [...(newest?.matches || []), ...cached.matches];
-    if (newest) writeCache(storage, league, matches);
-    const initial = result(seasonStats(matches, teams, newest?.statsReported), archive);
+    const statsReported = newest?.complete ? newest.statsReported : cached.statsReported && newest?.statsReported !== false;
+    if (newest) writeCache(storage, league, matches, statsReported);
+    const initial = result(seasonStats(matches, teams, statsReported), archive);
     const refresh = newest?.complete ? Promise.resolve(null) : seasonMatches(league, request).then(full => {
-      writeCache(storage, league, full.matches);
-      if (newest && samePacked(full.matches, matches)) return null;
+      writeCache(storage, league, full.matches, full.statsReported);
+      if (newest && statsReported === full.statsReported && samePacked(full.matches, matches)) return null;
       return result(seasonStats(full.matches, teams, full.statsReported), archive);
     }).catch(() => newest ? { ...initial, stale: true } : null);
     return { ...initial, stale: !newest, refresh };
   }
 
   const [archive, live] = await Promise.all([archiveLoad, seasonMatches(league, request).catch(() => null)]);
-  if (live) writeCache(storage, league, live.matches);
+  if (live) writeCache(storage, league, live.matches, live.statsReported);
   return { ...result(live && seasonStats(live.matches, archive?.teams || {}, live.statsReported), archive), refresh: Promise.resolve(null) };
 }

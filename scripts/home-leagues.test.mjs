@@ -494,6 +494,17 @@ test("a Resort player's own history comes from only their matches", async () => 
   assert.equal(history[1].score, -20);
 });
 
+test("a nonempty page without round statistics invalidates season scores including a cached repeat visit", async () => {
+  const league = rankedLeague("resort", 2);
+  const matches = { leaderboard: league.leaderboard, matches: [{ match_id: "m", timestamp: 100, results: [] }], cursor: null };
+  const request = async url => url.searchParams.get("cursor") ? matches
+    : { ...matches, matches: [{ ...matches.matches[0], match_id: "new" }], stat_definitions: {}, cursor: "more" };
+  const store = new Map();
+  const storage = { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) };
+  assert.equal((await resortSeasonStats(league, request, storage)).scores, null);
+  assert.equal((await resortSeasonStats(league, request, storage)).scores, null);
+});
+
 test("a repeat visit shows the cached Resort season topped up with the newest page, then re-checks it", async () => {
   const league = rankedLeague("resort", 2);
   const match = (id, timestamp, score) => ({ match_id: id, timestamp, versus: "ignored", team_sizes: [1, 1], results: [
