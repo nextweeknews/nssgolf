@@ -2460,7 +2460,7 @@ async function startTeamImport(){
     return;
   }
   state.importPlan = plan;
-  const { teamsAdded, playersAdded, playersMoved } = plan.counts;
+  const { teamsAdded, playersAdded, playersMoved, captainsAssigned } = plan.counts;
   const parts = [
     teamsAdded ? `${teamsAdded} ${teamsAdded === 1 ? "team" : "teams"}` : "",
     playersAdded ? `${playersAdded} ${playersAdded === 1 ? "player" : "players"}` : "",
@@ -2468,7 +2468,8 @@ async function startTeamImport(){
   importCopy.textContent = [
     state.notice?.message ?? "",
     `From ${plan.sourceLabel}: ${parts.length ? `adds ${parts.join(" and ")}` : "adds no one new"}`
-      + `${playersMoved ? `, and moves ${playersMoved} ${playersMoved === 1 ? "player" : "players"} already here onto their team` : ""}, in ${stage} only.`
+      + `${playersMoved ? `, and moves ${playersMoved} ${playersMoved === 1 ? "player" : "players"} already here onto their team` : ""}`
+      + `${captainsAssigned ? `, assigns ${captainsAssigned} ${captainsAssigned === 1 ? "captain" : "captains"}` : ""} in ${stage}.`
       + " Other seasons and stages keep their rosters. Undo can reverse the import.",
   ].filter(Boolean).join(" ");
   importList.replaceChildren(...plan.teams.map((team) => element("li", { className:"results-db-import-team" }, [
@@ -2476,7 +2477,7 @@ async function startTeamImport(){
     element("span", { text:team.listed ? `Already in ${stage}` : "Team added" }),
     team.players.length ? element("ul", { className:"results-db-import-players" }, team.players.map((player) => element("li", {}, [
       element("span", { text:`${player.name}${player.captain ? " (captain)" : ""}` }),
-      element("span", { className:"results-db-dialog-source", text:IMPORT_ACTIONS[player.action] ?? "" }),
+      element("span", { className:"results-db-dialog-source", text:[IMPORT_ACTIONS[player.action], player.assignCaptain ? "becomes captain" : ""].filter(Boolean).join(", ") }),
     ]))) : null,
   ])));
   importSkipped.hidden = true;
@@ -2495,12 +2496,14 @@ importDialog.addEventListener("close", () => {
     const teams = saved?.teams_added ?? 0;
     const added = saved?.players_added ?? 0;
     const moved = saved?.players_moved ?? 0;
+    const captains = saved?.captains_assigned ?? 0;
     const parts = [
       teams ? `${teams} ${teams === 1 ? "team" : "teams"}` : "",
       added ? `${added} ${added === 1 ? "player" : "players"}` : "",
     ].filter(Boolean);
     return `Imported from ${plan.sourceLabel} into ${stage}: `
-      + [parts.length ? `${parts.join(" and ")} added` : "", moved ? `${moved} moved onto their team` : ""].filter(Boolean).join(", ")
+      + [parts.length ? `${parts.join(" and ")} added` : "", moved ? `${moved} moved onto their team` : "",
+        captains ? `${captains} ${captains === 1 ? "captain" : "captains"} assigned` : ""].filter(Boolean).join(", ")
       + ". Logged.";
   });
 });

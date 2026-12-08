@@ -632,13 +632,20 @@ test("summarises a team import: each source team with its players and what happe
     ],
   });
   assert.equal(summary.sourceLabel, "Season 6 Stage 3");
-  assert.deepEqual(summary.counts, { teamsAdded:1, playersAdded:1, playersMoved:1 });
+  assert.deepEqual(summary.counts, { teamsAdded:1, playersAdded:1, playersMoved:1, captainsAssigned:0 });
   assert.equal(summary.changes, 3);
   assert.deepEqual(summary.teams[0], {
     name:"Team Kestrel",
     listed:false,
-    players:[{ name:"Ava Alpha", action:"add", captain:true }, { name:"Blake Bravo", action:"move", captain:false }],
+    players:[{ name:"Ava Alpha", action:"add", captain:true, assignCaptain:false }, { name:"Blake Bravo", action:"move", captain:false, assignCaptain:false }],
   });
+  const captainOnly = teamImportSummary({
+    teams:[{name:"Team Kestrel", listed:true}],
+    players:[{name:"Ava Alpha", team:"Team Kestrel", action:"keep", captain:true, assign_captain:true}],
+  });
+  assert.equal(captainOnly.changes, 1);
+  assert.equal(captainOnly.counts.captainsAssigned, 1);
+  assert.equal(captainOnly.teams[0].players[0].assignCaptain, true);
   const empty = teamImportSummary({ kind:"championship", source:null, teams:[], players:[] });
   assert.equal(empty.source, null);
   assert.equal(empty.changes, 0);

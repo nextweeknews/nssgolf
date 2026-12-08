@@ -850,12 +850,14 @@ export function teamImportSummary(preview){
       name:player.name,
       action:player.action,
       captain:Boolean(player.captain),
+      assignCaptain:Boolean(player.assign_captain),
     })),
   }));
   const counts = {
     teamsAdded:teams.filter((team) => !team.listed).length,
     playersAdded:players.filter((player) => player.action === "add").length,
     playersMoved:players.filter((player) => player.action === "move").length,
+    captainsAssigned:players.filter((player) => player.assign_captain).length,
   };
   return {
     kind:preview?.kind ?? "",
@@ -863,7 +865,7 @@ export function teamImportSummary(preview){
     sourceLabel:source ? `${source.edition_label} ${source.stage_label}` : "",
     teams,
     counts,
-    changes:counts.teamsAdded + counts.playersAdded + counts.playersMoved,
+    changes:counts.teamsAdded + counts.playersAdded + counts.playersMoved + counts.captainsAssigned,
   };
 }
 

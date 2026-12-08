@@ -30,6 +30,7 @@ DECLARE
   teams_added integer := 0;
   players_added integer := 0;
   players_moved integer := 0;
+  captains_assigned integer := 0;
   action_id uuid;
 BEGIN
   SELECT * INTO actor FROM private.require_admin_actor();
@@ -163,6 +164,7 @@ BEGIN
       player_ids := array_append(player_ids, entry.id);
     END IF;
     UPDATE public.results_stage_entries SET is_captain = true WHERE id = entry.id;
+    captains_assigned := captains_assigned + 1;
   END LOOP;
 
   FOREACH player_id IN ARRAY player_ids LOOP
@@ -190,7 +192,8 @@ BEGIN
           CASE players_added WHEN 0 THEN NULL WHEN 1 THEN '1 player' ELSE players_added || ' players' END
         ], ' and ') || ' added' END,
         CASE players_moved WHEN 0 THEN NULL WHEN 1 THEN '1 player moved onto a team'
-          ELSE players_moved || ' players moved onto their teams' END
+          ELSE players_moved || ' players moved onto their teams' END,
+        CASE captains_assigned WHEN 0 THEN NULL WHEN 1 THEN '1 captain assigned' ELSE captains_assigned || ' captains assigned' END
       ], ', ')),
     actor.actor_user_id, actor.actor_discord_user_id, actor.actor_username,
     team_changes || team_entry_changes || entrant_changes || player_changes
@@ -198,7 +201,7 @@ BEGIN
 
   RETURN jsonb_build_object(
     'action_id', action_id, 'teams_added', teams_added,
-    'players_added', players_added, 'players_moved', players_moved
+    'players_added', players_added, 'players_moved', players_moved, 'captains_assigned', captains_assigned
   );
 EXCEPTION
   WHEN unique_violation THEN
@@ -1435,5 +1438,67 @@ BEGIN
   END IF;
 
   entrant_id := entrant.id;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.results_admin_stage_team_import_preview(p_stage_id bigint)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  stage_kind text;
+  source_id bigint;
+BEGIN
+  PERFORM 1 FROM private.require_admin_actor();
+
+  stage_kind := private.results_team_stage_kind(p_stage_id);
+  IF stage_kind IS NULL THEN
+    RAISE EXCEPTION 'Teams can be imported into Pro League season stages only.' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT plan.source_stage_id INTO source_id FROM private.results_team_import_plan(p_stage_id) AS plan LIMIT 1;
+
+  RETURN jsonb_build_object(
+    'kind', stage_kind,
+    'source', (
+      SELECT jsonb_build_object('stage_id', stage.id, 'stage_label', stage.label, 'edition_label', edition.label)
+      FROM public.results_stages AS stage
+      JOIN public.results_editions AS edition ON edition.id = stage.edition_id
+      WHERE stage.id = source_id
+    ),
+    'teams', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('name', team.team_name, 'listed', team.team_listed) ORDER BY team.team_slot)
+      FROM (
+        SELECT DISTINCT plan.team_name, plan.team_slot, plan.team_listed
+        FROM private.results_team_import_plan(p_stage_id) AS plan
+      ) AS team
+    ), '[]'::jsonb),
+    'players', COALESCE((
+      WITH roster AS MATERIALIZED (SELECT * FROM private.results_team_import_plan(p_stage_id))
+      SELECT jsonb_agg(jsonb_build_object(
+        'name', plan.display_name,
+        'team', plan.team_name,
+        'captain', plan.is_captain,
+        'assign_captain', plan.is_captain AND NOT EXISTS (
+          SELECT 1 FROM public.results_stage_entries AS incumbent
+          WHERE incumbent.stage_id = p_stage_id AND incumbent.team_id = plan.team_id AND incumbent.is_captain
+            AND NOT EXISTS (
+              SELECT 1 FROM roster AS outgoing
+              WHERE outgoing.entry_id = incumbent.id AND outgoing.team_id IS DISTINCT FROM incumbent.team_id
+            )
+        ),
+        'action', CASE
+          WHEN plan.entry_id IS NULL THEN 'add'
+          WHEN plan.team_id IS NULL OR plan.current_team_id IS DISTINCT FROM plan.team_id THEN 'move'
+          ELSE 'keep'
+        END
+      ) ORDER BY plan.team_slot, plan.player_slot)
+      FROM roster AS plan
+      WHERE plan.name_key IS NOT NULL
+    ), '[]'::jsonb)
+  );
 END;
 $$;

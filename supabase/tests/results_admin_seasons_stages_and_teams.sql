@@ -408,7 +408,7 @@ BEGIN
     RAISE EXCEPTION 'the import counts are wrong: %', saved;
   END IF;
   IF (SELECT summary FROM private.results_admin_action_logs WHERE id = (saved->>'action_id')::uuid)
-     NOT LIKE 'Stage 2 · imported from Season % Stage 1: 2 teams and 4 players added, 1 player moved onto a team' THEN
+     NOT LIKE 'Stage 2 · imported from Season % Stage 1: 2 teams and 4 players added, 1 player moved onto a team, 1 captain assigned' THEN
     RAISE EXCEPTION 'the import was not logged';
   END IF;
   PERFORM pg_temp.refused(format('SELECT public.results_admin_import_stage_teams(%s, %s)', stage_two, pg_temp.tid('stage-1')),
@@ -443,6 +443,42 @@ BEGIN
 END;
 $$;
 \echo ok 6 - Import teams copies the latest earlier stage teams and players into one stage, and undoes
+
+-- A missing captain is independently previewed, applied, and undoable.
+SAVEPOINT captain_only;
+DO $$
+DECLARE
+  dst bigint := pg_temp.tid('stage-2');
+  src bigint := pg_temp.tid('stage-1');
+  preview jsonb;
+  saved jsonb;
+  next_season jsonb;
+BEGIN
+  UPDATE public.results_stage_entries SET is_captain = false WHERE stage_id = dst AND is_captain;
+  preview := pg_temp.call(format('SELECT public.results_admin_stage_team_import_preview(%s)', dst));
+  IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(preview->'players') AS player
+                 WHERE player->>'name' = 'Bo Comet' AND player->>'action' = 'keep' AND (player->>'assign_captain')::boolean) THEN
+    RAISE EXCEPTION 'preview omitted the missing captain: %', preview;
+  END IF;
+  saved := pg_temp.call(format('SELECT public.results_admin_import_stage_teams(%s, %s)', dst, src));
+  IF saved->>'captains_assigned' <> '1' OR saved->>'players_moved' <> '0'
+    OR NOT (pg_temp.entry(dst, 'Bo Comet')).is_captain THEN
+    RAISE EXCEPTION 'captain-only import did not match its preview: %', saved;
+  END IF;
+  preview := pg_temp.call(format('SELECT public.results_admin_stage_team_import_preview(%s)', dst));
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(preview->'players') AS player WHERE (player->>'assign_captain')::boolean) THEN
+    RAISE EXCEPTION 'preview would reassign the current captain: %', preview;
+  END IF;
+  PERFORM pg_temp.undo(saved);
+  IF (pg_temp.entry(dst, 'Bo Comet')).is_captain THEN RAISE EXCEPTION 'captain-only undo failed'; END IF;
+
+  next_season := pg_temp.call($q$SELECT public.results_admin_add_season('proleague')$q$);
+  UPDATE public.results_editions SET deleted_at = statement_timestamp() WHERE id = pg_temp.tid('season');
+  preview := pg_temp.call(format('SELECT public.results_admin_stage_team_import_preview(%s)', next_season->>'stage_id'));
+  IF (preview->'source'->>'stage_id')::bigint IN (src, dst) THEN RAISE EXCEPTION 'deleted season supplied a roster'; END IF;
+END;
+$$;
+ROLLBACK TO SAVEPOINT captain_only;
 
 -- A simultaneous exchange between two full rosters must retain slots and
 -- captaincy in both directions. Keep the subsequent stage fixtures intact.
