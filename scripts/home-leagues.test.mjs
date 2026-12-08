@@ -12,7 +12,11 @@ import { applyServerAvatars, serverAvatars } from "../ranked/avatars.mjs";
 import { countdown, seasonDates } from "../ranked/season-dates.mjs";
 import { matchResultsCard, matchResultsTitle, playerMatchPage } from "../ranked/match-history.mjs";
 import { markPersonalBests, matchCard, matchFormat, matchFullTime, matchList, matchPopover, matchTime, recentMatchPage, recentMatchSkeleton, roundKey } from "../ranked/matches.mjs";
-import { comparisonHtml, comparisonPanel, eloPoints, finishCounts, headToHead, niceRange, niceStep, ordinal, placePeakLabel, playerDetail, scoreBins, seasonSummary } from "../ranked/player-detail.mjs";
+import { attachTooltips, comparisonHtml, comparisonPanel, eloPoints, finishCounts, headToHead, niceRange, niceStep, ordinal, placePeakLabel, playerDetail, scoreBins, seasonSummary } from "../ranked/player-detail.mjs";
+
+test("loading and unavailable player details do not register chart tooltip handlers", () => {
+  attachTooltips({ querySelector: () => null, addEventListener: () => assert.fail("no chart is present") });
+});
 
 test("full season rankings follow cursors while previews stop at 25", async () => {
   const league = rankedLeague("resort", 1);

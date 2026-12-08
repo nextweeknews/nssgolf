@@ -521,6 +521,7 @@ function showTip(body, text, clientX, clientY) {
 // rows below; it flips left near the window's edge and moves up only as far as the window requires.
 let matchTip = null;
 let matchBody = null;
+let matchHtml = "";
 
 function matchTipElement() {
   if (matchTip) return matchTip;
@@ -535,12 +536,12 @@ function matchTipElement() {
   return matchTip;
 }
 
-function showMatch(body, key, html, clientX, clientY) {
+function showMatch(body, html, clientX, clientY) {
   body.querySelector(".chart-tooltip").hidden = true;
   const tip = matchTipElement();
   matchBody = body;
-  if (tip.dataset.key !== key) {
-    tip.dataset.key = key;
+  if (matchHtml !== html) {
+    matchHtml = html;
     tip.innerHTML = html;
   }
   tip.hidden = false;
@@ -552,7 +553,8 @@ function showMatch(body, key, html, clientX, clientY) {
 }
 
 function hideTip(body) {
-  body.querySelector(".chart-tooltip").hidden = true;
+  const tip = body.querySelector(".chart-tooltip");
+  if (tip) tip.hidden = true;
   if (matchTip && matchBody === body) matchTip.hidden = true;
   for (const svg of body.querySelectorAll(".elo-chart")) {
     svg.querySelector(".elo-cursor").setAttribute("visibility", "hidden");
@@ -564,6 +566,7 @@ function hideTip(body) {
 // a crosshair to the nearest match.
 // Hovering a match on the Elo chart shows that match's full leaderboard; `profiles` supplies avatars.
 export function attachTooltips(body, { profiles = new Map(), self = null, personalBests = () => null } = {}) {
+  if (!body.querySelector(".chart-tooltip")) return;
   body.addEventListener("pointermove", event => {
     const hit = event.target.closest("[data-tip], [data-elo-hit]");
     if (!hit) return hideTip(body);
@@ -581,7 +584,7 @@ export function attachTooltips(body, { profiles = new Map(), self = null, person
     cursor.setAttribute("x1", cx); cursor.setAttribute("x2", cx); cursor.setAttribute("visibility", "visible");
     const dot = svg.querySelector(".elo-hover");
     dot.setAttribute("cx", cx); dot.setAttribute("cy", cy); dot.setAttribute("visibility", "visible");
-    if (point.match) showMatch(body, String(point.timestamp), matchPopover(point.match, profiles, self, personalBests()), box.left + cx, box.top + cy);
+    if (point.match) showMatch(body, matchPopover(point.match, profiles, self, personalBests()), box.left + cx, box.top + cy);
     else showTip(body, eloTip(point), box.left + cx, box.top + cy);
   });
   body.addEventListener("pointerleave", () => hideTip(body));
