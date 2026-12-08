@@ -9,11 +9,18 @@ import { createDatabase } from "./results/database.mjs";
 import { loadDocument } from "./results/load.mjs";
 import { syntheticWorkbooks } from "./results/synthetic-workbooks.mjs";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+import { createProductionRelay, productionViewPath } from "./production-view.mjs";
+
+const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+// `live --root <checkout>` shows another checkout of this site, such as a branch without this command.
+const root = process.argv[2] === "live" && process.argv[3] === "--root" && process.argv[4]
+  ? resolve(process.argv[4])
+  : repositoryRoot;
 const projectId = "nssgolf";
 const networkId = "nssgolf-local";
 const appHost = "127.0.0.1";
 const appPort = 8080;
+const liveAppPort = 8081;
 const localPassword = "LocalNssgolf2026!";
 const productionSupabaseHost = "kwaprkwemtxizorpnrzq.supabase.co";
 // The deployed Worker rejects browser requests from the local origin, so public sheet reads go
@@ -309,7 +316,7 @@ function safeAssetPath(pathname) {
 }
 
 function browserConfig(status) {
-  const publicReads = process.env.NSSGOLF_DEV_PUBLIC_DATA || "production";
+  const publicReads = status.publicReads || process.env.NSSGOLF_DEV_PUBLIC_DATA || "production";
   if(!["production", "local"].includes(publicReads)) throw new Error("NSSGOLF_DEV_PUBLIC_DATA must be production or local.");
   let resortConfig = "";
   if (process.env.NSSGOLF_DEV_RESORT_ORIGIN) {
@@ -317,7 +324,7 @@ function browserConfig(status) {
     if (origin.protocol !== "http:" || origin.hostname !== "127.0.0.1") throw new Error("The local Resort Worker must use loopback HTTP.");
     resortConfig = `window.NSSGOLF_LOCAL_RESORT_ORIGIN=${JSON.stringify(origin.origin)};`;
   }
-  return `${resortConfig}window.NSSGOLF_SUPABASE_CONFIG=${JSON.stringify({ url: status.API_URL, publishableKey: status.PUBLISHABLE_KEY, publicReads })};${publicReads === "production" ? sheetRelayShim() : ""}`;
+  return `${resortConfig}window.NSSGOLF_SUPABASE_CONFIG=${JSON.stringify({ url: status.API_URL, publishableKey: status.PUBLISHABLE_KEY, publicReads })};${(publicReads === "production" || status.livePreview) ? sheetRelayShim() : ""}`;
 }
 
 // Pages read public sheets from the Worker by URL or JSON body; both become one local GET.
@@ -325,12 +332,12 @@ function sheetRelayShim() {
   return `(()=>{const worker=${JSON.stringify(sheetWorkerOrigin)},nativeFetch=window.fetch;window.fetch=function(input,init){try{const request=typeof input==="string"||input instanceof URL?null:input;const url=new URL(request?request.url:String(input),location.href);const method=String(init?.method||request?.method||"GET").toUpperCase();if(url.origin===worker&&url.pathname==="/"&&(method==="GET"||method==="POST")){let sheetId=url.searchParams.get("sheetId"),range=url.searchParams.get("range");if(method==="POST"&&typeof init?.body==="string"){const body=JSON.parse(init.body);sheetId=sheetId||body?.sheetId;range=range||body?.range;}if(sheetId&&range)return nativeFetch.call(window,${JSON.stringify(sheetRelayPath)}+"?"+new URLSearchParams({sheetId,range}),{signal:init?.signal});}}catch{}return nativeFetch.apply(window,arguments);};})();`;
 }
 
-async function relaySheetRead(request, response) {
+async function relaySheetRead(request, response, enabled) {
   const query = new URL(`http://${appHost}:${appPort}${request.url}`).searchParams;
   const sheetId = query.get("sheetId") || "";
   const range = query.get("range") || "";
   const headers = { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" };
-  if ((process.env.NSSGOLF_DEV_PUBLIC_DATA || "production") !== "production" || !/^[\w-]{20,80}$/.test(sheetId) || !range || range.length > 200) {
+  if (!enabled || !/^[\w-]{20,80}$/.test(sheetId) || !range || range.length > 200) {
     response.writeHead(400, headers).end(JSON.stringify({ error: "Invalid sheet read." }));
     return;
   }
@@ -367,27 +374,36 @@ document.querySelectorAll("[data-email]").forEach((button)=>button.addEventListe
 document.querySelector("#signout").addEventListener("click",async()=>{await client.auth.signOut();status.textContent="Signed out.";});</script></body></html>`;
 }
 
-function createAppServer(status) {
+// With `productionRelay`, the server is the production view: no local accounts, and the pages'
+// Supabase address is the relay.
+function createAppServer(status, { productionRelay } = {}) {
   return createServer((request, response) => {
-    if (!request.url || !["GET", "HEAD"].includes(request.method ?? "")) {
-      response.writeHead(405, { Allow: "GET, HEAD" }).end();
-      return;
-    }
+    let url;
     let pathname;
     try {
-      pathname = canonicalPathname(new URL(`http://${appHost}:${appPort}${request.url}`).pathname);
+      url = new URL(`http://${appHost}:${appPort}${request.url ?? ""}`);
+      pathname = canonicalPathname(url.pathname);
     } catch {
       response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("Not found\n");
       return;
     }
-    if (pathname.toLowerCase() === "/__local/login") {
+    if (productionRelay && (pathname === productionViewPath || pathname.startsWith(`${productionViewPath}/`))) {
+      void productionRelay(request, response, pathname.slice(productionViewPath.length), url.search);
+      return;
+    }
+    if (!request.url || !["GET", "HEAD"].includes(request.method ?? "")) {
+      response.writeHead(405, { Allow: "GET, HEAD" }).end();
+      return;
+    }
+    if (!productionRelay && pathname.toLowerCase() === "/__local/login") {
       const body = localLoginPage(status);
       response.writeHead(200, { "Cache-Control": "no-store", "Content-Type": "text/html; charset=utf-8" });
       response.end(request.method === "HEAD" ? undefined : body);
       return;
     }
     if (pathname === sheetRelayPath) {
-      void relaySheetRead(request, response);
+      const enabled = Boolean(productionRelay) || (process.env.NSSGOLF_DEV_PUBLIC_DATA || "production") === "production";
+      void relaySheetRead(request, response, enabled);
       return;
     }
     if (pathname.toLowerCase().startsWith("/__local/")) {
@@ -418,11 +434,56 @@ function startApp() {
   });
 }
 
+function startLiveApp() {
+  if (!existsSync(join(root, "index.html"))) throw new Error(`${root} is not a checkout of this site.`);
+  const address = `http://${appHost}:${liveAppPort}`;
+  // An empty publishable key leaves the pages on their own production key.
+  const server = createAppServer(
+    { API_URL: `${address}${productionViewPath}`, PUBLISHABLE_KEY: "", publicReads: "local", livePreview: true },
+    { productionRelay: createProductionRelay({ upstream: `https://${productionSupabaseHost}` }) },
+  );
+  server.listen(liveAppPort, appHost, () => {
+    console.log(`Production view: ${address}`);
+    console.log("Public data is read from production, anonymously and read-only. Sign-in and edits are unavailable here; use `npm run dev` for those.");
+  });
+}
+
 async function signIn(status, email) {
   return requestJson(`${status.API_URL}/auth/v1/token?grant_type=password`, {
     key: status.PUBLISHABLE_KEY,
     body: { email, password: localPassword },
   });
+}
+
+// The production view's wiring, checked against the local stack so the check never reaches production.
+async function smokeProductionView(status) {
+  const view = { PUBLISHABLE_KEY: "", publicReads: "local", livePreview: true };
+  const server = createAppServer(view, { productionRelay: createProductionRelay({ upstream: status.API_URL }) });
+  await new Promise((resolveListen, reject) => {
+    server.once("error", reject);
+    server.listen(0, appHost, resolveListen);
+  });
+  const viewUrl = `http://${appHost}:${server.address().port}`;
+  view.API_URL = `${viewUrl}${productionViewPath}`;
+  try {
+    const homepage = await (await fetch(`${viewUrl}/`)).text();
+    if (!homepage.includes(view.API_URL) || homepage.includes(status.API_URL)) {
+      throw new Error("Production view did not point its pages at the read-only relay.");
+    }
+    if ((await fetch(`${viewUrl}/__local/login`)).status !== 404) throw new Error("Production view offered the local accounts.");
+    const rows = await requestJson(`${view.API_URL}/rest/v1/internal_ranked_gpi_ratings?run_id=eq.9001&select=discord_user_id`, {
+      key: status.PUBLISHABLE_KEY,
+      method: "GET",
+    });
+    if (!Array.isArray(rows) || rows.length !== 3) throw new Error("Production view relay did not return a public read.");
+    const headers = { apikey: status.PUBLISHABLE_KEY, "Content-Type": "application/json" };
+    const write = await fetch(`${view.API_URL}/rest/v1/internal_ranked_gpi_ratings`, { method: "POST", headers, body: "{}" });
+    const session = await fetch(`${view.API_URL}/auth/v1/user`, { headers });
+    if (write.status !== 405 || session.status !== 403) throw new Error("Production view relay accepted a write or an Auth request.");
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
+  }
 }
 
 async function smoke() {
@@ -494,6 +555,7 @@ async function smoke() {
     server.closeAllConnections?.();
     await new Promise((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
   }
+  await smokeProductionView(status);
   console.log("Verified local authentication, public-data source selection, protected files, fixtures, and admin isolation.");
 }
 
@@ -501,6 +563,7 @@ async function main() {
   const command = process.argv[2];
   if (command === "app") return startApp();
   if (command === "check") return check();
+  if (command === "live") return startLiveApp();
   if (command === "reset") return reset();
   if (command === "smoke") return smoke();
   if (command === "start") return startStack();
@@ -512,7 +575,7 @@ async function main() {
     runSupabase(["stop", "--project-id", projectId]);
     return console.log("Local NSS Golf stack stopped; its data volume was preserved.");
   }
-  throw new Error("Usage: node scripts/local-development.mjs <app|check|reset|smoke|start|stop|verify>");
+  throw new Error("Usage: node scripts/local-development.mjs <app|check|live|reset|smoke|start|stop|verify>");
 }
 
 try {

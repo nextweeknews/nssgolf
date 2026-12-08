@@ -36,6 +36,8 @@ For fixture-only public data and local season configuration, start with `NSSGOLF
 
 To preview an unreleased Resort Team Up Worker, start `npm run proxy:dev:keychain` in the `nssobssources` repository on macOS, then run `NSSGOLF_DEV_RESORT_ORIGIN=http://127.0.0.1:8791 npm run dev` here. The browser receives the local origin only. Without the override, Resort requests use the deployed authenticated Worker.
 
+To see the current branch with production's public data, run `npm run dev:live` and open `http://127.0.0.1:8081`. It needs no local stack and can run beside `npm run dev`. Pages there reach Supabase only through the local server's relay, which sends anonymous reads as GET or HEAD and refuses everything else, so the view cannot sign in or change anything. Public sheet reads use the existing local sheet relay. To view a checkout that does not have this command yet, add its path: `npm run dev:live -- --root /path/to/checkout`. Set `NSSGOLF_DEV_RESORT_ORIGIN=http://127.0.0.1:8791` to read Resort Team Up data from a locally running copy of that Worker instead of the deployed one.
+
 Use `npm run dev:verify`, `npm run dev:check`, and `npm run dev:smoke` for the database and authorization gates, and `npm run dev:stop` to stop only the `nssgolf` stack while preserving its data volume. Create schema changes with `supabase migration new descriptive_name`, then verify them locally. Before any approved hosted change, inspect `supabase db push --linked --dry-run`; do not run a non-dry-run push until the PR has passed the workflow in `AGENTS.md`, independent review, and explicit release approval. Supabase CLI authentication remains in the native credential store, and secrets must not be committed to this repository.
 
 ## Team Up H2H Proxy
