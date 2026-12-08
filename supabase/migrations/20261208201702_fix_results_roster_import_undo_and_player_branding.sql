@@ -1,7 +1,7 @@
 -- Preserve the audited roster during full-team exchanges and expose published team branding on player profiles.
--- Choose the latest source when previewing, then read only the confirmed
--- stage while applying the import, including after new target teams exist.
-CREATE OR REPLACE FUNCTION private.results_team_import_plan(p_stage_id bigint, p_source_stage_id bigint)
+-- The confirmation uses the current import plan. The write reads teams only
+-- from the stage the admin approved, even if a newer candidate appears.
+CREATE FUNCTION private.results_team_roster_from_stage(p_stage_id bigint, p_source_stage_id bigint)
  RETURNS TABLE(source_stage_id bigint, team_key text, team_name text, team_slot integer, team_id bigint, team_listed boolean, name_key text, display_name text, discord_user_id text, is_captain boolean, player_slot integer, entrant_id bigint, entry_id bigint, current_team_id bigint)
  LANGUAGE sql
  STABLE
@@ -14,37 +14,11 @@ AS $function$
     JOIN public.results_editions AS edition ON edition.id = stage.edition_id
     WHERE stage.id = p_stage_id
   ),
-  source AS (
-    SELECT candidate.id
-    FROM target
-    CROSS JOIN public.results_stages AS candidate
-    JOIN public.results_editions AS candidate_edition ON candidate_edition.id = candidate.edition_id
-    WHERE target.kind IS NOT NULL
-      AND candidate_edition.competition_key = target.competition_key
-      AND candidate.format = 'stroke'
-      AND candidate.stage_key ~ '^(season|stage-[0-9]+)$'
-      AND candidate.deleted_at IS NULL AND candidate_edition.deleted_at IS NULL
-      AND candidate.id <> target.id
-      AND (p_source_stage_id IS NULL OR candidate.id = p_source_stage_id)
-      AND (
-        candidate_edition.ordinal < target.ordinal
-        OR (candidate.edition_id = target.edition_id AND candidate.sort_order < target.sort_order)
-      )
-      AND EXISTS (
-        SELECT 1 FROM public.results_stage_entries AS listed
-        WHERE listed.stage_id = candidate.id AND listed.entrant_id IS NULL
-          AND listed.from_match_id IS NULL AND listed.team_id IS NOT NULL
-      )
-    ORDER BY candidate_edition.ordinal DESC, candidate.sort_order DESC, candidate.id DESC
-    LIMIT 1
-  ),
   source_team AS (
-    SELECT source.id AS stage_id, team.id, team.team_key, team.name, listed.slot
-    FROM source
-    JOIN public.results_stage_entries AS listed
-      ON listed.stage_id = source.id AND listed.entrant_id IS NULL
-     AND listed.from_match_id IS NULL AND listed.team_id IS NOT NULL
+    SELECT p_source_stage_id AS stage_id, team.id, team.team_key, team.name, listed.slot
+    FROM public.results_stage_entries AS listed
     JOIN public.results_teams AS team ON team.id = listed.team_id
+    WHERE listed.stage_id = p_source_stage_id AND listed.entrant_id IS NULL AND listed.from_match_id IS NULL
   )
   SELECT
     source_team.stage_id,
@@ -78,26 +52,33 @@ AS $function$
     ON target_player.stage_id = target.id AND target_player.entrant_id = target_entrant.id
   WHERE target.kind = 'regular' OR target_entry.id IS NOT NULL
 $function$;
-REVOKE ALL ON FUNCTION private.results_team_import_plan(bigint,bigint) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.results_team_roster_from_stage(bigint,bigint) FROM PUBLIC, anon, authenticated;
 
-CREATE OR REPLACE FUNCTION private.results_team_import_plan(p_stage_id bigint)
- RETURNS TABLE(source_stage_id bigint, team_key text, team_name text, team_slot integer, team_id bigint, team_listed boolean, name_key text, display_name text, discord_user_id text, is_captain boolean, player_slot integer, entrant_id bigint, entry_id bigint, current_team_id bigint)
- LANGUAGE sql
- STABLE
- SET search_path TO ''
-AS $function$
-  SELECT * FROM private.results_team_import_plan(p_stage_id, NULL)
-$function$;
-
--- Include both rosters and their plan. A different destination assignment
--- can still have the same preview label ("move"), so retain row versions.
+-- Each roster version covers its ordered entries and the players' versions.
+-- Include team and player identity because those determine cross-season matches.
 CREATE FUNCTION private.results_team_import_snapshot(p_stage_id bigint, p_source_id bigint)
 RETURNS text LANGUAGE sql STABLE SET search_path = '' AS $$
+  WITH destination AS (SELECT edition_id FROM public.results_stages WHERE id = p_stage_id),
+  source_names AS (
+    SELECT player.name_key, team.team_key
+    FROM public.results_stage_entries AS entry
+    JOIN public.results_teams AS team ON team.id = entry.team_id
+    LEFT JOIN public.results_entrants AS player ON player.id = entry.entrant_id
+    WHERE entry.stage_id = p_source_id
+  )
   SELECT pg_catalog.md5(jsonb_build_array(p_stage_id, p_source_id,
-    (SELECT jsonb_agg(jsonb_build_array(e.id,e.row_version) ORDER BY e.stage_id,e.id)
-     FROM public.results_stage_entries AS e WHERE e.stage_id IN (p_stage_id, p_source_id)),
-    (SELECT jsonb_agg(to_jsonb(plan) ORDER BY plan.team_slot, plan.player_slot, plan.name_key)
-     FROM private.results_team_import_plan(p_stage_id, p_source_id) AS plan)
+    (SELECT jsonb_agg(jsonb_build_array(e.id, e.row_version, player.row_version, team.team_key, team.name)
+                      ORDER BY e.stage_id, e.id)
+     FROM public.results_stage_entries AS e
+     LEFT JOIN public.results_entrants AS player ON player.id = e.entrant_id
+     LEFT JOIN public.results_teams AS team ON team.id = e.team_id
+     WHERE e.stage_id IN (p_stage_id, p_source_id)),
+    (SELECT jsonb_agg(jsonb_build_array(player.id, player.row_version) ORDER BY player.id)
+     FROM public.results_entrants AS player JOIN destination ON destination.edition_id = player.edition_id
+     WHERE player.name_key IN (SELECT name_key FROM source_names)),
+    (SELECT jsonb_agg(jsonb_build_array(team.id, team.team_key, team.name) ORDER BY team.id)
+     FROM public.results_teams AS team JOIN destination ON destination.edition_id = team.edition_id
+     WHERE team.team_key IN (SELECT team_key FROM source_names))
   )::text)
 $$;
 REVOKE ALL ON FUNCTION private.results_team_import_snapshot(bigint,bigint) FROM PUBLIC, anon, authenticated;
@@ -150,9 +131,11 @@ BEGIN
     RAISE EXCEPTION 'Teams can be imported into Pro League season stages only.' USING ERRCODE = '22023';
   END IF;
   edition := private.results_admin_edition_for_edit(stage.edition_id);
-  PERFORM source.id FROM public.results_editions AS source
-    JOIN public.results_stages AS confirmed ON confirmed.edition_id = source.id
-    WHERE confirmed.id = p_source_stage_id FOR SHARE OF source NOWAIT;
+  -- Roster matches can reuse a player or team from another stage in the
+  -- same season. Keep those identities stable from confirmation to commit.
+  PERFORM id FROM public.results_editions
+    WHERE id IN (SELECT edition_id FROM public.results_stages WHERE id IN (p_stage_id, p_source_stage_id))
+    ORDER BY id FOR UPDATE NOWAIT;
   -- Take stage locks in the same order for overlapping imports. Parent row
   -- locks also serialize inserts through the stage foreign key, while entry
   -- locks protect existing players and captains until the import finishes.
@@ -186,7 +169,7 @@ BEGIN
   -- Teams first, in the order the source lists them.
   FOR plan IN
     SELECT DISTINCT listed.team_key, listed.team_name, listed.team_slot, listed.team_id, listed.team_listed
-    FROM private.results_team_import_plan(stage.id, planned_source) AS listed
+    FROM private.results_team_roster_from_stage(stage.id, planned_source) AS listed
     ORDER BY listed.team_slot
   LOOP
     IF plan.team_listed THEN
@@ -221,7 +204,7 @@ BEGIN
   -- Log each original row once so that a full-team exchange can also be undone.
   FOR entry IN
     SELECT current_entry.*
-    FROM private.results_team_import_plan(stage.id, planned_source) AS listed
+    FROM private.results_team_roster_from_stage(stage.id, planned_source) AS listed
     JOIN public.results_stage_entries AS current_entry ON current_entry.id = listed.entry_id
     WHERE current_entry.team_id IS NOT NULL AND current_entry.team_id IS DISTINCT FROM listed.team_id
     ORDER BY current_entry.id FOR UPDATE OF current_entry
@@ -232,7 +215,7 @@ BEGIN
 
   -- Then each team's players: added to the stage, or moved onto the team.
   FOR plan IN
-    SELECT * FROM private.results_team_import_plan(stage.id, planned_source) AS listed
+    SELECT * FROM private.results_team_roster_from_stage(stage.id, planned_source) AS listed
     WHERE listed.name_key IS NOT NULL
     ORDER BY listed.team_slot, listed.player_slot
   LOOP
@@ -273,7 +256,7 @@ BEGIN
 
   -- A team without a captain here takes the captain it had in the source.
   FOR plan IN
-    SELECT * FROM private.results_team_import_plan(stage.id, planned_source) AS listed
+    SELECT * FROM private.results_team_roster_from_stage(stage.id, planned_source) AS listed
     WHERE listed.is_captain AND listed.entry_id IS NOT NULL
       AND listed.current_team_id = listed.team_id
       AND NOT EXISTS (
