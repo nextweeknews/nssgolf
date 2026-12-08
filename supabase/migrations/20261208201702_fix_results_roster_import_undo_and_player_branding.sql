@@ -1629,3 +1629,122 @@ BEGIN
   RETURN preview || jsonb_build_object('snapshot', private.results_team_import_snapshot(p_stage_id, source_id));
 END;
 $$;
+
+-- Carry the direct ID and active alias version through the admin's confirmation.
+CREATE FUNCTION private.results_mapping_snapshot(p_row_version bigint, p_direct_id text, p_alias_id text, p_alias_updated timestamptz)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT jsonb_build_array(p_row_version::text, p_direct_id, p_alias_id, extract(epoch FROM p_alias_updated)::text)
+$$;
+REVOKE ALL ON FUNCTION private.results_mapping_snapshot(bigint,text,text,timestamptz) FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.results_admin_entrant_identities(p_edition_id bigint)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  ed public.results_editions%ROWTYPE;
+BEGIN
+  PERFORM 1 FROM private.require_admin_actor();
+
+  SELECT * INTO ed FROM public.results_editions WHERE id = p_edition_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Unknown edition.' USING ERRCODE = '22023';
+  END IF;
+
+  RETURN COALESCE((
+    SELECT jsonb_agg(jsonb_build_object(
+      'entrant_id', entrant.id,
+      'row_version', entrant.row_version,
+      'discord_user_id', entrant.discord_user_id,
+      'resolved_discord_user_id', resolved.discord_user_id,
+      'mapping_snapshot', private.results_mapping_snapshot(entrant.row_version, entrant.discord_user_id, alias.discord_user_id, alias.updated_at),
+      'mapped_by', CASE
+        WHEN entrant.discord_user_id IS NOT NULL THEN 'entrant'
+        WHEN alias.discord_user_id IS NOT NULL THEN 'alias'
+      END,
+      'member_display_name', member.display_name,
+      'member_username', member.username,
+      'avatar_url', COALESCE(member.server_avatar_url, member.avatar_url)
+    ) ORDER BY entrant.sort_order, entrant.id)
+    FROM public.results_entrants AS entrant
+    LEFT JOIN LATERAL (
+      SELECT aliases.discord_user_id, aliases.updated_at
+      FROM public.player_league_aliases AS aliases
+      WHERE ed.competition_key = 'proleague'
+        AND aliases.league_key = 'shotgun_pro_league'
+        AND aliases.active
+        AND aliases.league_player_key = public.normalize_player_alias_key(entrant.display_name)
+      ORDER BY aliases.updated_at DESC
+      LIMIT 1
+    ) AS alias ON true
+    CROSS JOIN LATERAL (SELECT COALESCE(entrant.discord_user_id, alias.discord_user_id) AS discord_user_id) AS resolved
+    LEFT JOIN LATERAL private.results_discord_member(resolved.discord_user_id) AS member
+      ON resolved.discord_user_id IS NOT NULL AND member.discord_user_id IS NOT NULL
+    WHERE entrant.edition_id = ed.id
+  ), '[]'::jsonb);
+END;
+$$;
+
+DROP FUNCTION public.results_admin_unmap_player(bigint);
+CREATE FUNCTION public.results_admin_unmap_player(p_entrant_id bigint, p_expected_mapping jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  actor record;
+  edition public.results_editions%ROWTYPE;
+  entrant public.results_entrants%ROWTYPE;
+  alias_key text;
+  before_alias public.player_league_aliases%ROWTYPE;
+  after_alias public.player_league_aliases%ROWTYPE;
+  after_entrant public.results_entrants%ROWTYPE;
+  changes jsonb := '[]'::jsonb;
+  action_id uuid;
+BEGIN
+  SELECT * INTO actor FROM private.require_admin_actor();
+  edition := private.results_alias_edition(p_entrant_id);
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('results-pro-league-aliases', 0));
+  SELECT * INTO entrant FROM public.results_entrants WHERE id = p_entrant_id FOR UPDATE;
+  alias_key := public.normalize_player_alias_key(entrant.display_name);
+
+  SELECT * INTO before_alias FROM public.player_league_aliases AS alias
+  WHERE alias.league_key = 'shotgun_pro_league' AND alias.league_player_key = alias_key AND alias.active
+  FOR UPDATE;
+  IF private.results_mapping_snapshot(entrant.row_version, entrant.discord_user_id, before_alias.discord_user_id, before_alias.updated_at)
+    IS DISTINCT FROM p_expected_mapping THEN
+    RAISE EXCEPTION 'This player mapping changed. Reload before removing it.' USING ERRCODE = 'PT409';
+  END IF;
+  IF before_alias.league_key IS NOT NULL THEN
+    UPDATE public.player_league_aliases AS alias SET active = false
+    WHERE alias.league_key = before_alias.league_key AND alias.league_player_key = before_alias.league_player_key
+    RETURNING * INTO after_alias;
+    changes := changes || private.results_change('player_league_aliases', 0, to_jsonb(before_alias), to_jsonb(after_alias));
+  END IF;
+
+  IF entrant.discord_user_id IS NOT NULL THEN
+    UPDATE public.results_entrants SET discord_user_id = NULL
+    WHERE id = entrant.id
+    RETURNING * INTO after_entrant;
+    changes := changes || private.results_change('results_entrants', after_entrant.id, to_jsonb(entrant), to_jsonb(after_entrant));
+  END IF;
+
+  IF jsonb_array_length(changes) = 0 THEN
+    RAISE EXCEPTION '% is not mapped to a Discord user.', entrant.display_name USING ERRCODE = '55000';
+  END IF;
+
+  action_id := private.results_admin_log(
+    'player_alias', edition,
+    format('Discord mapping removed from %s in every Pro League season', entrant.display_name),
+    actor.actor_user_id, actor.actor_discord_user_id, actor.actor_username, changes
+  );
+  RETURN jsonb_build_object('action_id', action_id);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.results_admin_unmap_player(bigint,jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.results_admin_unmap_player(bigint,jsonb) TO authenticated;

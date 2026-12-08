@@ -2279,11 +2279,17 @@ function mapPlayer(player, member){
 
 // Removing deactivates the league alias, so no season links this name to the member.
 function unmapPlayer(player){
+  const snapshot = state.identities.get(player.entrantId)?.mapping_snapshot;
+  if(!snapshot){
+    closePlayerMenu({ focus:true });
+    setMessage("Reload this player's mapping before removing it.", "error");
+    return;
+  }
   const { name } = playerIdentity(player);
   closePlayerMenu({ focus:true });
   if(!confirmChange(`Remove the Discord mapping from ${player.name}${name !== player.name ? ` (now shown as ${name})` : ""}? Every Pro League season with this name, and the member's player page, stop linking them. Undo can restore it.`)) return;
   void runAction("Removing mapping", async () => {
-    await rpc("results_admin_unmap_player", { p_entrant_id:player.entrantId });
+    await rpc("results_admin_unmap_player", { p_entrant_id:player.entrantId, p_expected_mapping:snapshot });
     return `${player.name} is no longer mapped to a Discord user.`;
   });
 }

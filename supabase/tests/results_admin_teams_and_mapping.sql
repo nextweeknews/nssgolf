@@ -166,7 +166,7 @@ BEGIN
     'public.results_admin_entrant_identities(bigint)',
     'public.results_admin_set_entry_team(bigint,bigint,bigint)',
     'public.results_admin_map_player(bigint,text)',
-    'public.results_admin_unmap_player(bigint)',
+    'public.results_admin_unmap_player(bigint,jsonb)',
     'public.results_admin_stage_team_import(bigint)',
     'public.results_admin_set_stage_teams(bigint,jsonb)'
   ] LOOP
@@ -210,7 +210,7 @@ BEGIN
     pg_temp.tid('entry-rae'), pg_temp.entry_version(pg_temp.tid('entry-rae'))), '42501', 'non-admin team change');
   PERFORM pg_temp.refused(format($q$SELECT public.results_admin_map_player(%s, '990000000000000003')$q$,
     pg_temp.tid('sol-one')), '42501', 'non-admin mapping');
-  PERFORM pg_temp.refused(format('SELECT public.results_admin_unmap_player(%s)', pg_temp.tid('rae-red')),
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_unmap_player(%s, NULL)', pg_temp.tid('rae-red')),
     '42501', 'non-admin unmapping');
   PERFORM pg_temp.refused(format('SELECT public.results_admin_stage_team_import(%s)', pg_temp.tid('stage-stage-1')),
     '42501', 'non-admin import read');
@@ -354,11 +354,18 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION pg_temp.mapping_snapshot(p_entrant_id bigint) RETURNS jsonb LANGUAGE sql STABLE AS $$
+  SELECT row->'mapping_snapshot' FROM public.results_entrants AS entrant
+  CROSS JOIN LATERAL jsonb_array_elements(public.results_admin_entrant_identities(entrant.edition_id)) AS row
+  WHERE entrant.id = p_entrant_id AND (row->>'entrant_id')::bigint = entrant.id
+$$;
+
 DO $$
 DECLARE
   mapped jsonb;
   removed jsonb;
   cleared jsonb;
+  snapshot jsonb;
   rival_id bigint;
   log_row private.results_admin_action_logs%ROWTYPE;
   nobody bigint := pg_temp.tid('nobody');
@@ -375,7 +382,7 @@ BEGIN
     '55000', 'player mapped through an alias');
   PERFORM pg_temp.refused(format($q$SELECT public.results_admin_map_player(%s, '990000000000000003')$q$, pg_temp.tid('ava-id')),
     '55000', 'player mapped on the entrant');
-  PERFORM pg_temp.refused(format('SELECT public.results_admin_unmap_player(%s)', nobody), '55000', 'unmapping an unmapped player');
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_unmap_player(%s, %L)', nobody, pg_temp.mapping_snapshot(nobody)), '55000', 'unmapping an unmapped player');
 
   -- Only the older season contains another player already linked to this member.
   INSERT INTO public.results_entrants(edition_id, name_key, display_name, discord_user_id, sort_order)
@@ -402,8 +409,18 @@ BEGIN
     RAISE EXCEPTION 'mapping log row wrong: % %', log_row.action_type, log_row.summary;
   END IF;
 
+  -- Another editor replaced the displayed alias. The old confirmation cannot remove it.
+  snapshot := pg_temp.mapping_snapshot(nobody);
+  UPDATE public.player_league_aliases SET discord_user_id = '990000000000000001'
+  WHERE league_key = 'shotgun_pro_league' AND league_player_key = 'nobodyknown';
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_unmap_player(%s, %L)', nobody, snapshot),
+    'PT409', 'removing a newer mapping with a stale confirmation');
+  IF (pg_temp.alias_of('nobodyknown')).active IS NOT TRUE THEN RAISE EXCEPTION 'replacement alias was removed'; END IF;
+  UPDATE public.player_league_aliases SET discord_user_id = '990000000000000003'
+  WHERE league_key = 'shotgun_pro_league' AND league_player_key = 'nobodyknown';
+
   -- Removing deactivates the alias everywhere; undo restores it, then undoing the map removes it.
-  removed := pg_temp.call(format('SELECT public.results_admin_unmap_player(%s)', nobody));
+  removed := pg_temp.call(format('SELECT public.results_admin_unmap_player(%s, %L)', nobody, pg_temp.mapping_snapshot(nobody)));
   IF (pg_temp.alias_of('nobodyknown')).active OR pg_temp.resolved('mapping-older', 'older-nobody') IS NOT NULL THEN
     RAISE EXCEPTION 'removal left the alias active';
   END IF;
@@ -427,14 +444,14 @@ BEGIN
 
   -- A removed alias is re-activated by a later mapping.
   PERFORM pg_temp.call(format($q$SELECT public.results_admin_map_player(%s, '990000000000000003')$q$, nobody));
-  PERFORM pg_temp.call(format('SELECT public.results_admin_unmap_player(%s)', nobody));
+  PERFORM pg_temp.call(format('SELECT public.results_admin_unmap_player(%s, %L)', nobody, pg_temp.mapping_snapshot(nobody)));
   PERFORM pg_temp.call(format($q$SELECT public.results_admin_map_player(%s, '990000000000000003')$q$, nobody));
   IF NOT (pg_temp.alias_of('nobodyknown')).active THEN
     RAISE EXCEPTION 'mapping did not re-activate a removed alias';
   END IF;
 
   -- A mapping kept on this season's player row is cleared, and undo puts it back.
-  cleared := pg_temp.call(format('SELECT public.results_admin_unmap_player(%s)', pg_temp.tid('ava-id')));
+  cleared := pg_temp.call(format('SELECT public.results_admin_unmap_player(%s, %L)', pg_temp.tid('ava-id'), pg_temp.mapping_snapshot(pg_temp.tid('ava-id'))));
   IF (SELECT discord_user_id FROM public.results_entrants WHERE id = pg_temp.tid('ava-id')) IS NOT NULL THEN
     RAISE EXCEPTION 'removal did not clear the entrant mapping';
   END IF;
