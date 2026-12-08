@@ -230,33 +230,26 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 
 .home-dashboard-page .rail-block{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
 .home-dashboard-page .rail-block+.rail-block{margin-top:16px}
-.home-dashboard-page .rail-band,.home-dashboard-page .rail-band.gpi-band{
+.home-dashboard-page .rail-band{
   --band:var(--c-records);position:relative;justify-content:center;min-height:44px;padding:12px 36px;
   border:0;border-bottom:1px solid var(--line);border-radius:0;background:color-mix(in srgb,var(--band) 12%,var(--surface));
   color:var(--text);font-size:13px;font-weight:800;letter-spacing:.08em;line-height:1.1;text-align:center;text-transform:uppercase
 }
-.home-dashboard-page .rail-band.gpi-band{--band:var(--c-gpi)}
+.home-dashboard-page .rail-band.is-resort{--band:var(--resort-to)}
 .home-dashboard-page .rail-band::after{content:"›";position:absolute;right:16px;top:50%;transform:translateY(-52%);color:var(--text-3);font-size:20px;font-weight:500;line-height:1}
 .home-dashboard-page .rail-band:hover,.home-dashboard-page .rail-band:focus-visible{background:color-mix(in srgb,var(--band) 20%,var(--surface));color:#fff}
 .home-dashboard-page .rail-band:hover::after{color:#fff}
 
-.home-dashboard-page .records-summary-table{font-variant-numeric:tabular-nums}
-.home-dashboard-page .records-summary-table :is(th,td){border-right:1px solid var(--line)}
-.home-dashboard-page .records-summary-table th{padding:12px 6px 4px;color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.04em}
-.home-dashboard-page .records-summary-table td{padding:2px 6px 14px;color:var(--text);font-size:24px;font-weight:800;letter-spacing:-.01em}
-.home-dashboard-page .records-summary-suffix{margin-left:2px;color:var(--text-2);font-size:.5em;font-weight:700;letter-spacing:.04em}
-
-.home-dashboard-page .home-gpi-date{display:flex;align-items:center;justify-content:center;min-height:32px;padding:0 14px;border-bottom:1px solid var(--line-strong);color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.04em;text-align:center;text-transform:uppercase}
-.home-dashboard-page .home-gpi-row{height:36px;padding:0 14px 0 4px;gap:6px;border-bottom:1px solid var(--line)}
-.home-dashboard-page .home-gpi-row:hover,.home-dashboard-page .home-gpi-row:focus-visible{background:var(--hover)}
-.home-dashboard-page .home-gpi-rank{color:var(--text-2);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
-.home-dashboard-page .home-gpi-rank-delta{font-size:10px;font-weight:700}
-.home-dashboard-page .home-gpi-player{gap:8px}
-.home-dashboard-page .home-gpi-avatar{border:0;background:var(--surface-2)}
-.home-dashboard-page .home-gpi-name{color:var(--text);font-size:13px;font-weight:600}
-.home-dashboard-page .home-gpi-rating{color:var(--text);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
-.home-dashboard-page .home-gpi-view-all{min-height:44px;border-top:1px solid var(--line);color:var(--text);font-size:13px;font-weight:600;letter-spacing:0;text-transform:none}
-.home-dashboard-page .home-gpi-view-all:hover,.home-dashboard-page .home-gpi-view-all:focus-visible{background:var(--hover);color:#fff;text-decoration:underline;text-underline-offset:3px}
+/* Each record: its category and best score centred as a heading, then the players who hold it. */
+.home-dashboard-page .home-record{padding:14px 10px 10px;border-bottom:1px solid var(--line)}
+.home-dashboard-page .home-record:last-child{border-bottom:0}
+.home-dashboard-page .home-record-category{color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.04em}
+.home-dashboard-page .home-record-score{color:var(--text);font-size:24px;font-weight:800;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.home-dashboard-page .home-record-unit{color:var(--text-2);font-size:.5em;font-weight:700;letter-spacing:.04em}
+.home-dashboard-page a.home-record-holder:hover,.home-dashboard-page a.home-record-holder:focus-visible{background:var(--hover)}
+.home-dashboard-page .home-record-avatar{border:0;background:var(--surface-2)}
+.home-dashboard-page .home-record-name{color:var(--text);font-size:13px;font-weight:600}
+.home-dashboard-page .home-record-empty{color:var(--text-3);font-weight:500}
 
 /* ---------- Calendar and Discord bar (shown below the dashboard on tablet and mobile) ---------- */
 .home-dashboard-page .event-span{background:var(--surface);border-color:var(--line);box-shadow:none}
@@ -277,25 +270,23 @@ html:has(body.home-dashboard-page){background:var(--bg)}
   .home-dashboard-page .container{width:100%;max-width:none;grid-template-columns:minmax(0,1fr);padding:0;background:none;gap:0}
   .home-dashboard-page .home-main-column{padding-top:0}
   .home-dashboard-page .home-main-column>.league-tabs,.home-dashboard-page .calendar-section{display:none}
-  /* Below the league bands: banner across the top, search and records on the left, GPI on the right. */
-  .home-dashboard-page .home-rail{
-    --rail-pad-x:28px;grid-column:1;margin-top:0;display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2fr);
-    grid-template-areas:"banner banner" "search gpi" "records gpi";grid-template-rows:auto auto 1fr;gap:0 16px;align-items:start;padding:0 28px 28px
-  }
-  .home-dashboard-page .rail-banner{grid-area:banner}
-  .home-dashboard-page .rail-search{grid-area:search}
-  .home-dashboard-page .rail-records{grid-area:records}
-  .home-dashboard-page .rail-gpi{grid-area:gpi}
-  .home-dashboard-page .home-rail .rail-block+.rail-block{margin-top:0}
-  .home-dashboard-page .home-rail .home-gpi-list{min-height:468px;columns:2;column-gap:0}
-  .home-dashboard-page .home-rail .home-gpi-list>li{break-inside:avoid}
+  /* Below the league bands: banner across the top, then the search, then the NSSR and NSS Golf records. */
+  .home-dashboard-page .home-rail{--rail-pad-x:28px;grid-column:1;margin-top:0;padding:0 28px 28px}
+  .home-dashboard-page .home-rail .rail-block+.rail-block{margin-top:16px}
 }
 @media(min-width:1700px){
   /* Records & Data becomes a full-height column, flush against the league bands. */
   .home-dashboard-page .container{grid-template-columns:minmax(0,1fr) 320px;gap:0}
   .home-dashboard-page .home-rail{--rail-pad-x:20px;grid-column:2;display:block;align-self:stretch;margin-top:0;padding:0 20px 28px;border-left:1px solid var(--line)}
   .home-dashboard-page .home-rail .rail-block+.rail-block{margin-top:16px}
-  .home-dashboard-page .home-rail .home-gpi-list{min-height:900px;columns:auto}
+}
+/* Where the rail spans the page, each game's three records sit side by side; in the narrow column and on
+   phones they stack. */
+@media(min-width:761px) and (max-width:1699px){
+  .home-dashboard-page .rail-search .player-search{max-width:520px}
+  .home-dashboard-page .home-records{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .home-dashboard-page .home-record{border-bottom:0;border-left:1px solid var(--line)}
+  .home-dashboard-page .home-record:first-child{border-left:0}
 }
 @media(min-width:761px) and (max-width:1099px){
   .home-dashboard-page .container{width:100%;grid-template-columns:minmax(0,1fr);background:none;padding:0 22px 40px}
