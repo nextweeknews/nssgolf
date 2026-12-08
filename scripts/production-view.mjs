@@ -66,7 +66,17 @@ export function createProductionRelay({ upstream, fetchUpstream = fetch }) {
       }
       for (const [name, value] of Object.entries(args)) {
         if (value === null || value === undefined) continue;
-        target.searchParams.append(name, typeof value === "object" ? JSON.stringify(value) : String(value));
+        // PostgREST expects a PostgreSQL text array in a GET argument to this RPC.
+        if (path === "/rest/v1/rpc/published_player_results" && name === "p_proleague_names" && Array.isArray(value)) {
+          if (!value.every(item => typeof item === "string")) {
+            refuse(response, 400, "Pro League names must be strings.");
+            return;
+          }
+          const names = value.map(item => '"' + item.replace(/["\\]/g, '\\$&') + '"');
+          target.searchParams.append(name, "{" + names.join(",") + "}");
+        } else {
+          target.searchParams.append(name, typeof value === "object" ? JSON.stringify(value) : String(value));
+        }
       }
     }
 

@@ -62,6 +62,18 @@ test("a function call is sent as a GET with its arguments in the query string", 
   assert.equal(call.headers.authorization, undefined);
 });
 
+test("player alias lists become PostgreSQL text arrays in a read-only request", async (t) => {
+  const { base, upstreamCalls } = await setup(t);
+  for (const [names, encoded] of [[[], "{}"], [['A, B', 'A"B', 'A\\B'], '{"A, B","A\\"B","A\\\\B"}']]) {
+    const response = await fetch(`${base}/rest/v1/rpc/published_player_results`, {
+      method: "POST", headers: { apikey: key, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_proleague_names: names }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(new URL(upstreamCalls.at(-1).url).searchParams.get("p_proleague_names"), encoded);
+  }
+});
+
 test("a HEAD read stays a HEAD and the status and count headers come back", async (t) => {
   const { base, upstreamCalls } = await setup(t, () => new Response(null, { status: 206, headers: { "Content-Range": "0-0/12" } }));
   const response = await fetch(`${base}/rest/v1/internal_ranked_gpi_ratings?select=*`, { method: "HEAD", headers: { apikey: key } });
