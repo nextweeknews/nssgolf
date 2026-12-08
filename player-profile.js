@@ -90,11 +90,6 @@ const NOPTATIONAL_EDITION = "2026";
 const ARCHIVED_RANKED_LEAGUE_LAST_SEASON = 6;
 const LIGHTNING_CUP_EDITION = "2026";
 const WORLD_OPEN_EDITION = "2026";
-const PROLEAGUE_MANUAL_INITIAL_PERIOD = {
-  enabled: true,
-  season: SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON,
-  stage: SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE,
-};
 const SUPERLEAGUE_DIVISION_TITLES = ["Division 1", "Division 2", "Division 3"];
 const SUPERLEAGUE_SEASON_LAYOUTS = {
   7: {
@@ -142,10 +137,6 @@ const LIGHTNING_CUP_REGION_QUERY_VALUE_BY_NAME = {
 let superLeagueSeasonPromise = null;
 let superLeagueDiscordIdMapPromise = null;
 const discordMemberCache = new Map();
-let proLeagueCurrentSeason = SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON;
-let proLeagueCurrentStage = SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE;
-let proLeagueAvailableSeasons = [1, 2, 3, 4, 5];
-let proLeagueStageDataBySeason = new Map();
 let activePlayerDiscordId = "";
 
 function cleanRoleName(name){
@@ -2128,70 +2119,6 @@ function pickProLeagueTop3RoundIndices(rounds){
   return picked;
 }
 
-function configuredProLeagueStageLimit(stage){
-  const cleanStage = String(stage ?? "").trim().toLowerCase();
-  if(cleanStage === "championship") return 3;
-  const numericStage = Number(stage);
-  if(!Number.isFinite(numericStage)) return 1;
-  return Math.max(1, Math.min(99, numericStage));
-}
-
-function initializeProLeaguePeriodsFromConfig(){
-  proLeagueStageDataBySeason = new Map();
-
-  const configuredSeason = Number(SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON);
-  const configuredStage = SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE;
-
-  if(Number.isFinite(configuredSeason) && configuredSeason >= 6){
-    proLeagueCurrentSeason = configuredSeason;
-    proLeagueCurrentStage = configuredStage;
-  }else if(Number.isFinite(configuredSeason) && configuredSeason >= 1){
-    proLeagueCurrentSeason = configuredSeason;
-    proLeagueCurrentStage = 1;
-  }else{
-    proLeagueCurrentSeason = 5;
-    proLeagueCurrentStage = 1;
-  }
-
-  const manualSeason = PROLEAGUE_MANUAL_INITIAL_PERIOD?.enabled ? Number(PROLEAGUE_MANUAL_INITIAL_PERIOD.season) : NaN;
-  const maxSeason = Math.max(proLeagueCurrentSeason, 5, Number.isFinite(manualSeason) ? manualSeason : 0);
-  proLeagueAvailableSeasons = Array.from({ length: maxSeason }, (_, index) => index + 1);
-
-  for(let season = 6; season <= maxSeason; season += 1){
-    const stageLimit = season === proLeagueCurrentSeason
-      ? configuredProLeagueStageLimit(proLeagueCurrentStage)
-      : 3;
-    proLeagueStageDataBySeason.set(season, stageLimit);
-  }
-}
-
-function configuredProLeaguePeriodsForProfile(){
-  initializeProLeaguePeriodsFromConfig();
-  const periods = [];
-  const currentSeason = Number(proLeagueCurrentSeason);
-  const currentStage = String(proLeagueCurrentStage ?? "").trim().toLowerCase();
-
-  proLeagueAvailableSeasons
-    .filter(season => Number(season) <= currentSeason)
-    .forEach((season) => {
-      if(!isProLeagueStagedSeason(season)){
-        periods.push({ season, stage: null });
-        return;
-      }
-
-      const stageLimit = proLeagueStageDataBySeason.get(season) || 1;
-      for(let stage = 1; stage <= stageLimit; stage += 1){
-        periods.push({ season, stage });
-      }
-
-      if(season < currentSeason || currentStage === "championship"){
-        periods.push({ season, stage: "championship" });
-      }
-    });
-
-  return periods;
-}
-
 async function loadProLeagueAliases(discordId){
   const { data, error } = await profileData
     .from("player_league_aliases")
@@ -2211,9 +2138,10 @@ async function loadProLeagueAliases(discordId){
 async function loadProLeagueSummaries(playerResultsPromise){
   const playerResults = await playerResultsPromise;
   if(!playerResults) throw new Error("Player results could not be loaded.");
-  // The configured current season and stage bound the periods listed.
-  const periods = new Set(configuredProLeaguePeriodsForProfile().map(period => `${period.season}/${period.stage}`));
-  const summaries = proLeagueSummaries(playerResults).filter(summary => periods.has(`${summary.season}/${summary.stage}`));
+  const summaries = proLeagueSummaries(playerResults, {
+    currentSeason:SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON,
+    currentStage:SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE,
+  });
   return Promise.all(summaries.map(summary => resolveChampionshipPlacement(summary)));
 }
 

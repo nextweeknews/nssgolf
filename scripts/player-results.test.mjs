@@ -83,6 +83,18 @@ test("Pro League summaries list each stage with team and player standings", () =
   assert.equal(summaries[3].champResult, "champion");
 });
 
+test("profiles keep extra published stages after a season rollover", () => {
+  const season = number => slice("proleague", String(number), {
+    player_entrant_ids:[1],
+    stages:[{id:1, stage_key:"stage-2"}, {id:2, stage_key:"stage-4"}],
+    stage_entries:[{id:11, stage_id:1, entrant_id:1}, {id:12, stage_id:2, entrant_id:1}],
+  });
+  const published = [season(8), season(9), season(10)];
+  const visible = (currentSeason, currentStage) => proLeagueSummaries(published, { currentSeason, currentStage }).map(row => [row.season, row.stage]);
+  assert.deepEqual(visible(8, 4), [[8, 2], [8, 4]]);
+  assert.deepEqual(visible(9, 2), [[8, 2], [8, 4], [9, 2]]);
+});
+
 test("Pro League Championship results follow the final-phase totals and the champion", () => {
   const championship = (champion, finalTotal) => slice("proleague", "7", {
     edition: { settings: { championship: { champion, qualified: [] } } },
