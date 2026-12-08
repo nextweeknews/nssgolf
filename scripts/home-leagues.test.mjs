@@ -9,7 +9,7 @@ import { summarizeRoundScores } from "./resort-round-stats.mjs";
 import { packMatch, personalBests, resortHistoryStats, resortPlayerHistory, resortSeasonStats, seasonStats, unpackMatch } from "../ranked/resort-stats.mjs";
 import { avatarAttrs, avatarChoices, podium, standingsSkeleton, standingsTable, usableAvatar } from "../ranked/table.mjs";
 import { applyServerAvatars, serverAvatars } from "../ranked/avatars.mjs";
-import { countdown, seasonDates } from "../ranked/season-dates.mjs";
+import { countdown, localDateTime, seasonDates } from "../ranked/season-dates.mjs";
 import { matchResultsCard, matchResultsTitle, playerMatchPage } from "../ranked/match-history.mjs";
 import { markPersonalBests, matchCard, matchFormat, matchFullTime, matchList, matchPopover, matchTime, recentMatchPage, recentMatchSkeleton, roundKey } from "../ranked/matches.mjs";
 import { attachTooltips, comparisonHtml, comparisonPanel, eloPoints, finishCounts, headToHead, niceRange, niceStep, ordinal, placePeakLabel, playerDetail, scoreBins, seasonSummary } from "../ranked/player-detail.mjs";
@@ -196,6 +196,9 @@ test("recent matches sidebar lists finishing order with score, Elo and change, n
   const now = Date.UTC(2026, 11, 7, 12);
   const card = matchCard(resort(now - 5 * 60000, "9-hole"), new Map([["11", { avatar: "https://cdn.example/a.png" }]]), now);
   assert.match(card, /recent-match-format">9-hole Match</);
+  assert.match(card, /<article class="recent-match">/);
+  // A match recorded without scores drops the score column's band.
+  assert.match(matchCard({ timestamp: now, results: [{ place: 1, players: [{ player_id: "1", new_elo: 1000, delta: 0 }] }] }, new Map(), now), /<article class="recent-match no-scores">/);
   assert.match(card, />5m ago<\/time>/);
   assert.ok(card.indexOf("First") < card.indexOf("Second"));
   assert.match(card, /Second &lt;b&gt;/);
@@ -586,6 +589,9 @@ test("ranked seasons run three months to 10:00 US Central on the first of a mont
   assert.equal(countdown(end, end - ((24 * 86400 + 3 * 3600 + 5 * 60 + 9) * 1000)), "24d 03h 05m 09s");
   assert.equal(countdown(end, end - 999), null);
   assert.equal(countdown(end, end + 1000), null);
+  // The end reads in the visitor's own zone.
+  assert.equal(localDateTime(seasonDates("nss", 14).end.at, "America/Chicago"), "January 1, 2027 at 10:00 AM");
+  assert.equal(localDateTime(seasonDates("nss", 14).end.at, "America/New_York"), "January 1, 2027 at 11:00 AM");
 });
 
 test("the peak label takes the nearest open space, clear of the line, gridlines and latest point", () => {
