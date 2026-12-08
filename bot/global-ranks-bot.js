@@ -28,7 +28,7 @@ const {
 } = require("./global-ranks-core");
 const {
   LEADERBOARD_FILENAMES,
-  buildLeaderboardImages,
+  createLeaderboardImageLoader,
   buildMessagePayload: buildSuperLeagueMessagePayload,
   findSuperLeagueDisplayMessageInPages,
   isSuperLeagueDisplayMessage,
@@ -46,6 +46,7 @@ const superLeagueStandingsChannelId = normalizeDiscordId(
   process.env.NSSGOLF_SUPER_LEAGUE_CHANNEL_ID || "1556768965894873169"
 );
 const superLeagueRefreshIntervalMs = 5 * 60 * 1000;
+const loadLeaderboardImages = createLeaderboardImageLoader();
 let superLeagueDisplayMessageId = null;
 let superLeagueDisplayOperation = Promise.resolve();
 
@@ -2161,7 +2162,7 @@ async function loadCurrentSuperLeagueSeason() {
 async function buildSuperLeagueDisplayMessage() {
   const seasonNumber = await loadCurrentSuperLeagueSeason();
   const divisions = await loadSuperLeagueStandings(seasonNumber, { supabase });
-  const images = await buildLeaderboardImages(divisions, seasonNumber);
+  const images = await loadLeaderboardImages(divisions, seasonNumber);
   return {
     ...buildSuperLeagueMessagePayload(seasonNumber),
     files: images.map((attachment, index) => ({

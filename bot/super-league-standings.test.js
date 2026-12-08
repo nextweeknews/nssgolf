@@ -13,6 +13,7 @@ const {
   buildHeadToHeadByDivision,
   buildLeaderboardImages,
   buildMessagePayload,
+  createLeaderboardImageLoader,
   findSuperLeagueDisplayMessageInPages,
   headToHeadRowsFromResults,
   isSuperLeagueDisplayMessage,
@@ -40,6 +41,25 @@ const divisionValues = [
 test("limits Sharp memory use for the Fly bot", () => {
   assert.equal(sharp.concurrency(), 1);
   assert.equal(sharp.cache().memory.max, 0);
+});
+
+test("reuses unchanged standings images and retries failed changes", async () => {
+  let attempts = 0;
+  const load = createLeaderboardImageLoader(async () => {
+    attempts++;
+    if (attempts === 2) throw new Error("render failed");
+    return [Buffer.from(String(attempts))];
+  });
+  const standings = [{ title: "Division 1", rows: [{ player: "Ada", rank: "2" }] }];
+  const first = await load(standings, 7);
+  assert.strictEqual(await load(structuredClone(standings), 7), first);
+  standings[0].rows[0].rank = "1";
+  await assert.rejects(load(standings, 7), /render failed/);
+  const changed = await load(standings, 7);
+  assert.notStrictEqual(changed, first);
+  assert.strictEqual(await load(standings, 7), changed);
+  assert.notStrictEqual(await load(standings, 8), changed);
+  assert.equal(attempts, 4);
 });
 
 function completedScheduleRow(division, winner, loser) {
