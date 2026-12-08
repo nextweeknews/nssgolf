@@ -359,6 +359,7 @@ DECLARE
   mapped jsonb;
   removed jsonb;
   cleared jsonb;
+  rival_id bigint;
   log_row private.results_admin_action_logs%ROWTYPE;
   nobody bigint := pg_temp.tid('nobody');
 BEGIN
@@ -437,6 +438,15 @@ BEGIN
   IF (SELECT discord_user_id FROM public.results_entrants WHERE id = pg_temp.tid('ava-id')) IS NOT NULL THEN
     RAISE EXCEPTION 'removal did not clear the entrant mapping';
   END IF;
+  INSERT INTO public.results_entrants(edition_id, name_key, display_name)
+  VALUES (pg_temp.tid('mapping-test'), 'direct undo rival', 'Direct Undo Rival') RETURNING id INTO rival_id;
+  mapped := pg_temp.call(format('SELECT public.results_admin_map_player(%s, %L)', rival_id, '990000000000000001'));
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_undo(%L)', cleared->>'action_id'),
+    '55000', 'the direct ID was reassigned to another player through their alias');
+  IF (SELECT discord_user_id FROM public.results_entrants WHERE id = pg_temp.tid('ava-id')) IS NOT NULL THEN
+    RAISE EXCEPTION 'refused undo assigned the member to a second player';
+  END IF;
+  PERFORM pg_temp.call(format('SELECT public.results_admin_undo(%L)', mapped->>'action_id'));
   PERFORM pg_temp.call(format($q$SELECT public.results_admin_undo(%L)$q$, cleared->>'action_id'));
   IF (SELECT discord_user_id FROM public.results_entrants WHERE id = pg_temp.tid('ava-id')) <> '990000000000000001' THEN
     RAISE EXCEPTION 'undo did not restore the entrant mapping';

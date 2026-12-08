@@ -319,7 +319,7 @@ GRANT EXECUTE ON FUNCTION public.results_admin_import_stage_teams(bigint,bigint,
 
 -- An active name resolves every entrant with that name and no explicit ID.
 -- Check the projected identities before mapping, roster creation, or undo.
-CREATE FUNCTION private.results_check_pro_league_mapping(p_alias_key text, p_discord_user_id text)
+CREATE FUNCTION private.results_check_pro_league_mapping(p_alias_key text, p_discord_user_id text, p_entrant_id bigint DEFAULT NULL)
 RETURNS void
 LANGUAGE plpgsql
 SET search_path = ''
@@ -335,10 +335,12 @@ BEGIN
   LEFT JOIN public.player_league_aliases AS alias
     ON alias.league_key = 'shotgun_pro_league' AND alias.active
     AND alias.league_player_key = public.normalize_player_alias_key(other.display_name)
-  WHERE edition.competition_key = 'proleague' AND affected.discord_user_id IS NULL
-    AND public.normalize_player_alias_key(affected.display_name) = p_alias_key
+  WHERE edition.competition_key = 'proleague'
+    AND ((p_entrant_id IS NOT NULL AND affected.id = p_entrant_id)
+      OR (p_entrant_id IS NULL AND affected.discord_user_id IS NULL
+          AND public.normalize_player_alias_key(affected.display_name) = p_alias_key))
     AND (COALESCE(other.discord_user_id, alias.discord_user_id) = p_discord_user_id
-      OR (other.discord_user_id IS NULL AND public.normalize_player_alias_key(other.display_name) = p_alias_key))
+      OR (p_entrant_id IS NULL AND other.discord_user_id IS NULL AND public.normalize_player_alias_key(other.display_name) = p_alias_key))
   ORDER BY edition.id, other.id LIMIT 1;
   IF FOUND THEN
     RAISE EXCEPTION 'This mapping would also assign % to the same Discord member in %.', conflicting_player, conflicting_season USING ERRCODE = '55000';
@@ -346,7 +348,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION private.results_check_pro_league_mapping(text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.results_check_pro_league_mapping(text, text, bigint) FROM PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION private.results_admin_undo(p_action_id uuid)
  RETURNS jsonb
@@ -396,7 +398,9 @@ BEGIN
   -- Mapping and roster edits also take the league lock after the edition and
   -- before entrant or alias rows. One lock covers multi-member roster edits.
   IF EXISTS (SELECT 1 FROM jsonb_array_elements(target.changes) AS item
-             WHERE item->>'table' = 'player_league_aliases') THEN
+             WHERE item->>'table' = 'player_league_aliases'
+                OR (item->>'table' = 'results_entrants' AND item->'before'->>'discord_user_id' IS NOT NULL
+                    AND item->'before'->>'discord_user_id' IS DISTINCT FROM item->'after'->>'discord_user_id')) THEN
     PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('results-pro-league-aliases', 0));
   END IF;
 
@@ -600,7 +604,20 @@ BEGIN
           DELETE FROM public.results_entrants WHERE id = row_id;
           restored_row := NULL;
         ELSE
-          -- A player mapping: undo restores the Discord user it had.
+          -- A direct ID affects only this entrant in this edition. Preserve
+          -- another player's new mapping and any newer alias for this name.
+          IF edition.competition_key = 'proleague' AND before_row->>'discord_user_id' IS NOT NULL
+            AND before_row->>'discord_user_id' IS DISTINCT FROM after_row->>'discord_user_id' THEN
+            PERFORM private.results_check_pro_league_mapping(NULL, before_row->>'discord_user_id', row_id);
+            IF EXISTS (
+              SELECT 1 FROM public.player_league_aliases AS alias
+              WHERE alias.league_key = 'shotgun_pro_league' AND alias.active
+                AND alias.league_player_key = public.normalize_player_alias_key(before_row->>'display_name')
+                AND alias.discord_user_id <> before_row->>'discord_user_id'
+            ) THEN
+              RAISE EXCEPTION 'This player now has a different Discord mapping.' USING ERRCODE = '55000';
+            END IF;
+          END IF;
           UPDATE public.results_entrants AS entrant
           SET discord_user_id = source.discord_user_id
           FROM jsonb_populate_record(NULL::public.results_entrants, before_row) AS source
