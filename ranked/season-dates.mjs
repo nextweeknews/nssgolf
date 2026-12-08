@@ -31,6 +31,13 @@ export function seasonDates(game, season) {
   return { start: monthStart(end - 3), end: monthStart(end) };
 }
 
+// The moment in the visitor's own time, e.g. "January 1, 2027 at 10:00 AM"; being local, it needs no zone.
+export function localDateTime(at, timeZone = undefined) {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone,
+  }).format(at);
+}
+
 // Time left as days, hours, minutes and seconds, or null once it has run out.
 export function countdown(until, now = Date.now()) {
   const left = Math.floor((until - now) / 1000);

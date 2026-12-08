@@ -1,6 +1,6 @@
 import { scoreLabel } from "../home-leagues-data.mjs?v=7524437d6757";
 import { escapeHtml, playerProfileHref, replaceBrokenAvatars } from "./table.mjs?v=c8e3e06aee57";
-import { matchPopover } from "./matches.mjs?v=45ec45f34782";
+import { matchPopover } from "./matches.mjs?v=adc4e6c080f6";
 
 // Finishing places share the site's medal colours, deepened or lifted so gold and bronze stay apart;
 // fourth and below take a muted slate that cannot be mistaken for silver.

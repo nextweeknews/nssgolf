@@ -3,11 +3,11 @@ import { rankedSeasonInfo } from "../home-leagues-data.mjs?v=7524437d6757";
 import { RESORT_SEASON, rankedLeague } from "./data.mjs?v=b1a07f7415ea";
 import { seasonStandings } from "./archive.mjs?v=6b9baf011f93";
 import { standingsSkeleton, standingsTable, replaceBrokenAvatars } from "./table.mjs?v=c8e3e06aee57";
-import { markPersonalBests, refreshMatchTimes, showRecentMatches } from "./matches.mjs?v=45ec45f34782";
-import { attachHeadToHead, attachTooltips, comparisonPanel, drawPlayerCharts, playerDetail } from "./player-detail.mjs?v=fb8206c28766";
+import { markPersonalBests, refreshMatchTimes, showRecentMatches } from "./matches.mjs?v=adc4e6c080f6";
+import { attachHeadToHead, attachTooltips, comparisonPanel, drawPlayerCharts, playerDetail } from "./player-detail.mjs?v=c6aa2f78bbb6";
 import { applyServerAvatars, refreshAvatarImages, serverAvatars } from "./avatars.mjs?v=59d32a52f0ac";
-import { showMatchHistory } from "./match-history.mjs?v=0f1859df10f9";
-import { countdown, seasonDates } from "./season-dates.mjs?v=b3e2eac534d7";
+import { showMatchHistory } from "./match-history.mjs?v=6f76ab97b191";
+import { countdown, localDateTime, seasonDates } from "./season-dates.mjs?v=e44941c85170";
 
 const game = document.body.dataset.game;
 const current = game === "resort" ? RESORT_SEASON : rankedSeasonInfo(CURRENT_RANKED_LEAGUE_SEASON).season;
@@ -438,15 +438,28 @@ function showSeasonDates(season) {
     seasonSpan.append(time(dates.start), " – ", time(dates.end));
     return;
   }
+  // The end is shown in the visitor's own time; the title keeps the league's Central time.
   seasonSpan.title = `Season ${season} ends ${dates.end.label} at 10:00 AM US Central time`;
-  const left = time(dates.end, "");
+  const end = localDateTime(dates.end.at);
+  // Narrow toolbars break between the date, its time and the countdown, never inside them.
+  const group = (...parts) => {
+    const span = document.createElement("span");
+    span.className = "ranking-nowrap";
+    span.append(...parts);
+    return span;
+  };
+  const [day, clock] = end.split(" at ");
+  const endTime = time(dates.end, "");
+  endTime.className = "ranking-end";
+  endTime.append(group(day), clock ? " at " : "", clock ? group(clock) : "");
+  const left = document.createElement("span");
   left.className = "ranking-countdown";
-  seasonSpan.append("Ends in ", left);
+  seasonSpan.append("Season ends ", endTime, " ", group("(in ", left, ")"));
   const tick = () => {
     const text = countdown(dates.end.at);
     if (text) { left.textContent = text; return; }
     clearInterval(countdownTimer);
-    seasonSpan.replaceChildren("Ended ", time(dates.end));
+    seasonSpan.replaceChildren("Season ended ", time(dates.end, end));
   };
   tick();
   countdownTimer = setInterval(tick, 1000);
@@ -467,6 +480,8 @@ async function showSeason() {
   picker.value = String(season);
   showSeasonDates(season);
   document.querySelector("#ranking-headline").textContent = `Season ${season}`;
+  const credit = document.querySelector("#teamup-credit");
+  if (credit && league.url) credit.href = league.url;
   document.title = `${league.name} rankings · Season ${season}`;
   void showRecentMatches(matches, league, { personalBests: () => personalBestKeys }).then(() => { if (version === selection) markPersonalBests(matches, personalBestKeys); });
   // Round statistics load quietly behind skeleton cells; the note under the headline only reports problems.
