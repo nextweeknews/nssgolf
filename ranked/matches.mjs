@@ -82,7 +82,7 @@ export function matchCard(match, profiles = new Map(), now = Date.now(), { exact
       <span class="recent-match-delta${direction ? " " + direction : ""}">${hidden("Change")}${change}</span>
     </li>`;
   }).join("");
-  return `<article class="recent-match">
+  return `<article class="recent-match${scores ? "" : " no-scores"}">
     <header><span class="recent-match-format">${matchFormat(match)}</span>${exact
       ? `<time datetime="${date.toISOString()}">${full}</time>`
       : `<time datetime="${date.toISOString()}" data-ts="${match.timestamp}" title="${full}">${matchTime(match.timestamp, now)}</time>`}</header>
