@@ -59,7 +59,13 @@ export function createProductionRelay({ upstream, fetchUpstream = fetch }) {
     if (method === "POST") {
       // Pages post a function's arguments as JSON; a GET takes them from the query string.
       // A null argument is left out, which selects the function's default.
-      const args = await readArguments(request);
+      let args;
+      try {
+        args = await readArguments(request);
+      } catch {
+        if (!response.destroyed) refuse(response, 400, "The request body could not be read.");
+        return;
+      }
       if (!args) {
         refuse(response, 400, "Function arguments must be a JSON object under 64 KB.");
         return;

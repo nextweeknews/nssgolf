@@ -62,6 +62,23 @@ test("a function call is sent as a GET with its arguments in the query string", 
   assert.equal(call.headers.authorization, undefined);
 });
 
+test("a disconnected RPC upload cannot reject the relay or send a partial upstream request", async () => {
+  const relay = createProductionRelay({ upstream: "https://example.supabase.co", fetchUpstream: assert.fail });
+  const request = {
+    method: "POST", headers: { apikey: key },
+    async *[Symbol.asyncIterator]() {
+      yield Buffer.from("{");
+      throw new Error("Client disconnected");
+    },
+  };
+  for (const destroyed of [true, false]) {
+    let status;
+    const response = { destroyed, writeHead(code) { status = code; }, end() {} };
+    await relay(request, response, "/rest/v1/rpc/published_tournament_results");
+    assert.equal(status, destroyed ? undefined : 400);
+  }
+});
+
 test("player alias lists become PostgreSQL text arrays in a read-only request", async (t) => {
   const { base, upstreamCalls } = await setup(t);
   for (const [names, encoded] of [[[], "{}"], [['A, B', 'A"B', 'A\\B'], '{"A, B","A\\"B","A\\\\B"}']]) {
