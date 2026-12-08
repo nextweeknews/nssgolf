@@ -403,49 +403,32 @@
       outline: none;
     }
 
-    .rail-band.gpi-band{
-      --rail-accent:#5dff9c;
-      --rail-accent-rgb:93,255,156;
-      justify-content:center;
+    /* The Resort records take the NSSR theme's coral; the original game keeps the rail's teal. */
+    .rail-band.is-resort{
+      --rail-accent:#ff7a63;
+      --rail-accent-rgb:255,108,83;
+    }
+
+    /* Each record: its category and best score centred as a heading, then the players who hold it. */
+    .home-record{
+      padding: 14px 8px 10px;
+      border-bottom: 1px solid rgba(148,163,184,0.12);
+    }
+
+    .home-record:last-child{
+      border-bottom: 0;
+    }
+
+    .home-record-heading{
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      gap: 5px;
+      margin: 0 0 8px;
       text-align:center;
     }
 
-    .home-gpi-date{
-      min-height: 30px;
-      margin:0;
-      padding:9px 10px 8px;
-      border-bottom:1px solid rgba(148,163,184,0.12);
-      color:rgba(156,163,199,0.82);
-      font-size:10px;
-      font-weight:850;
-      letter-spacing:.04em;
-      line-height:1.2;
-      text-align:center;
-      text-transform:uppercase;
-    }
-
-    .records-summary-table{
-      width: 100%;
-      border-collapse: collapse;
-      table-layout: fixed;
-    }
-
-    .records-summary-table th,
-    .records-summary-table td{
-      border-right: 1px solid rgba(148,163,184,0.16);
-      padding: 8px 6px;
-      text-align:center;
-      vertical-align:middle;
-    }
-
-    .records-summary-table th:last-child,
-    .records-summary-table td:last-child{
-      border-right: 0;
-    }
-
-    .records-summary-table th{
-      padding-top: 14px;
-      padding-bottom: 3px;
+    .home-record-category{
       color: rgba(156,163,199,0.90);
       font-size: 10px;
       font-weight: 950;
@@ -454,145 +437,106 @@
       text-transform: uppercase;
     }
 
-    .records-summary-table td{
-      color: rgba(255,255,255,0.94);
-      padding-top: 2px;
-      padding-bottom: 14px;
-      font-size: 22px;
+    .home-record-score{
+      min-height: 26px;
+      color: rgba(255,255,255,0.96);
+      font-size: 26px;
       font-weight: 950;
       letter-spacing: .01em;
-      line-height: 1.1;
+      line-height: 1;
     }
 
-    .records-summary-suffix{
-      font-size: 0.54em;
-      line-height: 1;
-      letter-spacing: .02em;
+    .home-record-unit{
+      margin-left: 2px;
+      font-size: 0.5em;
+      letter-spacing: .04em;
       text-transform: uppercase;
     }
 
-    .home-gpi-list{
-      min-height: 900px; /* Reserve the 25 live ranking rows. */
+    .home-record-holders{
+      display:grid;
+      gap: 1px;
       margin: 0;
       padding: 0;
       list-style: none;
     }
 
-    .home-gpi-placeholder .home-gpi-name:empty,
-    .home-gpi-placeholder .home-gpi-rating{
-      width: 100%;
-      height: 9px;
-      border-radius: 4px;
-      background: rgba(148,163,184,0.12);
-    }
-    .home-gpi-placeholder .home-gpi-name:empty{ width: 65%; }
-
-    .home-gpi-row{
-      display:grid;
-      grid-template-columns: 46px minmax(0, 1fr) 56px;
+    .home-record-holder{
+      min-height: 34px;
+      display:flex;
       align-items:center;
-      gap: 6px;
-      height: 36px;
+      gap: 8px;
       padding: 5px 8px;
-      border-bottom: 1px solid rgba(148,163,184,0.12);
+      border-radius: 6px;
       color: inherit;
-      text-decoration:none;
+      text-decoration: none;
     }
 
-    .home-gpi-row:last-child{
-      border-bottom: 0;
-    }
-
-    .home-gpi-row:hover,
-    .home-gpi-row:focus-visible{
+    a.home-record-holder:hover,
+    a.home-record-holder:focus-visible{
       background: rgba(255,255,255,0.055);
       outline: none;
     }
 
-    .home-gpi-rank{
-      color: rgba(156,163,199,0.86);
-      font-size: 11px;
-      font-weight: 950;
-      text-align:center;
+    a.home-record-holder:focus-visible{
+      box-shadow: inset 0 0 0 2px rgba(var(--rail-accent-rgb, 45,212,191),0.7);
     }
 
-    .home-gpi-rank-value,
-    .home-gpi-rank-number,
-    .home-gpi-rank-delta{
-      display:flex;
-      align-items:center;
-      justify-content:center;
-    }
-
-    .home-gpi-rank-value{
-      display:grid;
-      grid-template-columns:18px 28px;
-      width:46px;
-    }
-    .home-gpi-rank-delta{
-      min-height:12px;
-      gap:0;
-      padding-left:2px;
-      font-size:9px;
-    }
-    .home-gpi-rank-delta.is-up{ color:#22c55e; }
-    .home-gpi-rank-delta.is-down{ color:#ef4444; }
-    .home-gpi-rank-delta.is-flat{ color:rgba(156,163,199,.72); }
-    .home-gpi-rank-delta .lucide{ width:9px; height:9px; stroke-width:3; }
-
-    .home-gpi-player{
-      min-width:0;
-      display:flex;
-      align-items:center;
-      gap: 7px;
-    }
-
-    .home-gpi-avatar{
+    .home-record-avatar{
       width: 24px;
       height: 24px;
-      border-radius: 999px;
-      object-fit: cover;
-      border: 1px solid rgba(255,255,255,0.18);
-      background: rgba(255,255,255,0.08);
       flex: 0 0 auto;
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 999px;
+      background: rgba(255,255,255,0.08);
+      object-fit: cover;
     }
 
-    .home-gpi-name{
-      min-width:0;
-      overflow:hidden;
-      text-overflow:ellipsis;
-      white-space:nowrap;
+    .home-record-name{
+      min-width: 0;
+      flex: 1 1 auto;
+      overflow: hidden;
       color: rgba(255,255,255,0.94);
       font-size: 12px;
       font-weight: 900;
       line-height: 1.1;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
-    .home-gpi-rating{
-      color: rgba(156,163,199,0.86);
+    .home-record-empty{
+      margin: 0;
+      padding: 4px 8px 6px;
+      color: rgba(156,163,199,0.84);
+      font-size: 12px;
+      font-weight: 750;
+      text-align: center;
+    }
+
+    .home-record-bar{
+      display:block;
+      width: 52px;
+      height: 22px;
+      border-radius: 4px;
+      background: rgba(148,163,184,0.12);
+    }
+
+    .home-record-name .home-record-bar{
+      width: 62%;
+      height: 9px;
+    }
+
+    .home-record-retry{
+      margin-left: 6px;
+      padding: 3px 9px;
+      border: 1px solid rgba(255,255,255,0.35);
+      border-radius: 6px;
+      background: rgba(0,0,0,0.18);
+      color: #fff;
+      font: inherit;
       font-size: 11px;
-      font-weight: 950;
-      text-align:right;
-    }
-
-    .home-gpi-view-all{
-      min-height: 38px;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      color: rgba(156,163,199,0.86);
-      font-size: 11px;
-      font-weight: 950;
-      letter-spacing: .12em;
-      text-align:center;
-      text-decoration:none;
-    }
-
-    .home-gpi-view-all:hover,
-    .home-gpi-view-all:focus-visible{
-      background: rgba(255,255,255,0.055);
-      color: rgba(233,238,248,0.96);
-      outline: none;
+      font-weight: 700;
+      cursor: pointer;
     }
 
     .rail-empty{
@@ -1363,7 +1307,7 @@
     }
   </style>
   <link rel="stylesheet" href="/site-topbar.css?v=7f1fdc0c14e4" />
-  <link rel="stylesheet" href="/home-leagues.css?v=4a5e1c934f88" />
+  <link rel="stylesheet" href="/home-leagues.css?v=77ce6fcef38b" />
   <link rel="stylesheet" href="/ranked/rankings.css?v=acfc2d904fa6">
 </head>
 
@@ -1574,60 +1518,13 @@
 	          <div class="player-search-results" id="playerSearchResults" hidden></div>
 	        </div>
 	      </div>
-	      <section class="rail-block rail-records">
-	        <a class="rail-band" href="/records.html" aria-label="Go to NSS Golf Records">
-	          NSS Golf Records
-	        </a>
-	        <table class="records-summary-table" aria-label="Best NSS Golf records by category">
-	          <thead>
-	            <tr>
-	              <th scope="col">9-hole</th>
-	              <th scope="col">18-hole</th>
-	              <th scope="col">Global</th>
-	            </tr>
-	          </thead>
-	          <tbody>
-	            <tr id="recordsSummaryRow">
-	              <td data-record-summary="9-hole">-</td>
-	              <td data-record-summary="18-hole">-32</td>
-	              <td data-record-summary="Global">-</td>
-	            </tr>
-	          </tbody>
-	        </table>
+	      <section class="rail-block rail-records" aria-labelledby="home-records-resort-title">
+	        <a class="rail-band is-resort" id="home-records-resort-title" href="/records.html#nssr-bests-title">NSSR Golf Records</a>
+	        <div class="home-records" data-home-records="resort" aria-busy="true"><p class="events-sr-only">Loading records…</p><section class="home-record is-loading" aria-hidden="true"><p class="home-record-heading"><span class="home-record-category">18-Hole</span><span class="home-record-score"><span class="home-record-bar"></span></span></p><ul class="home-record-holders"><li><span class="home-record-holder"><span class="home-record-avatar"></span><span class="home-record-name"><span class="home-record-bar"></span></span></span></li></ul></section><section class="home-record is-loading" aria-hidden="true"><p class="home-record-heading"><span class="home-record-category">9-Hole</span><span class="home-record-score"><span class="home-record-bar"></span></span></p><ul class="home-record-holders"><li><span class="home-record-holder"><span class="home-record-avatar"></span><span class="home-record-name"><span class="home-record-bar"></span></span></span></li></ul></section><section class="home-record is-loading" aria-hidden="true"><p class="home-record-heading"><span class="home-record-category">Global</span><span class="home-record-score"><span class="home-record-bar"></span></span></p><ul class="home-record-holders"><li><span class="home-record-holder"><span class="home-record-avatar"></span><span class="home-record-name"><span class="home-record-bar"></span></span></span></li></ul></section></div>
 	      </section>
-	      <section class="rail-block rail-gpi">
-	        <a class="rail-band gpi-band" href="/gpi.html" aria-label="Go to NSS Golf Power Index">
-	          Golf Power Index
-	        </a>
-	        <p class="home-gpi-date" id="homeGpiDate">Latest rankings · Loading...</p>
-	        <ol class="home-gpi-list" id="homeGpiList" aria-label="Top 25 Golf Power Index players">
-	          <li class="home-gpi-placeholder"><span class="home-gpi-row"><span class="home-gpi-rank">1</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name">Loading GPI...</span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">2</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">3</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">4</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">5</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">6</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">7</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">8</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">9</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">10</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">11</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">12</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">13</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">14</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">15</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">16</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">17</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">18</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">19</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">20</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">21</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">22</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">23</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">24</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-          <li class="home-gpi-placeholder" aria-hidden="true"><span class="home-gpi-row"><span class="home-gpi-rank">25</span><span class="home-gpi-player"><span class="home-gpi-avatar"></span><span class="home-gpi-name"></span></span><span class="home-gpi-rating"></span></span></li>
-	        </ol>
-	        <a class="home-gpi-view-all" href="/gpi.html" aria-label="View all Golf Power Index rankings">View all →</a>
+	      <section class="rail-block rail-records" aria-labelledby="home-records-nss-title">
+	        <a class="rail-band" id="home-records-nss-title" href="/records.html">NSS Golf Records</a>
+	        <div class="home-records" data-home-records="nss" aria-busy="true"><p class="events-sr-only">Loading records…</p><section class="home-record is-loading" aria-hidden="true"><p class="home-record-heading"><span class="home-record-category">18-Hole</span><span class="home-record-score"><span class="home-record-bar"></span></span></p><ul class="home-record-holders"><li><span class="home-record-holder"><span class="home-record-avatar"></span><span class="home-record-name"><span class="home-record-bar"></span></span></span></li></ul></section><section class="home-record is-loading" aria-hidden="true"><p class="home-record-heading"><span class="home-record-category">9-Hole</span><span class="home-record-score"><span class="home-record-bar"></span></span></p><ul class="home-record-holders"><li><span class="home-record-holder"><span class="home-record-avatar"></span><span class="home-record-name"><span class="home-record-bar"></span></span></span></li></ul></section><section class="home-record is-loading" aria-hidden="true"><p class="home-record-heading"><span class="home-record-category">Global</span><span class="home-record-score"><span class="home-record-bar"></span></span></p><ul class="home-record-holders"><li><span class="home-record-holder"><span class="home-record-avatar"></span><span class="home-record-name"><span class="home-record-bar"></span></span></span></li></ul></section></div>
 	      </section>
 	    </aside>
 	  </div>
@@ -1724,6 +1621,7 @@
       worldCupFlagForTeam,
     } from "/worldcup-data.js?v=20260818-no-store";
     import { readPublishedWorldCup } from "/published-worldcup.mjs";
+    import { showHomeRecords } from "/home-records.mjs?v=b7d9fe74a40a";
 
     const publicSupabase = createPublicReadSupabaseClient();
     const calendarSection = document.getElementById("calendar-section");
@@ -1734,25 +1632,8 @@
     const playerSearchEl = document.getElementById("playerSearch");
     const playerSearchInput = document.getElementById("playerSearchInput");
     const playerSearchResults = document.getElementById("playerSearchResults");
-    const homeGpiList = document.getElementById("homeGpiList");
-    const homeGpiDate = document.getElementById("homeGpiDate");
-    const recordsSummaryCells = Array.from(document.querySelectorAll("[data-record-summary]"));
     const PLAYER_SEARCH_LIMIT = 8;
     const MEMBER_PAGE_SIZE = 1000;
-    const HOME_GPI_LIMIT = 25;
-    const GPI_HIDDEN_PLAYERS_TABLE = "gpi_hidden_players";
-    const DEFAULT_GPI_BASE_RATING = 1200;
-    const COMBINED_MIN_RANKED_MATCHES = 25;
-    const COMBINED_MIN_TOURNAMENT_MATCHES = 3;
-    const COMBINED_FULL_DELTA_MATCHES = 10;
-    const COMBINED_TANH_SCALE = 1.5;
-    const COMBINED_POSITIVE_SCALE = 120;
-    const COMBINED_NEGATIVE_SCALE = 60;
-    const COMBINED_PROVISIONAL_TOURNAMENT_WEIGHT = 0.75;
-    const COMBINED_PROVISIONAL_SOS_WEIGHT = 0.25;
-    const TOURNAMENT_GPI_DISTRIBUTION_SHRINKAGE_WEIGHTED_MATCHES = 20;
-    const TOURNAMENT_NEGATIVE_EVIDENCE_FULL_UPSET_LOSSES = 2;
-    const TOURNAMENT_NEGATIVE_EVIDENCE_MIN_UPSET_LOSS = 1;
     const CURRENT_DATE = new Date();
     const CURRENT_YEAR = CURRENT_DATE.getFullYear();
     const CURRENT_MONTH_INDEX = CURRENT_DATE.getMonth();
@@ -1779,50 +1660,6 @@
       worldCup2024:() => loadWorldCupWinner(2024),
       worldCup2025:() => loadWorldCupWinner(2025),
     };
-    const RECORD_GROUPS = [
-      {
-        title: "18-hole",
-        roleIds: [
-          "1558684885600698388", // Record Holder (18 Holes -32)
-          "1466897504334516257",
-          "1279498515776540796",
-          "1279498415444856864",
-          "1279498113886982225",
-          "1279497781454569563",
-          "1279497671815725137",
-          "1279496346960789597",
-        ],
-      },
-      {
-        title: "9-hole",
-        roleIds: [
-          "1279496097328398438",
-          "1279495906089111573",
-          "1279495694578614455",
-          "1279495547727909005",
-        ],
-      },
-      {
-        title: "Global",
-        roleIds: [
-          "1247012004028354620",
-          "1095534496570425354",
-          "1077315124613890139",
-          "1279487297246462064",
-        ],
-      },
-    ];
-    const HISTORICAL_GPI_WIN_CURVE = [
-      { delta:0, probability:.5 },
-      { delta:25, probability:.5 },
-      { delta:50, probability:.565 },
-      { delta:75, probability:.599 },
-      { delta:100, probability:.635 },
-      { delta:150, probability:.676 },
-      { delta:200, probability:.745 },
-      { delta:300, probability:.827 },
-      { delta:400, probability:.928 },
-    ];
     const WINNER_PROFILE_STORAGE_KEY = "nssgolf.home.winnerProfiles.v1";
     const WINNER_PROFILE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
     const winnerCache = new Map();
@@ -1882,35 +1719,6 @@
 
     function winnerAvatarUrlForMember(member){
       return normalizeSearchText(member?.server_avatar_url) || normalizeSearchText(member?.avatar_url);
-    }
-
-    function cleanRoleName(name){
-      const clean = String(name || "")
-        .replace(/^[^A-Za-z0-9\-−–—]+/, "")
-        .replace(/\s+/g, " ")
-        .trim();
-      return clean || "-";
-    }
-
-    function recordScoreFromRoleName(name){
-      const text = cleanRoleName(name);
-      const parenthetical = text.match(/\(([^)]+)\)/)?.[1] || text;
-      const signedScore = parenthetical.match(/[+\-−–—]\s*\d+/);
-      if(signedScore) return signedScore[0].replace(/[−–—]/g, "-").replace(/\s+/g, "");
-      const pointScore = parenthetical.match(/\b\d+\s*(?:point|pt)/i);
-      if(pointScore) return `${pointScore[0].replace(/\s*(?:point|pt).*/i, "")}pts`;
-      const number = parenthetical.match(/\b\d+\b/);
-      return number ? number[0] : text;
-    }
-
-    function formatRating(value){
-      const number = Number(value);
-      if(!Number.isFinite(number)) return "";
-      return new Intl.NumberFormat("en-US", {
-        useGrouping:false,
-        minimumFractionDigits:1,
-        maximumFractionDigits:1,
-      }).format(number);
     }
 
     function avatarUrlForMember(member){
@@ -2272,480 +2080,8 @@
       };
     }
 
-    function setRecordSummaryValue(title, value){
-      const cell = recordsSummaryCells.find(item => item.dataset.recordSummary === title);
-      if(!cell) return;
-      const text = normalizeSearchText(value) || "-";
-      const pointsMatch = text.match(/^(\d+)(pts)$/i);
-      if(pointsMatch){
-        cell.innerHTML = `${escapeHtml(pointsMatch[1])}<span class="records-summary-suffix">${escapeHtml(pointsMatch[2].toUpperCase())}</span>`;
-        return;
-      }
-      cell.textContent = text;
-    }
-
-    async function loadHomeRecordsSummary(){
-      const roleIds = RECORD_GROUPS.flatMap(group => group.roleIds);
-      try{
-        const { data, error } = await publicSupabase
-          .from("discord_roles")
-          .select("role_id,name,position")
-          .in("role_id", roleIds);
-        if(error) throw error;
-        const rolesById = new Map((data || []).map(role => [String(role.role_id), role]));
-        RECORD_GROUPS.forEach((group) => {
-          const role = group.roleIds.map(roleId => rolesById.get(roleId)).find(Boolean);
-          if(group.title === "18-hole" && role?.role_id !== "1558684885600698388") return;
-          if(role) setRecordSummaryValue(group.title, recordScoreFromRoleName(role.name));
-        });
-      }catch{
-        // Keep the confirmed 18-hole record if the live role lookup is unavailable.
-      }
-    }
-
-    async function loadGpiSnapshotMarkers(){
-      const { data, error } = await publicSupabase
-        .from("internal_ranked_elo_runs")
-        .select("id,created_at")
-        .order("created_at", { ascending:false })
-        .limit(2);
-      if(error) throw error;
-      return data || [];
-    }
-
-    async function loadLatestGpiRun({ table, model, select }, snapshotCreatedAt = "", fallbackToLatest = true){
-      let query = publicSupabase
-        .from(table)
-        .select(select)
-        .eq("model", model);
-      if(snapshotCreatedAt) query = query.lte("created_at", snapshotCreatedAt);
-      const { data, error } = await query
-        .order("created_at", { ascending:false })
-        .limit(1)
-        .maybeSingle();
-      if(error) throw error;
-      if(!data && snapshotCreatedAt && fallbackToLatest){
-        return loadLatestGpiRun({ table, model, select }, "", false);
-      }
-      return data || null;
-    }
-
-    async function loadGpiRatingsForRun({ table, select, runId }){
-      const rows = [];
-      const pageSize = 1000;
-      for(let from = 0;; from += pageSize){
-        const { data, error } = await publicSupabase
-          .from(table)
-          .select(select)
-          .eq("run_id", runId)
-          .order("rank", { ascending:true })
-          .range(from, from + pageSize - 1);
-        if(error) throw error;
-        rows.push(...(data || []));
-        if(!data || data.length < pageSize) break;
-      }
-      return rows;
-    }
-
-    async function loadTournamentStrengthMatches(latestMatchAt = ""){
-      const rows = [];
-      const pageSize = 1000;
-      for(let from = 0;; from += pageSize){
-        let query = publicSupabase
-          .from("internal_tournament_matches")
-          .select("match_hash,event_order,match_order,timestamp_ms,player_a_discord_user_id,player_b_discord_user_id,winner_discord_user_id");
-        const cutoffMs = Date.parse(latestMatchAt);
-        if(Number.isFinite(cutoffMs)) query = query.lte("timestamp_ms", cutoffMs);
-        const { data, error } = await query
-          .order("event_order", { ascending:true })
-          .order("match_order", { ascending:true })
-          .order("match_hash", { ascending:true })
-          .range(from, from + pageSize - 1);
-        if(error) throw error;
-        rows.push(...(data || []));
-        if(!data || data.length < pageSize) break;
-      }
-      return rows;
-    }
-
-    async function loadHiddenGpiPlayerIds(){
-      try{
-        const { data, error } = await publicSupabase
-          .from(GPI_HIDDEN_PLAYERS_TABLE)
-          .select("discord_user_id");
-        if(error) throw error;
-        return new Set((data || []).map(row => normalizeDiscordId(row.discord_user_id)).filter(Boolean));
-      }catch{
-        return new Set();
-      }
-    }
-
-    function numericStats(values){
-      const cleanValues = values.map(Number).filter(Number.isFinite);
-      if(!cleanValues.length) return { mean:0, std:1 };
-      const mean = cleanValues.reduce((sum, value) => sum + value, 0) / cleanValues.length;
-      const variance = cleanValues.reduce((sum, value) => sum + ((value - mean) ** 2), 0) / cleanValues.length;
-      const std = Math.sqrt(variance);
-      return { mean, std:std > 0 ? std : 1 };
-    }
-
-    function zScore(value, stats){
-      return (Number(value) - stats.mean) / stats.std;
-    }
-
-    function normalizeRatingToStats(value, sourceStats, targetStats){
-      return targetStats.mean + (zScore(value, sourceStats) * targetStats.std);
-    }
-
-    function tournamentGpiBaseRating(tournamentRun){
-      const baseRating = Number(tournamentRun?.base_rating);
-      return Number.isFinite(baseRating) ? baseRating : DEFAULT_GPI_BASE_RATING;
-    }
-
-    function tournamentFittedRating(row){
-      const rawRating = Number(row?.raw_rating);
-      if(Number.isFinite(rawRating)) return rawRating;
-      const rating = Number(row?.rating);
-      return Number.isFinite(rating) ? rating : 0;
-    }
-
-    function tournamentDistributionRating(row, tournamentRun){
-      const fittedRating = tournamentFittedRating(row);
-      const weightedMatches = Number(row?.weighted_matches) || 0;
-      const reliability = Math.min(
-        1,
-        Math.max(0, weightedMatches / TOURNAMENT_GPI_DISTRIBUTION_SHRINKAGE_WEIGHTED_MATCHES)
-      );
-      const baseRating = tournamentGpiBaseRating(tournamentRun);
-      return baseRating + (reliability * (fittedRating - baseRating));
-    }
-
-    function tournamentAdjustmentFromDelta(deltaZ, reliability){
-      const scale = deltaZ >= 0 ? COMBINED_POSITIVE_SCALE : COMBINED_NEGATIVE_SCALE;
-      return reliability * scale * Math.tanh(deltaZ / COMBINED_TANH_SCALE);
-    }
-
-    function tournamentDeltaConfidence(matchesPlayed){
-      const progress = Math.min(1, Math.max(0, (Number(matchesPlayed) || 0) / COMBINED_FULL_DELTA_MATCHES));
-      return progress * progress * (3 - (2 * progress));
-    }
-
-    function tournamentDeltaRating(row){
-      return tournamentFittedRating(row);
-    }
-
-    function probabilityLogit(probability){
-      const p = Math.max(.000001, Math.min(.999999, Number(probability) || .5));
-      return Math.log(p / (1 - p));
-    }
-
-    function probabilityFromLogit(logit){
-      return 1 / (1 + Math.exp(-logit));
-    }
-
-    function calibratedFavoriteProbability(delta){
-      const cleanDelta = Math.max(0, Math.abs(Number(delta) || 0));
-      const curve = HISTORICAL_GPI_WIN_CURVE;
-      if(cleanDelta <= curve[0].delta) return curve[0].probability;
-      for(let index = 1; index < curve.length; index += 1){
-        const previous = curve[index - 1];
-        const next = curve[index];
-        if(cleanDelta <= next.delta){
-          const progress = (cleanDelta - previous.delta) / (next.delta - previous.delta);
-          return previous.probability + ((next.probability - previous.probability) * progress);
-        }
-      }
-      const previous = curve[curve.length - 2];
-      const last = curve[curve.length - 1];
-      const logitSlope = (probabilityLogit(last.probability) - probabilityLogit(previous.probability)) / (last.delta - previous.delta);
-      return probabilityFromLogit(probabilityLogit(last.probability) + ((cleanDelta - last.delta) * logitSlope));
-    }
-
-    function tournamentWinProbabilityFromRatings(leftRating, rightRating){
-      const left = Number(leftRating);
-      const right = Number(rightRating);
-      if(!Number.isFinite(left) || !Number.isFinite(right)) return .5;
-      const favoriteProbability = calibratedFavoriteProbability(left - right);
-      return left >= right ? favoriteProbability : 1 - favoriteProbability;
-    }
-
-    function buildTournamentNegativeEvidenceConfidence(tournamentRatings, tournamentMatches){
-      const ratingById = new Map(
-        tournamentRatings
-          .map(row => [normalizeDiscordId(row.discord_user_id), tournamentDeltaRating(row)])
-          .filter(([discordId, rating]) => discordId && Number.isFinite(rating))
-      );
-      const evidenceById = new Map();
-      const addEvidence = (discordId, evidence) => {
-        if(!discordId || !Number.isFinite(evidence) || evidence <= 0) return;
-        evidenceById.set(discordId, (evidenceById.get(discordId) || 0) + evidence);
-      };
-
-      for(const match of tournamentMatches || []){
-        const playerA = normalizeDiscordId(match.player_a_discord_user_id);
-        const playerB = normalizeDiscordId(match.player_b_discord_user_id);
-        const winner = normalizeDiscordId(match.winner_discord_user_id);
-        if(!playerA || !playerB || !winner) continue;
-        const loser = winner === playerA ? playerB : winner === playerB ? playerA : "";
-        if(!loser) continue;
-        const expectedWin = tournamentWinProbabilityFromRatings(ratingById.get(loser), ratingById.get(winner));
-        if(expectedWin <= .5) continue;
-        addEvidence(loser, TOURNAMENT_NEGATIVE_EVIDENCE_MIN_UPSET_LOSS + ((expectedWin - .5) * 2));
-      }
-
-      return new Map([...evidenceById.entries()].map(([discordId, evidence]) => [
-        discordId,
-        Math.min(1, Math.max(0, evidence / TOURNAMENT_NEGATIVE_EVIDENCE_FULL_UPSET_LOSSES)),
-      ]));
-    }
-
-    function applyTournamentNegativeEvidenceGate(delta, evidenceConfidence){
-      const number = Number(delta);
-      if(!Number.isFinite(number) || number >= 0) return number;
-      return number * Math.min(1, Math.max(0, Number(evidenceConfidence) || 0));
-    }
-
-    function buildTournamentStrengthOfSchedule(tournamentRatings, tournamentMatches, tournamentRun){
-      const ratingById = new Map(
-        tournamentRatings
-          .map(row => [normalizeDiscordId(row.discord_user_id), tournamentDistributionRating(row, tournamentRun)])
-          .filter(([discordId, rating]) => discordId && Number.isFinite(rating))
-      );
-      const scheduleById = new Map();
-      const addOpponent = (discordId, opponentRating) => {
-        if(!discordId || !Number.isFinite(opponentRating)) return;
-        const current = scheduleById.get(discordId) || { total:0, count:0 };
-        current.total += opponentRating;
-        current.count += 1;
-        scheduleById.set(discordId, current);
-      };
-
-      for(const match of tournamentMatches || []){
-        const playerA = normalizeDiscordId(match.player_a_discord_user_id);
-        const playerB = normalizeDiscordId(match.player_b_discord_user_id);
-        addOpponent(playerA, ratingById.get(playerB));
-        addOpponent(playerB, ratingById.get(playerA));
-      }
-
-      return new Map([...scheduleById.entries()].map(([discordId, schedule]) => [
-        discordId,
-        schedule.count > 0 ? schedule.total / schedule.count : null,
-      ]));
-    }
-
-    function buildHomeCombinedGpiRows(rankedRatings, tournamentRatings, membersById, tournamentMatches, tournamentRun, hiddenIds){
-      const tournamentById = new Map(
-        tournamentRatings
-          .map(row => [normalizeDiscordId(row.discord_user_id), row])
-          .filter(([discordId]) => discordId)
-      );
-      const rankedRows = rankedRatings
-        .map((row) => {
-          const discordId = normalizeDiscordId(row.discord_user_id);
-          const rankedMatches = Number(row.matches_played) || 0;
-          if(!discordId || rankedMatches < COMBINED_MIN_RANKED_MATCHES) return null;
-          const member = membersById.get(discordId);
-          const rankedRating = Number(row.rating) || 0;
-          return {
-            rankedRow:row,
-            tournamentRow:tournamentById.get(discordId) || null,
-            discordId,
-            member,
-            displayName:memberDisplayName(member, row.display_name || "Player"),
-            avatarUrl:avatarUrlForMember(member),
-            rankedRating,
-            rankedMatches,
-          };
-        })
-        .filter(Boolean);
-      const qualifiedRankedIds = new Set(rankedRows.map(row => row.discordId));
-      const bridgeRows = rankedRows.filter(row =>
-        row.tournamentRow &&
-        (Number(row.tournamentRow.matches_played) || 0) >= COMBINED_MIN_TOURNAMENT_MATCHES
-      );
-      const rankedStats = numericStats(bridgeRows.map(row => row.rankedRating));
-      const tournamentStats = numericStats(bridgeRows.map(row => tournamentDistributionRating(row.tournamentRow, tournamentRun)));
-      const tournamentStrengthById = buildTournamentStrengthOfSchedule(tournamentRatings, tournamentMatches, tournamentRun);
-      const tournamentNegativeEvidenceById = buildTournamentNegativeEvidenceConfidence(tournamentRatings, tournamentMatches);
-      const hasBridge = bridgeRows.length >= 2;
-
-      const rows = rankedRows.map((row) => {
-        const tournamentRow = row.tournamentRow;
-        const tournamentMatchesPlayed = Number(tournamentRow?.matches_played) || 0;
-        let tournamentDelta = 0;
-        if(hasBridge && tournamentRow && tournamentMatchesPlayed >= COMBINED_MIN_TOURNAMENT_MATCHES){
-          const tournamentRating = tournamentDeltaRating(tournamentRow);
-          const reliability = tournamentDeltaConfidence(tournamentMatchesPlayed);
-          const tournamentDeltaZ = zScore(tournamentRating, tournamentStats) - zScore(row.rankedRating, rankedStats);
-          tournamentDelta = applyTournamentNegativeEvidenceGate(
-            tournamentAdjustmentFromDelta(tournamentDeltaZ, reliability),
-            tournamentNegativeEvidenceById.get(row.discordId) || 0
-          );
-        }
-        const rating = row.rankedRating + tournamentDelta;
-        return {
-          discordId:row.discordId,
-          displayName:row.displayName,
-          avatarUrl:row.avatarUrl,
-          ratingNumber:rating,
-          rankedRatingNumber:row.rankedRating,
-          hidden:hiddenIds.has(row.discordId),
-        };
-      });
-
-      for(const tournamentRow of tournamentRatings){
-        const discordId = normalizeDiscordId(tournamentRow.discord_user_id);
-        if(!discordId || qualifiedRankedIds.has(discordId)) continue;
-        const tournamentMatchesPlayed = Number(tournamentRow.matches_played) || 0;
-        if(tournamentMatchesPlayed < COMBINED_MIN_TOURNAMENT_MATCHES) continue;
-        const member = membersById.get(discordId);
-        const tournamentRating = tournamentFittedRating(tournamentRow);
-        const tournamentStrengthOfSchedule = tournamentStrengthById.get(discordId);
-        const normalizedTournamentRating = hasBridge
-          ? normalizeRatingToStats(tournamentRating, tournamentStats, rankedStats)
-          : tournamentRating;
-        const normalizedStrengthOfSchedule = Number.isFinite(tournamentStrengthOfSchedule)
-          ? (hasBridge ? normalizeRatingToStats(tournamentStrengthOfSchedule, tournamentStats, rankedStats) : tournamentStrengthOfSchedule)
-          : normalizedTournamentRating;
-        const provisionalRating =
-          (COMBINED_PROVISIONAL_TOURNAMENT_WEIGHT * normalizedTournamentRating) +
-          (COMBINED_PROVISIONAL_SOS_WEIGHT * normalizedStrengthOfSchedule);
-
-        rows.push({
-          discordId,
-          displayName:memberDisplayName(member, tournamentRow.display_name || "Player"),
-          avatarUrl:avatarUrlForMember(member),
-          ratingNumber:provisionalRating,
-          rankedRatingNumber:provisionalRating,
-          hidden:hiddenIds.has(discordId),
-        });
-      }
-
-      rows.sort((left, right) =>
-        right.ratingNumber - left.ratingNumber ||
-        right.rankedRatingNumber - left.rankedRatingNumber ||
-        left.displayName.localeCompare(right.displayName)
-      );
-
-      let nextRank = 1;
-      return rows
-        .map((row) => {
-          if(row.hidden) return { ...row, rank:"" };
-          const rankedRow = { ...row, rank:nextRank };
-          nextRank += 1;
-          return rankedRow;
-        })
-        .filter(row => !row.hidden);
-    }
-
-    async function loadHomeGpiRows(){
-      const { data:runs, error:runsError } = await publicSupabase
-        .from("internal_ranked_gpi_runs")
-        .select("id,created_at,config")
-        .eq("model", "combined")
-        .order("created_at", { ascending:false })
-        .limit(2);
-      if(runsError) throw runsError;
-      const currentRun = runs?.[0];
-      const previousRun = runs?.[1];
-      if(!currentRun){
-        if(homeGpiDate) homeGpiDate.textContent = "No published rankings yet";
-        return [];
-      }
-
-      const loadPreview = async (runId) => {
-        if(!runId) return [];
-        const { data, error } = await publicSupabase
-          .from("internal_ranked_gpi_ratings")
-          .select("discord_user_id,display_name,rating,rank")
-          .eq("run_id", runId)
-          .order("rank", { ascending:true })
-          .range(0, 99);
-        if(error) throw error;
-        return data || [];
-      };
-      const [currentRatings, previousRatings, hiddenIds] = await Promise.all([
-        loadPreview(currentRun.id),
-        loadPreview(previousRun?.id),
-        loadHiddenGpiPlayerIds(),
-      ]);
-      const visibleRows = (ratings) => ratings
-        .filter(row => !hiddenIds.has(normalizeDiscordId(row.discord_user_id)))
-        .map((row, index) => ({ ...row, visibleRank:index + 1 }));
-      const currentRows = visibleRows(currentRatings);
-      const previousRanks = new Map(
-        visibleRows(previousRatings).map(row => [normalizeDiscordId(row.discord_user_id), row.visibleRank])
-      );
-      const memberMap = await loadDiscordMembersByIds(currentRows.map(row => row.discord_user_id));
-      if(homeGpiDate){
-        const date = new Date(currentRun.config?.ranking_at || currentRun.created_at);
-        const label = Number.isNaN(date.getTime()) ? "Date unavailable" : new Intl.DateTimeFormat("en-US", {
-          month:"long",
-          day:"numeric",
-          year:"numeric",
-          timeZone:"UTC",
-        }).format(date);
-        homeGpiDate.textContent = `Rankings as of ${label}`;
-      }
-      return currentRows.slice(0, HOME_GPI_LIMIT).map(row => {
-        const discordId = normalizeDiscordId(row.discord_user_id);
-        const member = memberMap.get(discordId);
-        const previousRank = previousRanks.get(discordId);
-        return {
-          discordId,
-          rank:row.visibleRank,
-          rankDelta:previousRank ? previousRank - row.visibleRank : 0,
-          displayName:memberDisplayName(member, row.display_name || "Player"),
-          avatarUrl:avatarUrlForMember(member),
-          rating:formatRating(row.rating),
-        };
-      });
-    }
-
-    function homeGpiRankHtml(row, fallbackRank){
-      const rank = escapeHtml(row.rank || fallbackRank);
-      const delta = Number(row.rankDelta) || 0;
-      if(!delta) return `<span class="home-gpi-rank-value"><span class="home-gpi-rank-number">${rank}</span><span class="home-gpi-rank-delta is-flat" aria-label="No rank change">-</span></span>`;
-      const up = delta > 0;
-      const amount = Math.abs(delta);
-      const icon = up
-        ? `<svg class="lucide lucide-arrow-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"></path><path d="M12 19V5"></path></svg>`
-        : `<svg class="lucide lucide-arrow-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path></svg>`;
-      return `<span class="home-gpi-rank-value"><span class="home-gpi-rank-number">${rank}</span><span class="home-gpi-rank-delta ${up ? "is-up" : "is-down"}" aria-label="${up ? "Up" : "Down"} ${amount}">${icon}${escapeHtml(amount)}</span></span>`;
-    }
-
-    function renderHomeGpiRows(rows){
-      if(!homeGpiList) return;
-      if(!rows.length){
-        homeGpiList.innerHTML = `<li class="rail-empty">No GPI rankings available.</li>`;
-        return;
-      }
-      homeGpiList.innerHTML = rows.slice(0, HOME_GPI_LIMIT).map((row, index) => `
-        <li>
-          <a class="home-gpi-row" href="/player.html?id=${encodeURIComponent(row.discordId)}" aria-label="View ${escapeHtml(row.displayName)} profile">
-            <span class="home-gpi-rank">${homeGpiRankHtml(row, index + 1)}</span>
-            <span class="home-gpi-player">
-              <img class="home-gpi-avatar" src="${escapeHtml(row.avatarUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
-              <span class="home-gpi-name">${escapeHtml(row.displayName)}</span>
-            </span>
-            <span class="home-gpi-rating">${escapeHtml(row.rating)}</span>
-          </a>
-        </li>
-      `).join("");
-    }
-
-    async function loadHomeGpiSummary(){
-      try{
-        renderHomeGpiRows(await loadHomeGpiRows());
-      }catch{
-        if(homeGpiDate) homeGpiDate.textContent = "Latest rankings date unavailable";
-        if(homeGpiList) homeGpiList.innerHTML = `<li class="rail-empty">Unable to load GPI.</li>`;
-      }
-    }
-
     function initHomeRailData(){
-      void loadHomeRecordsSummary();
-      void loadHomeGpiSummary();
+      showHomeRecords(publicSupabase);
     }
 
     document.getElementById("leagueTabs").addEventListener("calendar-year-change", event => renderCalendarYear(event.detail));
