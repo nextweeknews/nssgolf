@@ -26,7 +26,7 @@ test("players without a member keep their alias and the golf logo", () => {
   // Mapped, but not found among the server's members.
   assert.deepEqual(players.get("TORCHIC"), { id:"", name:"Torchic", avatars:[] });
   assert.deepEqual(players.get("GONE PLAYER"), { id:"", name:"Gone Player", avatars:[] });
-  assert.match(superLeaguePlayerHtml("Gone Player", players), /src="\/logos\/golf\.png".*>Gone Player<\/span>$/);
+  assert.match(superLeaguePlayerHtml("Gone Player", players), /src="\/logos\/golf-small\.png".*>Gone Player<\/span>$/);
 });
 
 test("names that are not players stay plain text", () => {
@@ -112,7 +112,10 @@ test("the homepage shows the Super League playoffs from the same data and markup
   ]);
   // Both read readSuperLeagueSeason(...).playoffs and draw it with the shared module and stylesheet.
   assert.match(home, /import \{ parsePlayoffRows, playoffsLayoutHtml, positionPlayoffConnector \} from "\/superleague\/playoffs\.mjs";/);
-  assert.match(home, /renderSuperLeaguePlayoffs\(data\.playoffs, players\);/);
+  // The homepage layout can leave the playoffs out of the homepage; the Super League page always shows them.
+  assert.match(home, /const playoffs = configuration\.superLeaguePlayoffsVisible \? data\.playoffs : \[\];/);
+  assert.match(home, /renderSuperLeaguePlayoffs\(playoffs, players\);/);
+  assert.doesNotMatch(page, /superLeaguePlayoffsVisible|homepage-configuration/);
   assert.match(page, /import \{ parsePlayoffRows, matchupCardHtml, labeledMatchHtml, positionPlayoffConnector \} from "\/superleague\/playoffs\.mjs";/);
   assert.match(page, /playoffMatchups = parsePlayoffRows\(playoffRows\);/);
   assert.match(index, /<link rel="stylesheet" href="\/superleague\/playoffs\.css\?v=[0-9a-f]{12}" \/>/);

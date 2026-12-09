@@ -123,8 +123,12 @@ test("the Noptational summary follows its cut rules and a group stage shows its 
     { rank: 1, name: "Birdie", rounds: 5, total: -71 },
     { rank: 2, name: "Ace", rounds: 5, total: -61 },
     { rank: 3, name: "<Eagle>", rounds: 1, total: -14 },
+    { rank: "Cut", name: "Missed", rounds: 2, total: -21 },
   ]);
   assert.equal(noptationalLeaders(rows, 1).length, 1);
+  // With everyone cut, a later course's cut comes first, as on the Noptational page.
+  const allCut = noptationalLeaders([rows[0], ["Early", -11, "", "", "", "", "", "", "", ""], ["Late", -12, "", -10, "", -3, "", "", -20, ""]]);
+  assert.deepEqual(allCut.map(row => `${row.rank} ${row.name}`), ["Cut Late", "Cut Early"]);
 
   const groups = {
     stages: [{ id: "g", stage_key: "groups", format: "round_robin" }, { id: "f", stage_key: "finals", format: "bracket" }],
@@ -140,7 +144,7 @@ test("the Noptational summary follows its cut rules and a group stage shows its 
   assert.match(tournamentSummaryHtml(groups, "World Cup"), /tournament-groups/);
 });
 
-test("the homepage tags its league bands and the admin dashboard lists the Homepage section", () => {
+test("the homepage tags its league bands and the admin dashboard holds the homepage layout", () => {
   const index = read("index.html");
   for (const [id, key] of [["ranked-league", "ranked"], ["shotgun-pro-league", "proleague"], ["super-league", "superleague"]]) {
     assert.match(index, new RegExp(`id="${id}" data-homepage-section="${key}"`));
@@ -149,6 +153,77 @@ test("the homepage tags its league bands and the admin dashboard lists the Homep
   assert.match(read("homepage-configuration.mjs"), /SAVED_HOMEPAGE_SECTIONS_KEY = "nssgolf\.homepageSections\.v1"/);
   assert.match(index, /<script type="module" src="\/home-sections\.mjs\?v=[0-9a-f]{12}"><\/script>/);
   const admin = read("admin/homepage.js");
-  assert.match(admin, /rpc\("update_homepage_configuration", \{\s*p_sections:next,\s*p_expected_sections:previous,/);
+  assert.match(admin, /rpc\("update_homepage_configuration", \{\s*p_sections:next,\s*p_super_league_playoffs_visible:nextPlayoffs,\s*p_expected_sections:saved,/);
   assert.match(admin, /forgetSavedHomepageSections\(\)/);
+});
+
+test("each homepage section takes the colour token of its public page", () => {
+  const theme = read("site-theme.css");
+  const tokens = {
+    ranked: "--c-ranked", proleague: "--c-pro", superleague: "--c-super", worldopen: "--c-worldopen",
+    lightningcup: "--c-lightning", noptational: "--c-noptational", championship: "--c-championship",
+    masters: "--c-masters", worldcup: "--c-worldcup",
+  };
+  for (const section of HOMEPAGE_SECTIONS) {
+    const token = tokens[section.key];
+    const [, fallback] = section.color.match(new RegExp(`^var\\(${token},(#[0-9a-f]{6})\\)$`)) || [];
+    assert.ok(fallback, `${section.key} uses ${token}`);
+    assert.match(theme, new RegExp(`${token}:${fallback}[;}]`), `${section.key} fallback matches site-theme.css`);
+  }
+});
+
+// homepage-configuration.mjs keeps one request per page, so each case imports a fresh copy.
+async function loadConfigurationWith(respond, saved = null){
+  const requests = [];
+  const store = new Map(saved ? [["nssgolf.homepageSections.v1", JSON.stringify(saved)]] : []);
+  const previous = { fetch:globalThis.fetch, localStorage:globalThis.localStorage, warn:console.warn };
+  globalThis.fetch = async (url) => { requests.push(String(url)); return respond(requests.length); };
+  Object.defineProperty(globalThis, "localStorage", { configurable:true, value:{
+    getItem:key => store.get(key) ?? null, setItem:(key, value) => store.set(key, value), removeItem:key => store.delete(key),
+  } });
+  console.warn = () => {};
+  try{
+    const module = await import(`../homepage-configuration.mjs?case=${Math.random()}`);
+    const [first, second] = await Promise.all([module.loadHomepageConfiguration(), module.loadHomepageSections()]);
+    return { first, second, requests, saved:JSON.parse(store.get("nssgolf.homepageSections.v1") || "null") };
+  }finally{
+    globalThis.fetch = previous.fetch;
+    Object.defineProperty(globalThis, "localStorage", { configurable:true, value:previous.localStorage });
+    console.warn = previous.warn;
+  }
+}
+
+test("the homepage reads its sections and Super League playoff setting in one shared request", async () => {
+  const row = { sections:["ranked", "superleague", "proleague"], super_league_playoffs_visible:false };
+  const result = await loadConfigurationWith(() => ({ ok:true, status:200, json:async () => [row] }));
+  assert.deepEqual(result.first, { sections:row.sections, superLeaguePlayoffsVisible:false });
+  assert.deepEqual(result.second, row.sections);
+  assert.equal(result.requests.length, 1);
+  assert.match(result.requests[0], /select=sections,super_league_playoffs_visible$/);
+  assert.deepEqual(result.saved, result.first);
+});
+
+test("the homepage shows the Super League playoffs when the setting is missing or unreadable", async () => {
+  // A database from before the setting refuses its column; the sections are read without it.
+  const answers = [{ ok:false, status:400 }, { ok:true, status:200, json:async () => [{ sections:["ranked", "proleague"] }] }];
+  const before = await loadConfigurationWith(() => answers.shift());
+  assert.deepEqual(before.first, { sections:["ranked", "proleague"], superLeaguePlayoffsVisible:true });
+  assert.equal(before.requests.length, 2);
+  assert.match(before.requests[1], /select=sections$/);
+
+  // Offline, the last saved values are used; a saved copy from before the setting shows the playoffs.
+  const offline = () => { throw new Error("offline"); };
+  const hidden = await loadConfigurationWith(offline, { sections:["ranked", "proleague", "worldcup"], superLeaguePlayoffsVisible:false });
+  assert.deepEqual(hidden.first, { sections:["ranked", "proleague", "worldcup"], superLeaguePlayoffsVisible:false });
+  const older = await loadConfigurationWith(offline, { sections:["ranked", "proleague"] });
+  assert.equal(older.first.superLeaguePlayoffsVisible, true);
+  const none = await loadConfigurationWith(offline);
+  assert.deepEqual(none.first, { sections:[...DEFAULT_HOMEPAGE_SECTIONS], superLeaguePlayoffsVisible:true });
+});
+
+test("every homepage script shares one copy of the homepage configuration module", () => {
+  const imports = ["home-leagues.js", "home-sections.mjs", "admin/homepage.js"]
+    .map(path => read(path).match(/from "\.?\/homepage-configuration\.mjs\?v=([0-9a-f]{12})"/)?.[1]);
+  assert.ok(imports.every(Boolean), "each script imports a versioned copy");
+  assert.equal(new Set(imports).size, 1);
 });

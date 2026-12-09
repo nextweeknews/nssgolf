@@ -2,7 +2,7 @@
 // the alias they entered under; an entrant mapped to a Discord member (results_entrants.discord_user_id)
 // is shown with that member's server name and avatar instead. Unmapped players keep their alias with the
 // golf logo. Aliases stay the key everywhere else (standings, head-to-head, the player popup).
-import { escapeHtml } from "../ranked/table.mjs?v=c8e3e06aee57";
+import { escapeHtml } from "../ranked/table.mjs?v=33558aa9a016";
 import { leaguePlayer, leaguePlayerHtml, loadServerMembers, publicReadClient } from "../league-players.mjs";
 
 export const superLeaguePlayerKey = name => String(name ?? "").trim().toUpperCase();

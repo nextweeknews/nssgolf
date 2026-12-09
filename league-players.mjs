@@ -1,7 +1,7 @@
 // League players as the NSS Golf Discord server shows them: a league entry names a player by the alias
 // they played under, and a mapped alias is shown with the member's server avatar and name instead.
 // Shared by the Super League and Shotgun Pro League standings on the homepage and their own pages.
-import { avatarAttrs, avatarChoices, escapeHtml } from "./ranked/table.mjs?v=c8e3e06aee57";
+import { avatarAttrs, avatarChoices, escapeHtml } from "./ranked/table.mjs?v=33558aa9a016";
 
 const NSS_GUILD_ID = "1069003073311211601";
 // Keep each PostgREST URL small, as the ranked avatar lookups do.

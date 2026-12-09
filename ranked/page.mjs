@@ -2,11 +2,11 @@ import { CURRENT_RANKED_LEAGUE_SEASON, NSSR_RANKED_LEAGUE_SEASON } from "../conf
 import { rankedSeasonInfo } from "../home-leagues-data.mjs?v=7524437d6757";
 import { rankedLeague } from "./data.mjs?v=b1a07f7415ea";
 import { seasonStandings } from "./archive.mjs?v=6b9baf011f93";
-import { standingsSkeleton, standingsTable, replaceBrokenAvatars } from "./table.mjs?v=c8e3e06aee57";
-import { markPersonalBests, refreshMatchTimes, showRecentMatches } from "./matches.mjs?v=adc4e6c080f6";
-import { attachHeadToHead, attachTooltips, comparisonPanel, drawPlayerCharts, playerDetail } from "./player-detail.mjs?v=c6aa2f78bbb6";
-import { applyServerAvatars, refreshAvatarImages, serverAvatars } from "./avatars.mjs?v=59d32a52f0ac";
-import { showMatchHistory } from "./match-history.mjs?v=6f76ab97b191";
+import { standingsSkeleton, standingsTable, replaceBrokenAvatars } from "./table.mjs?v=33558aa9a016";
+import { markPersonalBests, refreshMatchTimes, showRecentMatches } from "./matches.mjs?v=90eafe06fef7";
+import { attachHeadToHead, attachTooltips, comparisonPanel, drawPlayerCharts, playerDetail } from "./player-detail.mjs?v=2a6dd5442b3d";
+import { applyServerAvatars, refreshAvatarImages, serverAvatars } from "./avatars.mjs?v=3206f7283294";
+import { showMatchHistory } from "./match-history.mjs?v=ed9c3740bc47";
 import { countdown, localDateTime, seasonDates } from "./season-dates.mjs?v=e44941c85170";
 
 const game = document.body.dataset.game;

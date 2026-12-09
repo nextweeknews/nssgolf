@@ -1,94 +1,79 @@
-/* Admin Homepage: the homepage's sections as bars, dragged between the shown list (top to bottom)
-   and the not-shown list. */
-:root{ color-scheme:dark; }
-.admin-homepage .site-band{ background:var(--bg); }
-.admin-section-head{
-  display:flex;
-  flex-wrap:wrap;
-  align-items:center;
-  justify-content:space-between;
-  gap:8px 16px;
-  margin:0 0 8px;
-}
-.admin-section-head .site-section-title{ margin:0; }
+/* Homepage layout on the admin dashboard: the homepage's sections as compact bars in one column, each
+   named in the colour of its public page. The sections shown, top to bottom, sit above a rule; the
+   sections not shown sit below it, greyed out. */
 .homepage-head-actions{ display:flex; align-items:center; gap:12px; }
 .homepage-head-actions a.editor-button{ text-decoration:none; }
-.homepage-note{ max-width:75ch; margin:0 0 16px; }
-.homepage-sections-band .editor-access-panel,
-.homepage-sections-band .editor-access-panel.is-loading{ min-height:120px; padding:16px; background:none; }
 
-.homepage-columns{
-  display:grid;
-  grid-template-columns:minmax(0,3fr) minmax(0,2fr);
-  align-items:stretch;
-  gap:var(--grid-gap,16px);
-  max-width:1100px;
-}
-@container (max-width:680px){
-  .homepage-columns{ grid-template-columns:minmax(0,1fr); }
-}
-/* Both panels take the taller one's height, and each list fills its panel, so a drop anywhere in a
-   column lands in its list. */
-.homepage-list-panel{ display:flex; flex-direction:column; }
-.homepage-list-hint{ color:var(--text-3); font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:none; }
+.homepage-editor{ display:flex; flex-direction:column; max-width:640px; }
 .homepage-list{
   display:grid;
   align-content:start;
-  gap:8px;
-  flex:1 1 auto;
-  min-height:120px;
+  gap:4px;
   margin:0;
-  padding:12px;
+  padding:6px;
   list-style:none;
-  border-radius:0 0 9px 9px;
   transition:background-color .12s ease;
 }
+/* The rule between the shown and not-shown sections. An empty not-shown list keeps room for a drop. */
+.homepage-list.is-inactive{ min-height:44px; border-top:1px solid var(--line-strong); }
 .homepage-list.is-drop-target{ background:color-mix(in srgb,#fff 3%,var(--surface)); }
-.homepage-list-panel.is-inactive .homepage-list.is-drop-target{ box-shadow:inset 0 0 0 1px var(--line-strong); }
-.homepage-list-empty{ padding:12px 4px; color:var(--text-3); font-size:12px; text-align:center; }
 
 .homepage-bar{
   display:flex;
   align-items:center;
-  gap:10px;
-  min-height:52px;
-  padding:6px 8px 6px 6px;
+  gap:8px;
+  min-height:34px;
+  padding:2px 4px 2px 2px;
   border:1px solid var(--line);
-  border-radius:8px;
+  border-radius:6px;
   background:var(--surface-2);
-  box-shadow:inset 3px 0 0 var(--section-color);
   cursor:grab;
   user-select:none;
 }
 .homepage-bar:hover{ border-color:var(--line-strong); }
 .homepage-bar:active{ cursor:grabbing; }
 .homepage-bar.is-dragging{ opacity:.4; }
-.homepage-list-panel.is-inactive .homepage-bar{ background:var(--surface); box-shadow:inset 3px 0 0 color-mix(in srgb,var(--section-color) 45%,var(--surface)); }
-.homepage-list-panel.is-inactive .homepage-bar-label{ color:var(--text-2); }
-.homepage-bar-grip{ display:grid; flex:none; place-items:center; width:20px; margin-left:4px; color:var(--text-3); }
-.homepage-bar-grip svg{ width:16px; height:16px; fill:currentColor; stroke:none; }
+/* Not shown: greyed out until hovered. */
+.homepage-list.is-inactive .homepage-bar{
+  border-color:transparent;
+  background:none;
+}
+.homepage-list.is-inactive .homepage-bar > *{ opacity:.5; transition:opacity .12s ease; }
+.homepage-list.is-inactive .homepage-bar:is(:hover,:focus-within){ border-color:var(--line); }
+.homepage-list.is-inactive .homepage-bar:is(:hover,:focus-within) > *{ opacity:.85; }
+.homepage-bar-grip{ display:grid; flex:none; place-items:center; width:16px; margin-left:4px; color:var(--text-3); }
+.homepage-bar-grip svg{ width:14px; height:14px; fill:currentColor; stroke:none; }
 .homepage-bar-position{
   display:grid;
   flex:none;
   place-items:center;
-  width:24px;
-  height:24px;
-  border-radius:5px;
+  width:20px;
+  height:20px;
+  border-radius:4px;
   background:var(--surface);
   color:var(--text-2);
-  font-size:12px;
+  font-size:11px;
   font-weight:700;
   font-variant-numeric:tabular-nums;
 }
-.homepage-bar-text{ display:grid; flex:1 1 auto; gap:2px; min-width:0; }
-.homepage-bar-label{ overflow:hidden; color:var(--text); font-size:14px; font-weight:700; text-overflow:ellipsis; white-space:nowrap; }
-.homepage-bar-detail{ overflow:hidden; color:var(--text-3); font-size:11px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
+.homepage-bar-label{ flex:1 1 auto; min-width:0; overflow:hidden; color:var(--section-color,var(--text)); font-size:13px; font-weight:650; text-overflow:ellipsis; white-space:nowrap; }
+.homepage-keyboard-action:not(:focus){
+  position:absolute;
+  width:1px;
+  height:1px;
+  padding:0;
+  border:0;
+  overflow:hidden;
+  clip-path:inset(50%);
+  white-space:nowrap;
+}
+.homepage-keyboard-action:focus{ outline:2px solid var(--focus,#fff); outline-offset:2px; }
 .homepage-bar-actions{ display:flex; flex:none; gap:4px; }
 .homepage-bar-button{
   display:grid;
   place-items:center;
-  width:30px;
-  height:30px;
+  width:26px;
+  height:26px;
   padding:0;
   border:1px solid transparent;
   border-radius:6px;
@@ -99,13 +84,53 @@
 .homepage-bar-button:hover:not(:disabled){ border-color:var(--line-strong); background:var(--hover); color:var(--text); }
 .homepage-bar-button:focus-visible{ outline:2px solid var(--focus,#fff); outline-offset:1px; }
 .homepage-bar-button:disabled{ opacity:.3; cursor:default; }
-.homepage-bar-button svg{ width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.homepage-bar-button svg{ width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .homepage-drop-marker{
   height:3px;
-  margin:-5px 2px;
+  margin:-3px 2px;
   border-radius:2px;
   background:var(--focus,#7dd3fc);
 }
 /* While a change saves, the lists wait for it. */
-.homepage-columns.is-saving .homepage-bar{ cursor:progress; }
-.homepage-columns.is-saving .homepage-bar-button{ pointer-events:none; }
+.homepage-editor.is-saving .homepage-bar{ cursor:progress; }
+.homepage-editor.is-saving .homepage-bar-button{ pointer-events:none; }
+
+/* The Super League row's playoffs switch: the label toggles the checkbox, which stays focusable but unseen. */
+.homepage-switch{ position:relative; display:flex; flex:none; align-items:center; gap:6px; margin-right:4px; cursor:pointer; }
+.homepage-switch-label{ color:var(--text-2); font-size:12px; font-weight:650; }
+.homepage-switch-input{
+  position:absolute;
+  width:1px;
+  height:1px;
+  margin:0;
+  opacity:0;
+  pointer-events:none;
+}
+.homepage-switch-track{
+  position:relative;
+  flex:none;
+  width:32px;
+  height:18px;
+  border:1px solid var(--line-strong);
+  border-radius:999px;
+  background:var(--surface);
+  transition:background-color .15s ease,border-color .15s ease;
+}
+.homepage-switch-track::after{
+  content:"";
+  position:absolute;
+  top:2px;
+  left:2px;
+  width:12px;
+  height:12px;
+  border-radius:50%;
+  background:var(--text-3);
+  transition:transform .15s ease,background-color .15s ease;
+}
+.homepage-switch-input:checked + .homepage-switch-track{
+  border-color:color-mix(in srgb,var(--section-color) 70%,var(--line-strong));
+  background:color-mix(in srgb,var(--section-color) 45%,var(--surface));
+}
+.homepage-switch-input:checked + .homepage-switch-track::after{ transform:translateX(14px); background:#fff; }
+.homepage-switch-input:focus-visible + .homepage-switch-track{ outline:2px solid var(--focus,#fff); outline-offset:2px; }
+.homepage-switch-input:disabled + .homepage-switch-track{ opacity:.55; }

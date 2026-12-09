@@ -39,7 +39,7 @@ export const NSS_RECORD_GROUPS = [
 ];
 
 const CATEGORY_LABELS = { "18-hole": "18-Hole", "9-hole": "9-Hole", Global: "Global" };
-const DEFAULT_AVATAR = "/logos/golf.png";
+const DEFAULT_AVATAR = "/logos/golf-small.png";
 
 // A record role's score from its name: "Record Holder (18 Holes -32)" is -32, "66 Point Game" is 66.
 export function scoreFromRoleName(name) {
@@ -111,15 +111,17 @@ export async function loadNssRecords(client) {
   ]);
   if (rolesRes.error) throw rolesRes.error;
   const ids = [...new Set(links.map(link => String(link.discord_user_id)).filter(Boolean))];
-  const members = [];
-  for (let start = 0; start < ids.length; start += 75) {
+  // Short URLs, read side by side: one batch waiting on the last would add a round trip per 75 holders.
+  const batches = [];
+  for (let start = 0; start < ids.length; start += 75) batches.push(ids.slice(start, start + 75));
+  const members = (await Promise.all(batches.map(async batch => {
     const membersRes = await client.from("discord_guild_members")
       .select("discord_user_id,username,display_name,avatar_url,server_avatar_url")
-      .in("discord_user_id", ids.slice(start, start + 75))
+      .in("discord_user_id", batch)
       .eq("is_current_member", true);
     if (membersRes.error) throw membersRes.error;
-    members.push(...(membersRes.data || []));
-  }
+    return membersRes.data || [];
+  }))).flat();
   return nssRecords(rolesRes.data || [], links, members);
 }
 
@@ -189,7 +191,29 @@ function attachAvatarFallbacks(container) {
   }, true);
 }
 
+// On narrow screens the rail is a tab that starts hidden. Read its records once it shows, or once the
+// page has finished loading, so they do not compete with the standings on screen.
+export function whenShown(element, start, view = globalThis) {
+  if (typeof view.IntersectionObserver !== "function") return start();
+  let started = false;
+  const observer = new view.IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) run();
+  });
+  function run() {
+    if (started) return;
+    started = true;
+    observer.disconnect();
+    start();
+  }
+  observer.observe(element);
+  const idle = () => view.requestIdleCallback ? view.requestIdleCallback(run, { timeout: 2000 }) : view.setTimeout(run, 0);
+  if (view.document?.readyState === "complete") idle();
+  else view.addEventListener("load", idle, { once: true });
+}
+
+// `client` is the public read client, or a function that resolves to it.
 export function showHomeRecords(client, root = document) {
+  const readClient = typeof client === "function" ? client : () => client;
   const games = [
     { game: "resort", load: loadNssrRecords },
     { game: "nss", load: loadNssRecords },
@@ -202,7 +226,7 @@ export function showHomeRecords(client, root = document) {
       container.setAttribute("aria-busy", "true");
       container.innerHTML = recordsSkeleton();
       try {
-        container.innerHTML = recordsHtml(game, await load(client));
+        container.innerHTML = recordsHtml(game, await load(await readClient()));
       } catch {
         container.innerHTML = '<p class="rail-empty">Records could not be loaded. <button type="button" class="home-record-retry">Try again</button></p>';
         container.querySelector("button").addEventListener("click", show);
@@ -210,6 +234,6 @@ export function showHomeRecords(client, root = document) {
         container.removeAttribute("aria-busy");
       }
     };
-    void show();
+    whenShown(container, () => void show());
   }
 }

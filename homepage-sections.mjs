@@ -7,12 +7,12 @@ export const HOMEPAGE_SECTIONS = Object.freeze([
   { key:"ranked", label:"Ranked League", kind:"league", required:true, color:"var(--c-ranked,#38b6ff)" },
   { key:"proleague", label:"Shotgun Pro League", kind:"league", required:true, color:"var(--c-pro,#229a4c)" },
   { key:"superleague", label:"Super League", kind:"league", color:"var(--c-super,#a98bf0)" },
-  { key:"worldopen", label:"World Open", kind:"tournament", color:"#62ca9f", publicPath:"/worldopen/index.html" },
-  { key:"lightningcup", label:"Lightning Cup", kind:"tournament", color:"#e2d76d", publicPath:"/lightningcup/index.html" },
-  { key:"noptational", label:"The Noptational", kind:"tournament", color:"#9b9fe8", publicPath:"/noptational.html" },
-  { key:"championship", label:"World Championship", kind:"tournament", color:"#9cdb84", publicPath:"/championship.html" },
-  { key:"masters", label:"World Golf Masters", kind:"tournament", color:"#e5bd6c", publicPath:"/masters.html" },
-  { key:"worldcup", label:"World Cup", kind:"tournament", color:"#79a7f2", publicPath:"/worldcup.html" },
+  { key:"worldopen", label:"World Open", kind:"tournament", color:"var(--c-worldopen,#62ca9f)", publicPath:"/worldopen/index.html" },
+  { key:"lightningcup", label:"Lightning Cup", kind:"tournament", color:"var(--c-lightning,#e2d76d)", publicPath:"/lightningcup/index.html" },
+  { key:"noptational", label:"The Noptational", kind:"tournament", color:"var(--c-noptational,#9b9fe8)", publicPath:"/noptational.html" },
+  { key:"championship", label:"World Championship", kind:"tournament", color:"var(--c-championship,#9cdb84)", publicPath:"/championship.html" },
+  { key:"masters", label:"World Golf Masters", kind:"tournament", color:"var(--c-masters,#e5bd6c)", publicPath:"/masters.html" },
+  { key:"worldcup", label:"World Cup", kind:"tournament", color:"var(--c-worldcup,#79a7f2)", publicPath:"/worldcup.html" },
 ]);
 
 // The homepage until an admin changes it.

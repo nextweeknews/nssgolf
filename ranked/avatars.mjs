@@ -1,4 +1,4 @@
-import { avatarChoices } from "./table.mjs?v=c8e3e06aee57";
+import { avatarChoices } from "./table.mjs?v=33558aa9a016";
 
 // Where each ranked league's Discord server members are recorded. The member scans store each member's
 // server avatar (or their general avatar when they have none there); Team Up reports only general avatars.

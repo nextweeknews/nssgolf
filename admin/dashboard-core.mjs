@@ -50,13 +50,15 @@ export const RESULT_EVENTS = Object.freeze([
 ]);
 
 export const ADMIN_SECTIONS = Object.freeze([
-  { key:"homepage", label:"Homepage", path:"/admin/homepage.html" },
   { key:"event-signups", label:"Event Signups", path:"/event-signups.html" },
   { key:"build-list", label:"Build list", path:"/build.html" },
   { key:"championship-points", label:"Championship Points", path:"/championship.html" },
   { key:"custom-player-urls", label:"Custom Player URLs", path:"/admin-settings.html" },
   { key:"action-logs", label:"Action Logs", path:"/admin/action-logs.html" },
 ]);
+
+// Sections that moved onto the dashboard: their old links open it at the section.
+const DASHBOARD_SECTIONS = Object.freeze({ homepage:"homepage" });
 
 const RESULT_EVENT_KEYS = new Set(RESULT_EVENTS.map((event) => event.key));
 const ADMIN_SECTION_KEYS = new Set(ADMIN_SECTIONS.map((section) => section.key));
@@ -133,14 +135,16 @@ export function parseAdminRoute(search = ""){
     : "home";
 
   if(section === "home"){
+    const anchor = DASHBOARD_SECTIONS[requestedSection];
     return {
       section,
       eventKey:"",
       groupLabel:"Admin",
       label:"Dashboard",
-      // Season Configuration sits at the top of the dashboard; inside the frame it
-      // relies on the dashboard's admin check, as the other embedded tools do.
-      frameUrl:"/admin/landing.html?embed=1&v=20261208-dashboard-seasons",
+      // Season Configuration and the homepage layout sit at the top of the dashboard;
+      // inside the frame they rely on the dashboard's admin check, as the other
+      // embedded tools do.
+      frameUrl:`/admin/landing.html?embed=1&v=20261209-dashboard-layout${anchor ? `#${anchor}` : ""}`,
       canonicalUrl:"/admin/",
     };
   }
@@ -184,7 +188,7 @@ export function parseAdminRoute(search = ""){
 
 export function routeFromEmbeddedPage(pathname, search = ""){
   const params = new URLSearchParams(search);
-  if(pathname === "/admin/landing.html") return "/admin/";
+  if(pathname === "/admin/landing.html" || pathname === "/admin/homepage.html") return "/admin/";
   if(pathname === "/admin/results-database.html"){
     const eventKey = params.get("competition")?.trim() || "";
     if(!RESULT_EVENT_KEYS.has(eventKey)) return adminUrl("results-editor");

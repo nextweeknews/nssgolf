@@ -428,7 +428,7 @@ test("avatars prefer the league server's, then general avatars, then the golf lo
   assert.equal(usableAvatar("http://example.com/a.png"), null);
   assert.deepEqual(avatarChoices(server, [general, server], null), [server, general]);
   assert.equal(avatarAttrs("11", server, [general]), `src="${server}" data-fallback="${general}" data-avatar-id="11"`);
-  assert.equal(avatarAttrs("", "https://cdn.discordapp.com/embed/avatars/0.png"), 'src="/logos/golf.png"');
+  assert.equal(avatarAttrs("", "https://cdn.discordapp.com/embed/avatars/0.png"), 'src="/logos/golf-small.png"');
 
   // Members are looked up in the league's own server, in batches, and lead the Team Up avatars.
   const queries = [];

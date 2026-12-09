@@ -40,7 +40,7 @@ import {
 import { lightningCupPlayerResults, playerEditions, proLeagueSummaries, readPlayerResults, resolveChampionshipPlacement, worldCupTeamData, worldOpenPlayerResults } from "/player-results.mjs";
 import { readSuperLeagueSeason } from "/superleague/published-results.mjs";
 import { getProLeagueTeamStyle } from "/proleague/team-presentation.mjs";
-import { buildHeadToHeadByDivision, rankSeasonDivision } from "/superleague/standings.mjs?v=df92d09049c5";
+import { buildHeadToHeadByDivision, rankSeasonDivision } from "/superleague/standings.mjs?v=e9a9a1428dc6";
 import { readNoptationalRows } from "/noptational-results.mjs";
 import { archivedRankedSeasons } from "/ranked/archived-rankings.mjs";
 

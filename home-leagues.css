@@ -70,8 +70,7 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 .league-retry{border:1px solid var(--line-strong);border-radius:6px;background:var(--surface-2);color:var(--text);font:inherit;font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer}
 .league-retry:hover{background:var(--hover)}
 .league-preview a:focus-visible,.league-preview button:focus-visible{outline:2px solid #71e6c0;outline-offset:2px}
-.league-loading,.league-unavailable{padding:20px 16px;color:var(--text-2);font-size:13px;line-height:1.7}
-.league-loading{min-height:180px}
+.league-unavailable{padding:20px 16px;color:var(--text-2);font-size:13px;line-height:1.7}
 .league-unavailable p{margin:0 0 8px}.league-unavailable a{color:var(--text)}
 
 /* Standings tables: one shared, ESPN-style treatment. */
@@ -197,8 +196,25 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 #proPlayerPreview .pro-preview-name.is-player{gap:8px}
 #proPlayerPreview .pro-preview-logo-slot{width:36px}
 .pro-preview-score{display:grid;place-items:center;height:100%;background:none;color:var(--text);font-size:18px;font-weight:800;font-style:normal;font-variant-numeric:tabular-nums}
-#proTeamPreview>.league-loading{min-height:560px}
-#proPlayerPreview>.league-loading{min-height:472px}
+/* Loading placeholders, drawn by index.html in each table's own layout. */
+.league-skeleton-bar{display:inline-block;width:28px;height:10px;border-radius:3px;vertical-align:middle}
+.pro-preview-list.is-skeleton .pro-preview-name{padding-left:0}
+.pro-preview-list.is-skeleton .pro-preview-name:hover{filter:none}
+.pro-preview-list.is-skeleton .pro-preview-rank>.league-skeleton-bar{width:14px}
+.pro-preview-list.is-skeleton .pro-preview-score>.league-skeleton-bar{width:30px;height:14px}
+#proPlayerPreview .pro-preview-list.is-skeleton .pro-preview-score>.league-skeleton-bar{width:24px;height:10px}
+.pro-preview-list.is-skeleton .pro-preview-logo{display:block;border-radius:0}
+.pro-preview-list.is-skeleton .pro-preview-name>.league-skeleton-bar{flex:none;width:min(52%,180px)}
+.pro-preview-list.is-skeleton .pro-preview-row:nth-child(3n+2) .pro-preview-name>.league-skeleton-bar{width:min(38%,130px)}
+.pro-preview-list.is-skeleton .pro-preview-row:nth-child(3n) .pro-preview-name>.league-skeleton-bar{width:min(46%,160px)}
+.league-dashboard .super-table.is-skeleton .super-player-link{display:flex;align-items:center;gap:7px;min-width:0}
+.league-dashboard .super-table.is-skeleton .super-player-link>.league-skeleton-bar{flex:none;width:58%}
+.league-dashboard .super-table.is-skeleton tr:nth-child(3n+2) .super-player-link>.league-skeleton-bar{width:42%}
+.league-dashboard .super-table.is-skeleton tr:nth-child(3n) .super-player-link>.league-skeleton-bar{width:50%}
+.league-dashboard .super-table.is-skeleton .super-rank>.league-skeleton-bar{width:14px}
+.league-dashboard .super-table.is-skeleton .super-matches>.league-skeleton-bar{width:24px}
+.league-dashboard .super-table.is-skeleton .super-diff>.league-skeleton-bar{width:20px}
+.league-dashboard .super-table.is-skeleton tbody tr:hover td{background:none}
 
 /* ---------- Super League ---------- */
 .league-dashboard .super-preview-card{--div:var(--silver);padding:0;background:var(--surface)}
@@ -267,6 +283,7 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 .tournament-player-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tournament-group{--div:var(--theme)}
 .tournament-groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--grid-gap)}
+.tournament-leaderboard tr.is-cut td{color:var(--text-3)}
 .tournament-leaderboard{max-width:720px;margin:0 auto}
 .tournament-leaderboard .tournament-total{color:#fff;font-weight:700}
 @container (max-width:680px){
@@ -278,7 +295,6 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 .super-preview-playoffs .match-player a.super-player-link{display:flex;align-items:center;gap:7px;min-width:0;max-width:100%;color:inherit;text-decoration:none}
 .super-preview-playoffs .match-player a.super-player-link:hover .super-player-name{color:#fff}
 .super-preview-playoffs .match-player .super-player-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.super-preview-grid>.league-panel>.league-loading{min-height:400px}
 /* The same breakpoints as the Super League page: compact columns while three divisions sit side by side,
    then one division per row. */
 @container (max-width:1120px){.league-dashboard .super-table .super-rank{width:42px}.league-dashboard .super-table .super-matches{width:44px}.league-dashboard .super-table .super-rounds{width:56px}.league-dashboard .super-table .super-diff{width:48px}.league-dashboard .super-table :is(th,td):last-child{padding-right:8px}.league-dashboard .super-table th{font-size:10px}}

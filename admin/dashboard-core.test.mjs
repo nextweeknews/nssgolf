@@ -36,12 +36,65 @@ test("defaults the dashboard to its landing page", () => {
     eventKey:"",
     groupLabel:"Admin",
     label:"Dashboard",
-    frameUrl:"/admin/landing.html?embed=1&v=20261208-dashboard-seasons",
+    frameUrl:"/admin/landing.html?embed=1&v=20261209-dashboard-layout",
     canonicalUrl:"/admin/",
   });
   // Season Configuration moved onto the dashboard; its old address opens it.
   assert.equal(parseAdminRoute("?section=season-configuration").canonicalUrl, "/admin/");
   assert.equal(routeFromEmbeddedPage("/admin/season-configuration.html"), "");
+});
+
+test("opens the dashboard at the homepage layout from the old Homepage section's links", async () => {
+  const route = parseAdminRoute("?section=homepage");
+  assert.equal(route.section, "home");
+  assert.equal(route.label, "Dashboard");
+  assert.equal(route.canonicalUrl, "/admin/");
+  assert.equal(route.frameUrl, "/admin/landing.html?embed=1&v=20261209-dashboard-layout#homepage");
+  assert.equal(routeFromEmbeddedPage("/admin/homepage.html"), "/admin/");
+  assert.ok(!ADMIN_SECTIONS.some(({ key }) => key === "homepage"));
+
+  // The old page sends its visitors, and an old dashboard frame, to the dashboard.
+  const oldPage = await readFile(new URL("./homepage.html", import.meta.url), "utf8");
+  assert.match(oldPage, /\(globalThis\.top \|\| globalThis\)\.location\.replace\("\/admin\/\?section=homepage"\)/);
+  assert.match(oldPage, /http-equiv="refresh" content="0; url=\/admin\/\?section=homepage"/);
+  assert.doesNotMatch(oldPage, /homepage\.js/);
+
+  // The dashboard holds the editor in one compact column: shown sections, a rule, then the sections not
+  // shown, greyed out. No heading rows and no second line of text on a bar.
+  const [landing, styles, script] = await Promise.all([
+    readFile(new URL("./landing.html", import.meta.url), "utf8"),
+    readFile(new URL("./homepage.css", import.meta.url), "utf8"),
+    readFile(new URL("./homepage.js", import.meta.url), "utf8"),
+  ]);
+  const page = landing.slice(landing.indexOf("<main"));
+  assert.ok(page.indexOf('id="seasonConfigurationForm"') < page.indexOf('id="homepageEditor"'));
+  assert.ok(page.indexOf('id="homepageEditor"') < page.indexOf('id="adminResultsHeading"'));
+  assert.match(page, /<section class="admin-config-column admin-homepage-layout" id="homepage"/);
+  const editor = page.slice(page.indexOf('id="homepageEditor"'), page.indexOf("</section>", page.indexOf('id="homepageEditor"')));
+  assert.ok(editor.indexOf('id="activeSections"') < editor.indexOf('id="inactiveSections"'));
+  assert.doesNotMatch(editor, /<h3|site-panel-heading|Top to bottom/);
+  assert.match(editor, /id="activeSections" data-list="active" aria-label="[^"]+"/);
+  assert.match(editor, /id="inactiveSections" data-list="inactive" aria-label="[^"]+"/);
+  assert.match(styles, /\.homepage-list\.is-inactive\{[^}]*border-top:1px solid var\(--line-strong\);/);
+  assert.match(styles, /\.homepage-list\.is-inactive \.homepage-bar > \*\{ opacity:\.5;/);
+  assert.doesNotMatch(styles, /grid-template-columns|homepage-bar-detail/);
+  assert.doesNotMatch(script, /homepage-bar-detail|readPublishedEditions|Every section is shown/);
+  // No descriptive notes, and no one-sided colour bars: a section's name carries its page colour.
+  assert.doesNotMatch(page, /Each change is saved|latest published edition|season-configuration-hint/);
+  assert.match(styles, /\.homepage-bar-label\{[^}]*color:var\(--section-color,var\(--text\)\);/);
+  const seasonStyles = await readFile(new URL("./season-configuration.css", import.meta.url), "utf8");
+  for(const css of [styles, seasonStyles]) assert.doesNotMatch(css, /box-shadow:inset|border-(left|right):/);
+  assert.match(landing, /<script type="module" src="\/admin\/homepage\.js\?v=[^"]+"><\/script>/);
+  // Dragging across the rule shows or hides a section: the bars have no show or hide buttons. The shown
+  // Super League bar switches its homepage playoffs, saved with the sections.
+  assert.doesNotMatch(script, /data-action="(?:show|hide)"|action === "(?:show|hide)"/);
+  assert.match(script, /section\.required \? "" : `<button[^>]*data-action="visibility"/);
+  assert.match(script, /moveHomepageSection\(shown, key, index < 0 \? shown\.length : null\)/);
+
+  assert.match(script, /active && key === "superleague" \? `/);
+  assert.match(script, /type="checkbox" role="switch" data-setting="superLeaguePlayoffs"/);
+  assert.match(script, /p_super_league_playoffs_visible:nextPlayoffs,\s*p_expected_sections:saved,\s*p_expected_super_league_playoffs_visible:savedPlayoffs,/);
+  assert.match(script, /\.select\("sections,super_league_playoffs_visible"\)/);
 });
 
 test("leads the admin sidebar with a Dashboard link to the landing page", async () => {
@@ -57,15 +110,12 @@ test("leads the admin sidebar with a Dashboard link to the landing page", async 
 
 test("maps every standalone admin surface into the dashboard frame", () => {
   assert.deepEqual(ADMIN_SECTIONS.map(({ key }) => key), [
-    "homepage",
     "event-signups",
     "build-list",
     "championship-points",
     "custom-player-urls",
     "action-logs",
   ]);
-  assert.equal(parseAdminRoute("?section=homepage").frameUrl, "/admin/homepage.html?embed=1&v=20260818-season-configuration");
-  assert.equal(routeFromEmbeddedPage("/admin/homepage.html"), "/admin/?section=homepage");
   assert.equal(parseAdminRoute("?section=event-signups&event=summer").frameUrl, "/event-signups.html?event=summer&embed=1&v=20260818-season-configuration");
   assert.equal(parseAdminRoute("?section=build-list").frameUrl, "/build.html?embed=1&v=20260818-season-configuration");
   assert.equal(parseAdminRoute("?section=championship-points").frameUrl, "/championship.html?view=settings&embed=1&v=20260818-season-configuration");
@@ -244,6 +294,7 @@ test("loads the seasons from the saved copy first and from the network when it i
   const nothing = await load({ respond:() => { throw new Error("offline"); } });
   nothing.release();
   assert.deepEqual(await nothing.configuration, normalizeSeasonConfiguration({}));
+
 });
 
 test("admin season changes drop the saved copy", async () => {
@@ -266,6 +317,8 @@ test("renders the season editor at the top of the dashboard and saves only throu
   assert.ok(page.indexOf('name="nssrRankedLeagueSeason"') < page.indexOf("Shotgun Pro League"));
   assert.ok(page.indexOf("Ranked League") < page.indexOf("Shotgun Pro League"));
   assert.ok(page.indexOf("Shotgun Pro League") < page.indexOf("Super League"));
+  // Season configuration has no playoffs switch: the homepage layout holds it.
+  assert.doesNotMatch(landing, /superLeaguePlayoffsVisible|season-switch/);
   assert.match(script, /\.rpc\(\s*"update_season_configuration"/);
   assert.match(script, /if\(!embedded\)\{[\s\S]*?getSession\(\)/);
   assert.match(script, /seasonConfigurationRpcParams\(configuration, initialConfiguration\)/);
@@ -417,4 +470,19 @@ test("round trips the public Pro League All-Stars season through the database ed
   const route = parseAdminRoute("?section=results-editor&eventKey=proleague&season=2026-all-stars");
   assert.equal(new URL(route.frameUrl, "https://example.test").searchParams.get("edition"), "all-stars-2026");
   assert.equal(tournamentPublicUrl("proleague", new URLSearchParams("edition=all-stars-2026")), "/proleague/index.html?season=2026-all-stars");
+});
+
+test("every admin page with a loading spinner links the stylesheet that sizes it", async () => {
+  // An unstyled spinner SVG fills its container and draws its arc filled black: the large dark shape
+  // the dashboard showed while Season Configuration loaded.
+  const sizing = /\.admin-loading-spinner\{[^}]*width:20px;[^}]*height:20px;[^}]*fill:none;/;
+  for(const stylesheet of ["dashboard.css", "dashboard-embed.css"]){
+    assert.match(await readFile(new URL(`./${stylesheet}`, import.meta.url), "utf8"), sizing, stylesheet);
+  }
+  const pages = ["admin/index.html", "admin/landing.html", "admin/results-database.html", "admin/action-logs.html", "event-signups.html", "championship.html"];
+  for(const path of pages){
+    const page = await readFile(new URL(`../${path}`, import.meta.url), "utf8");
+    assert.match(page, /class="admin-loading-spinner"/, path);
+    assert.match(page, /<link rel="stylesheet" href="\/admin\/(?:dashboard|dashboard-embed)\.css\?v=[0-9a-f]{12}" \/>/, path);
+  }
 });
