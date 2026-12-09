@@ -1703,11 +1703,10 @@
   <script type="module">
     // Same specifier as /published-worldcup.mjs uses, so the page loads one copy of the module.
     import {
-      getWorldCupMatchOutcome,
+      getWorldCupMatchWinnerLoser,
       worldCupFlagForTeam,
-      worldCupMatchHasScore,
-    } from "/worldcup-data.js";
-    import { readPublishedWorldCup } from "/published-worldcup.mjs?v=20261209-worldcup-2026";
+    } from "/worldcup-data.js?v=f7b7a4ed5b89";
+    import { readPublishedWorldCup } from "/published-worldcup.mjs?v=206cbd9712d8";
     import { showHomeRecords } from "/home-records.mjs?v=39e0da95bfc1";
 
     // Module scripts run in document order, so a static import of the Supabase client (and its CDN
@@ -2151,27 +2150,13 @@
       });
     }
 
-    function orderedMatchTeams(match){
-      return [match?.team1, match?.team2].map(team => normalizeSearchText(team)).filter(Boolean);
-    }
-
-    function worldCupMatchWinner(match, fallbackToSheetOrder = false){
-      const teams = orderedMatchTeams(match);
-      if(teams.length < 2) return "";
-      const first = getWorldCupMatchOutcome(match, teams[0]);
-      const second = getWorldCupMatchOutcome(match, teams[1]);
-      if(first?.outcome === "win") return teams[0];
-      if(second?.outcome === "win") return teams[1];
-      return fallbackToSheetOrder && worldCupMatchHasScore(match) ? teams[0] : "";
-    }
-
     async function loadWorldCupWinner(year){
       const data = await readPublishedWorldCup(year);
       const finalMatch = (data.bracket || []).find(match => {
         const round = normalizeSearchText(match.round);
         return round === "F" || /^final$/i.test(round);
       });
-      const winner = worldCupMatchWinner(finalMatch, true);
+      const winner = getWorldCupMatchWinnerLoser(finalMatch, true).winner;
       if(!winner) return null;
       return {
         name:winner,
@@ -2354,7 +2339,7 @@
   </script>
   <script type="module" src="/ranked/home.mjs?v=291c37601d78"></script>
   <script type="module" src="/home-leagues.js?v=c5bcb9958cab"></script>
-  <script type="module" src="/home-sections.mjs?v=9db34dc6a70f"></script>
+  <script type="module" src="/home-sections.mjs?v=3a2d07916170"></script>
   <script type="module" src="/site-topbar.js?v=b8c627700383"></script>
 </body>
 </html>

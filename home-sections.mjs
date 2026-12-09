@@ -10,8 +10,8 @@ import { homepageSection } from "./homepage-sections.mjs";
 import { noptationalLeaders, noptationalRows } from "./noptational-results.mjs";
 import { loadHomepageConfiguration, loadHomepageSections, readSavedHomepageSections } from "./homepage-configuration.mjs?v=5a5dad953a1b";
 // The same specifier as the inline script in index.html, so the page loads one copy of the module.
-import { readPublishedWorldCup } from "./published-worldcup.mjs?v=20261209-worldcup-2026";
-import { worldCupBracketHtml, worldCupChampion, worldCupGroupTableHtml, worldCupQualifiedTeamKeys, worldCupTeamLabelHtml } from "./worldcup-stages.mjs?v=bcefdd516c4a";
+import { readPublishedWorldCup } from "./published-worldcup.mjs?v=206cbd9712d8";
+import { worldCupBracketHtml, worldCupChampion, worldCupGroupTableHtml, worldCupQualifiedTeamKeys, worldCupTeamLabelHtml } from "./worldcup-stages.mjs?v=303b542c5b33";
 
 const LEAGUE_BANDS = { ranked:"ranked-league", proleague:"shotgun-pro-league", superleague:"super-league" };
 const bandId = key => LEAGUE_BANDS[key] || `tournament-${key}`;

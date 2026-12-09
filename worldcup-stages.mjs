@@ -4,10 +4,10 @@
 import {
   getWorldCupMatchOutcome,
   worldCupFlagForTeam,
-  worldCupMatchHasScore,
+  getWorldCupMatchWinnerLoser,
   worldCupRoundLabel,
   worldCupTeamLabel,
-} from "./worldcup-data.js";
+} from "./worldcup-data.js?v=f7b7a4ed5b89";
 
 export function escapeHtml(value){
   return String(value ?? "")
@@ -121,13 +121,8 @@ export function worldCupGroupGamesHtml(group){
   return `<div class="games-card"><div class="games-grid">${[1, 2, 3].map(roundColumn).join("")}</div></div>`;
 }
 
-// The team that won the final, once it has a score; "" before then.
+// The team that won the final, once its outcome is known.
 export function worldCupChampion(data){
   const final = (data?.bracket || []).find(match => isFinalRound(match.round));
-  if(!final || !worldCupMatchHasScore(final)) return "";
-  const teams = [final.team1, final.team2].map(team => String(team || "").trim());
-  if(teams.some(team => !team)) return "";
-  if(getWorldCupMatchOutcome(final, teams[0])?.outcome === "win") return teams[0];
-  if(getWorldCupMatchOutcome(final, teams[1])?.outcome === "win") return teams[1];
-  return "";
+  return getWorldCupMatchWinnerLoser(final).winner;
 }

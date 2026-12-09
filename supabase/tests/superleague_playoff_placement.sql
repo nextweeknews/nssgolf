@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
-\echo 1..6
+\echo 1..7
 
 -- Super League playoffs: the final and 3rd-place match linked to the
 -- semi-finals, and the admin action that places a player in a playoff side.
@@ -336,5 +336,30 @@ BEGIN
 END;
 $$;
 \echo ok 6 - emptying a place is undone while the player has no other place
+
+-- Season 3 stores t_hassy directly in both a semifinal and the third-place match.
+-- Even after clearing the semifinal score, an admin cannot clear its saved player.
+DO $$
+DECLARE
+  semifinal public.results_matches%ROWTYPE;
+BEGIN
+  SELECT match.* INTO STRICT semifinal
+  FROM public.results_matches AS match
+  JOIN public.results_stages AS stage ON stage.id = match.stage_id
+  JOIN public.results_editions AS edition ON edition.id = match.edition_id
+  WHERE edition.competition_key = 'superleague' AND edition.edition_key = '3'
+    AND stage.stage_key = 'playoffs' AND match.match_key = 'p1';
+  DELETE FROM public.results_match_games WHERE match_id = semifinal.id;
+  UPDATE public.results_matches SET score_a = NULL, score_b = NULL, score_a_text = NULL,
+    score_b_text = NULL, winner_override = NULL, outcome = 'normal', forfeit_side = NULL
+  WHERE id = semifinal.id;
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_set_match_player(%s, %s, %L, NULL)',
+    semifinal.id, pg_temp.version(semifinal.id), 'a'), 'PT422', 'typed historical playoff', 'linked final');
+  IF (SELECT a_entrant_id FROM public.results_matches WHERE id = semifinal.id) IS DISTINCT FROM semifinal.a_entrant_id THEN
+    RAISE EXCEPTION 'historical player assignment changed';
+  END IF;
+END;
+$$;
+\echo ok 7 - historical direct assignments stay intact when the result is cleared
 
 ROLLBACK;

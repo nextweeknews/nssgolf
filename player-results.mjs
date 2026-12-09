@@ -326,7 +326,9 @@ export function worldCupTeamData(slice) {
     const label = side => String(match.details?.[side + "_label"] ?? "").trim();
     const sides = { team1: team("a"), score1: score("a"), team2: team("b"), score2: score("b"), label1: label("a"), label2: label("b") };
     if (match.stage_id === finals?.id) {
-      bracket.push({ id: match.match_number, round: match.round_code, ...sides });
+      const game = { id: match.match_number, round: match.round_code, ...sides };
+      if (state?.winner_side !== undefined) game.winnerSide = state.winner_side;
+      bracket.push(game);
     } else if (match.stage_id === groupStage?.id && groups.has(match.group_key)) {
       const group = groups.get(match.group_key);
       group.games.push({ id: `${group.name}-${match.week}-${match.match_key.split("-").at(-1)}`, group: group.name, block: match.week, ...sides });

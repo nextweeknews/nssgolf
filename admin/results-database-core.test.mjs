@@ -949,6 +949,14 @@ test("a Super League playoff place offers the season's players without a place",
   assert.equal(teamSlotLocked(semiTwo), false);
   assert.equal(teamSlotLocked(oneOff), true, "a match with saved games keeps its players");
 
+  // A historical final repeats players directly. Keep its stored assignments intact.
+  const historical = playoffPayload();
+  const typedFinal = historical.matches.find((match) => match.match_key === "final");
+  Object.assign(typedFinal, { match_key:"p3-final", a_entrant_id:1, b_entrant_id:4, a_from_match_id:null, b_from_match_id:null });
+  const historicalRows = matchRows(matchStageModel(historical, 12));
+  assert.ok(historicalRows.every((row) => !row.slots.a && !row.slots.b));
+  assert.ok(historicalRows.find((row) => row.matchKey === "p1").editable, "historical scores remain editable");
+
   // Other Super League brackets (the qualifiers) and other competitions have no player places.
   assert.deepEqual(matchRows(matchStageModel(payload, 13))[0].slots, { a:null, b:null });
   const masters = { ...playoffPayload(), edition:{ ...playoffPayload().edition, competition_key:"masters" } };

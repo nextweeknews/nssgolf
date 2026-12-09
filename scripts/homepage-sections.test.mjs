@@ -16,7 +16,7 @@ import { noptationalLeaders } from "../noptational-results.mjs";
 // CommonJS package; load it as the module it is.
 registerHooks({
   load(url, context, nextLoad){
-    if(url.endsWith("/worldcup-data.js")) return { ...nextLoad(url, { ...context, format:"module" }), format:"module" };
+    if(new URL(url).pathname.endsWith("/worldcup-data.js")) return { ...nextLoad(url, { ...context, format:"module" }), format:"module" };
     return nextLoad(url, context);
   },
 });

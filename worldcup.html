@@ -137,16 +137,15 @@
     import { createBrowserSupabaseClient } from "/auth/supabase-auth.js";
     import { tournamentEditionFromSearch } from "/tournament-edition-url.mjs";
     import { readPublishedEditions } from "/tournament-results.mjs";
-    import { readPublishedWorldCup } from "/published-worldcup.mjs?v=af5441cf4004";
+    import { readPublishedWorldCup } from "/published-worldcup.mjs?v=206cbd9712d8";
     import { mountWorldCupTabs } from "/worldcup-tabs.bundle.js?v=20260609-rosters3";
     import {
       WORLD_CUP_YEARS,
       findWorldCupTeamNamesForDiscordId,
-      getWorldCupMatchOutcome,
       normalizeWorldCupDiscordId,
       worldCupMatchesForTeam,
-      worldCupMatchHasScore,
-    } from "/worldcup-data.js?v=20261209-worldcup-2026";
+      getWorldCupMatchWinnerLoser,
+    } from "/worldcup-data.js?v=f7b7a4ed5b89";
     import {
       escapeHtml,
       worldCupBracketHtml,
@@ -154,7 +153,7 @@
       worldCupGroupTableHtml,
       worldCupQualifiedTeamKeys,
       worldCupTeamLabelHtml as renderWorldCupTeamLabel,
-    } from "/worldcup-stages.mjs?v=bcefdd516c4a";
+    } from "/worldcup-stages.mjs?v=303b542c5b33";
 
     const supabase = createBrowserSupabaseClient();
     const tabs = [
@@ -275,17 +274,6 @@
       return [match?.team1, match?.team2].map(team => String(team || "").trim()).filter(Boolean);
     }
 
-    function getMatchWinnerLoser(match, fallbackToSheetOrder = false){
-      const teams = orderedMatchTeams(match);
-      if(teams.length < 2) return { winner:"", loser:"" };
-      const first = getWorldCupMatchOutcome(match, teams[0]);
-      const second = getWorldCupMatchOutcome(match, teams[1]);
-      if(first?.outcome === "win") return { winner:teams[0], loser:teams[1] };
-      if(second?.outcome === "win") return { winner:teams[1], loser:teams[0] };
-      if(fallbackToSheetOrder && worldCupMatchHasScore(match)) return { winner:teams[0], loser:teams[1] };
-      return { winner:"", loser:"" };
-    }
-
     function ordinal(value){
       const number = Number(value);
       if(!Number.isInteger(number) || number <= 0) return "";
@@ -323,12 +311,12 @@
       const thirdPlaceMatch = bracketMatches.find(match => String(match.round || "").trim() === "3rd");
 
       if(finalMatch){
-        const { winner, loser } = getMatchWinnerLoser(finalMatch, true);
+        const { winner, loser } = getWorldCupMatchWinnerLoser(finalMatch, true);
         setOrder(winner, { rank:0, sourceIndex:0, sectionKey:"podium", sectionLabel:"Podium", badge:"1st" });
         setOrder(loser, { rank:1, sourceIndex:0, sectionKey:"podium", sectionLabel:"Podium", badge:"2nd" });
       }
       if(thirdPlaceMatch){
-        const { winner, loser } = getMatchWinnerLoser(thirdPlaceMatch, true);
+        const { winner, loser } = getWorldCupMatchWinnerLoser(thirdPlaceMatch, true);
         setOrder(winner, { rank:2, sourceIndex:0, sectionKey:"podium", sectionLabel:"Podium", badge:"3rd" });
         setOrder(loser, { rank:3, sourceIndex:0, sectionKey:"fourth", sectionLabel:"4th Place", badge:"4th" });
       }

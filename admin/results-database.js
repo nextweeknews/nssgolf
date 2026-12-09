@@ -67,8 +67,8 @@ import {
   nextWorldCupTeamName,
   nextWorldCupYear,
   sortWorldCupCountries,
-} from "/admin/results-database-core.mjs?v=bc351050a6d8";
-import { WORLD_CUP_COUNTRIES, worldCupFlagCodeForTeam } from "/worldcup-data.js?v=20261209-worldcup-2026";
+} from "/admin/results-database-core.mjs?v=c46597ca1404";
+import { WORLD_CUP_COUNTRIES, worldCupFlagCodeForTeam } from "/worldcup-data.js?v=f7b7a4ed5b89";
 
 const supabase = createBrowserSupabaseClient();
 const embedded = new URL(globalThis.location.href).searchParams.get("embed") === "1";

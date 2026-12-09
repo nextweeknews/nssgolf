@@ -9,7 +9,7 @@ import { worldCupTeamData } from "../player-results.mjs";
 // package; load it as the module it is.
 registerHooks({
   load(url, context, nextLoad){
-    if(url.endsWith("/worldcup-data.js")) return { ...nextLoad(url, { ...context, format:"module" }), format:"module" };
+    if(new URL(url).pathname.endsWith("/worldcup-data.js")) return { ...nextLoad(url, { ...context, format:"module" }), format:"module" };
     return nextLoad(url, context);
   },
 });
@@ -104,6 +104,32 @@ test("the published reader resolves later rounds through feeders and keeps open 
   }
 });
 
+test("published World Cup forfeits and overrides determine the champion and highlighted side", async () => {
+  const { worldCupBracketHtml, worldCupChampion } = await import("../worldcup-stages.mjs");
+  const originalFetch = globalThis.fetch;
+  try{
+    for(const [year, outcome, left, right, winnerSide] of [
+      [2030, "forfeit", null, null, "b"], [2031, "normal", 2, 2, "a"],
+      [2032, "normal", 5, 1, "b"], [2033, "void", 5, 1, null],
+    ]){
+      const edition = edition2026();
+      const final = edition.matches.at(-1);
+      Object.assign(final, { outcome, score_a:left, score_b:right, winner_override:outcome === "normal" ? winnerSide : null });
+      Object.assign(edition.bracket_state.at(-1), { a_team_id:1, b_team_id:4, status:outcome === "normal" ? "played" : outcome, winner_side:winnerSide });
+      globalThis.fetch = async () => Response.json(edition);
+      const expected = winnerSide === "a" ? "USA 1" : winnerSide === "b" ? "Denmark 1" : "";
+      for(const data of [await readPublishedWorldCup(year), worldCupTeamData(edition)]){
+        assert.equal(worldCupChampion(data), expected);
+        const finalOnly = { ...data, bracket:[data.bracket.at(-1)] };
+        const winningRows = [...worldCupBracketHtml(finalOnly).matchAll(/class="wc-match-row is-winner"[^]*?class="wc-team-label-text">([^<]+)/g)];
+        assert.deepEqual(winningRows.map(row => row[1]), expected ? [expected] : []);
+      }
+    }
+  }finally{
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("a player's profile reads the same feeder-resolved bracket", () => {
   const data = worldCupTeamData(edition2026());
   assert.equal(data.year, 2026);
@@ -111,7 +137,7 @@ test("a player's profile reads the same feeder-resolved bracket", () => {
   assert.equal(data.bracket[0].label2, "Wildcard 1");
 });
 
-test("the page shows open slots and a lone final, and names a champion only after a score", async () => {
+test("the page shows open slots and leaves an undecided final without a champion", async () => {
   const page = await read("worldcup.html");
   // worldcup.html draws its bracket with the shared worldcup-stages.mjs.
   assert.match(page, /panels\.bracket\.innerHTML = worldCupBracketHtml\(data\);/);
@@ -124,11 +150,10 @@ test("the page shows open slots and a lone final, and names a champion only afte
   assert.equal(worldCupChampion(data), "");
   const final = data.bracket.find(match => match.round === "F");
   assert.equal(worldCupChampion({ ...data, bracket: [...data.bracket.filter(match => match !== final), { ...final, team1: "USA 1", score1: "1", score2: "3" }] }), "Denmark 1");
-  assert.match(page, /if\(fallbackToSheetOrder && worldCupMatchHasScore\(match\)\)/);
-  const home = await read("index.html");
-  assert.match(home, /return fallbackToSheetOrder && worldCupMatchHasScore\(match\) \? teams\[0\] : "";/);
-  const profile = await read("player-profile.js");
-  assert.match(profile, /if\(fallbackToSheetOrder && worldCupMatchHasScore\(match\)\)/);
+  const { getWorldCupMatchWinnerLoser } = await import("../worldcup-data.js");
+  const tied = { team1:"USA 1", team2:"Denmark 1", score1:"2", score2:"2" };
+  assert.equal(getWorldCupMatchWinnerLoser(tied, true).winner, "USA 1", "legacy sheet order breaks the tie");
+  assert.equal(getWorldCupMatchWinnerLoser({ ...tied, winnerSide:null }, true).winner, "", "a published unresolved match has no winner");
 });
 
 test("navigation and the 2026 calendar point to the 2026 World Cup", async () => {

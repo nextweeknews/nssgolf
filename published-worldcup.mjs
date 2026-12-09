@@ -1,5 +1,5 @@
 import { readTournamentEdition } from "./tournament-results.mjs";
-import { worldCupFlagForTeam } from "./worldcup-data.js";
+import { worldCupFlagForTeam } from "./worldcup-data.js?v=f7b7a4ed5b89";
 
 export async function readPublishedWorldCup(year) {
   const data = await readTournamentEdition("worldcup", year);
@@ -48,7 +48,9 @@ export async function readPublishedWorldCup(year) {
     const label = side => String(match.details?.[side + "_label"] ?? "").trim();
     const sides = { team1: team("a"), score1: score("a"), team2: team("b"), score2: score("b"), label1: label("a"), label2: label("b") };
     if (match.stage_id === finals?.id) {
-      bracket.push({ id: match.match_number, round: match.round_code, ...sides });
+      const game = { id: match.match_number, round: match.round_code, ...sides };
+      if (state?.winner_side !== undefined) game.winnerSide = state.winner_side;
+      bracket.push(game);
     } else if (match.stage_id === groupStage?.id && groups.has(match.group_key)) {
       const group = groups.get(match.group_key);
       const pair = match.match_key.split("-").at(-1);

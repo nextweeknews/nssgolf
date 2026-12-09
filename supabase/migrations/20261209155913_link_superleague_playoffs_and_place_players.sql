@@ -168,6 +168,17 @@ BEGIN
     RAISE EXCEPTION 'Players are placed only in Super League playoff matches.' USING ERRCODE = '22023';
   END IF;
 
+  -- A typed historical final legitimately repeats players from the semi-finals.
+  -- Only brackets that advance winners through feeder links support placement.
+  IF NOT EXISTS (
+    SELECT 1 FROM public.results_matches AS final
+    WHERE final.stage_id = stage.id AND final.match_key = 'final'
+      AND final.a_from_match_id IS NOT NULL AND final.b_from_match_id IS NOT NULL
+      AND final.a_from_outcome = 'winner' AND final.b_from_outcome = 'winner'
+  ) THEN
+    RAISE EXCEPTION 'Players are placed only in playoffs with a linked final.' USING ERRCODE = 'PT422';
+  END IF;
+
   IF p_side = 'a' THEN
     current_player := before_match.a_entrant_id;
     other_player := before_match.b_entrant_id;
