@@ -9,7 +9,7 @@ import {
   adminActionStatus,
   adminActionUndo,
   describeAdminAction,
-} from "/admin/action-logs-core.mjs?v=22c426d7e7e3";
+} from "/admin/action-logs-core.mjs?v=5059619b6b97";
 import { forgetSavedSeasonConfiguration } from "/season-configuration-loader.mjs";
 import { RESULT_EVENTS } from "/admin/dashboard-core.mjs?v=20261209-homepage";
 

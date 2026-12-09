@@ -21,12 +21,24 @@ export function superLeagueSeasonView(data) {
   }
   const results = new Map(data.match_game_results.map(result => [result.match_id, result]));
   const score = (row, side) => row?.["score_" + side + "_text"] ?? row?.["score_" + side] ?? "";
+  const states = new Map(data.bracket_state.map(state => [state.match_id, state]));
+  const matchesById = new Map(data.matches.map(match => [match.id, match]));
+  // A side fed by an earlier match (the Super League final and 3rd place) takes its seed
+  // from the side of that match the player advanced from.
+  function fedSeed(match, side) {
+    const feeder = matchesById.get(match[side + "_from_match_id"]);
+    const winner = states.get(feeder?.id)?.winner_side;
+    if (!feeder || !winner) return "";
+    const from = match[side + "_from_outcome"] === "loser" ? (winner === "a" ? "b" : "a") : winner;
+    return feeder.details?.[from + "_seed"] ?? "";
+  }
   function matchup(match) {
     const result = results.get(match.id);
     const rounds = games.get(match.id) ?? [];
     const sideCells = (side, other) => {
-      const id = match[side + "_entrant_id"];
-      return [match.details?.[side + "_seed"] ?? entryFor(match.stage_id, id)?.slot ?? "",
+      const id = match[side + "_entrant_id"] ?? states.get(match.id)?.[side + "_entrant_id"] ?? null;
+      const seed = match[side + "_from_match_id"] && id ? fedSeed(match, side) : "";
+      return [match.details?.[side + "_seed"] ?? (seed || entryFor(match.stage_id, id)?.slot) ?? "",
         nameFor(match.stage_id, id) || match.details?.[side + "_label"] || "",
         ...[0, 1, 2].map(index => score(rounds[index], side)),
         result?.["games_won_" + side] ?? "", result?.["games_won_" + other] ?? "",
@@ -42,11 +54,12 @@ export function superLeagueSeasonView(data) {
   const firstPlayoffRow = Number(data.edition.edition_key) >= 7 ? 138 : 87;
   for (const match of playoffMatches) {
     const slot = match.sort_order - firstPlayoffRow;
-    const index = slot >= 0 && slot < 6 ? slot : match.match_number - 1;
+    // The final and 3rd place fed by the semi-finals hold slots 2 and 3 wherever they sit.
+    const fed = match.a_from_match_id ? (match.a_from_outcome === "loser" ? 3 : 2) : null;
+    const index = fed ?? (slot >= 0 && slot < 6 ? slot : match.match_number - 1);
     if (index >= 0) playoffs[index] = matchup(match);
   }
 
-  const states = new Map(data.bracket_state.map(state => [state.match_id, state]));
   const label = state => state?.display_number == null ? "BYE" :
     (state.stage_id === stageIds.get("qualifier-losers") ? "L" : "") + state.display_number;
   function bracketMatch(match) {

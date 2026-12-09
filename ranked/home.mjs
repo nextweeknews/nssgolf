@@ -10,6 +10,7 @@ async function showPreview(league) {
   const panel = document.querySelector(`[data-preview="${league.game}"]`);
   const body = panel.querySelector(".ranking-preview-body");
   panel.querySelector(".ranking-season").textContent = "Season " + league.season;
+  body.setAttribute("aria-busy", "true");
   try {
     const players = await liveStandings(league, 25);
     body.innerHTML = players.length ? podium(players.slice(0, 3), league) + standingsTable(players.slice(3), league) : "<p>No ranked players yet this season.</p>";
@@ -19,6 +20,8 @@ async function showPreview(league) {
   } catch {
     body.innerHTML = '<p class="league-unavailable">Standings could not be loaded. <button type="button" class="league-retry">Try again</button></p>';
     body.querySelector("button").addEventListener("click", () => showPreview(league));
+  } finally {
+    body.removeAttribute("aria-busy");
   }
 }
 

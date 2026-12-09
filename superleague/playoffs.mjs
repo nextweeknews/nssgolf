@@ -100,7 +100,6 @@ export function playoffsLayoutHtml(matchups, playerLabel) {
   if (!slots) return "";
   return `<section class="playoffs-layout" aria-label="Playoff matchups">
       <div class="playoffs-main">
-        <h3 class="playoffs-title">Division 1 Playoffs</h3>
         <div class="playoff-bracket-row">
           <div class="playoff-semifinals">${slots.semifinals}</div>
           <div class="playoff-connector" aria-hidden="true">

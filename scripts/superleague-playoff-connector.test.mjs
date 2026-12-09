@@ -73,6 +73,42 @@ test("published season preserves sparse playoff slots, void matches and qualifie
   assert.deepEqual(view.identities, [["123", "Player A"], ["123", "Player A (qualifier)"]]);
 });
 
+test("the published final and 3rd place show the players the semi-finals send on", async () => {
+  const { superLeagueSeasonView } = await import("../superleague/published-results.mjs");
+  const names = ["One", "Two", "Three", "Four"];
+  const data = {
+    edition: { edition_key: "8" },
+    stages: [{ id: "playoffs", stage_key: "playoffs" }],
+    entrants: names.map((name, index) => ({ id: index + 1, display_name: name })),
+    stage_entries: [],
+    matches: [
+      { id: 11, stage_id: "playoffs", match_key: "p1", sort_order: 9, match_number: 1, a_entrant_id: 1, b_entrant_id: 4, details: { a_seed: 1, b_seed: 4 } },
+      { id: 12, stage_id: "playoffs", match_key: "p2", sort_order: 10, match_number: 2, a_entrant_id: 2, b_entrant_id: 3, details: { a_seed: 2, b_seed: 3 } },
+      // Away from the archived rows, so only the feeder links place these two.
+      { id: 13, stage_id: "playoffs", match_key: "final", sort_order: 11, a_from_match_id: 11, a_from_outcome: "winner", b_from_match_id: 12, b_from_outcome: "winner", details: {} },
+      { id: 14, stage_id: "playoffs", match_key: "third-place", sort_order: 12, a_from_match_id: 11, a_from_outcome: "loser", b_from_match_id: 12, b_from_outcome: "loser", details: {} },
+    ],
+    match_games: [],
+    match_game_results: [],
+    round_robin_standings: [],
+    // Semi-final 1 is decided (seed 4 won); semi-final 2 is not.
+    bracket_state: [
+      { match_id: 11, stage_id: "playoffs", a_entrant_id: 1, b_entrant_id: 4, winner_side: "b", status: "played" },
+      { match_id: 12, stage_id: "playoffs", a_entrant_id: 2, b_entrant_id: 3, status: "pending" },
+      { match_id: 13, stage_id: "playoffs", a_entrant_id: 4, b_pending_match_id: 12, status: "pending" },
+      { match_id: 14, stage_id: "playoffs", a_entrant_id: 1, b_pending_match_id: 12, status: "pending" },
+    ],
+    stage_placements: [],
+    entrant_seed_points: [],
+  };
+  const view = superLeagueSeasonView(data);
+  const sides = match => [match[2], match[3], match[11], match[12]];
+  assert.deepEqual(sides(view.playoffs[0]), [1, "One", 4, "Four"]);
+  assert.deepEqual(sides(view.playoffs[1]), [2, "Two", 3, "Three"]);
+  assert.deepEqual(sides(view.playoffs[2]), [4, "Four", "", ""], "the semi-final winner advances with their seed");
+  assert.deepEqual(sides(view.playoffs[3]), [1, "One", "", ""], "the semi-final loser plays for 3rd place");
+});
+
 test("tied standings remain neutral across different movement outcomes", () => {
   const rows = [{rank:"1"},{rank:"2"},{rank:"T3"},{rank:"T3"}];
   applyRowHighlights(rows, "Division 2", 7);

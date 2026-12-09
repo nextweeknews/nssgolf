@@ -113,8 +113,17 @@ test("a player's profile reads the same feeder-resolved bracket", () => {
 
 test("the page shows open slots and a lone final, and names a champion only after a score", async () => {
   const page = await read("worldcup.html");
-  assert.match(page, /const slotLabel = \(side === "team1" \? match\.label1 : match\.label2\) \|\| "TBD";/);
-  assert.match(page, /hasThirdPlace \? "Medal Matches" : "Final"/);
+  // worldcup.html draws its bracket with the shared worldcup-stages.mjs.
+  assert.match(page, /panels\.bracket\.innerHTML = worldCupBracketHtml\(data\);/);
+  const { worldCupBracketHtml, worldCupBracketRounds, worldCupChampion } = await import("../worldcup-stages.mjs");
+  const data = worldCupTeamData(edition2026());
+  const bracket = worldCupBracketHtml(data);
+  assert.match(bracket, /wc-match-row is-open"><span class="wc-team-name"><span class="wc-team-label"><span class="wc-team-label-text">Wildcard 1</);
+  assert.match(bracket, /--wc-match-height:64px/);
+  assert.deepEqual(worldCupBracketRounds(data.bracket, data.year).map(round => round.label), ["Semifinals", "Final"]);
+  assert.equal(worldCupChampion(data), "");
+  const final = data.bracket.find(match => match.round === "F");
+  assert.equal(worldCupChampion({ ...data, bracket: [...data.bracket.filter(match => match !== final), { ...final, team1: "USA 1", score1: "1", score2: "3" }] }), "Denmark 1");
   assert.match(page, /if\(fallbackToSheetOrder && worldCupMatchHasScore\(match\)\)/);
   const home = await read("index.html");
   assert.match(home, /return fallbackToSheetOrder && worldCupMatchHasScore\(match\) \? teams\[0\] : "";/);

@@ -56,12 +56,12 @@ test("the inline homepage script loads the Supabase client only when it first re
   assert.match(inline, /import\("\/auth\/supabase-auth\.js"\)/);
 });
 
-// Runs the placeholder script against stand-ins for the three table hosts and returns their markup.
+// Runs the placeholder script against stand-ins for the league hosts and returns their markup.
 function placeholders() {
   const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1])
     .find(source => source.includes("data-league-skeleton"));
   assert.ok(script, "index.html draws the league placeholders");
-  const hosts = ["pro-teams", "pro-players", "super-divisions"].map(kind => ({ dataset: { leagueSkeleton: kind }, innerHTML: "" }));
+  const hosts = ["ranked-podium", "pro-teams", "pro-players", "super-divisions"].map(kind => ({ dataset: { leagueSkeleton: kind }, innerHTML: "" }));
   vm.runInNewContext(script, { document: { querySelectorAll: () => hosts } });
   return Object.fromEntries(hosts.map(host => [host.dataset.leagueSkeleton, host.innerHTML]));
 }
@@ -104,6 +104,38 @@ test("each league table is busy and holds a placeholder in its own layout until 
   // Only each division's real heading is left for screen readers beside the status.
   divisions.forEach(division => assert.match(division, /<\/h3><table class="super-table is-skeleton" aria-hidden="true">(?:(?!<\/?table)[\s\S])*<\/table><\/div>$/));
   assert.doesNotMatch(html["super-divisions"].replace(/<table[\s\S]*?<\/table>/g, ""), /<td|<span/);
+});
+
+test("each Ranked League game shows a placeholder podium, built like the real one, until its standings arrive", async () => {
+  for (const id of ["rankedResortBody", "rankedNssBody"]) {
+    assert.match(page, new RegExp(`id="${id}" aria-label="[^"]+" aria-busy="true" data-league-skeleton="ranked-podium"></div>`));
+  }
+  assert.doesNotMatch(page, /<div class="rank-loading" aria-label=/);
+  const markup = placeholders()["ranked-podium"];
+  const podium = markup.match(/<div class="ranked-podium is-skeleton" aria-hidden="true">([\s\S]*)<\/div><div class="rank-loading" aria-hidden="true"><\/div>$/);
+  assert.ok(podium, "the podium placeholder is hidden from screen readers, with the table's rows striped after it");
+  // The real podium's classes, places and parts, with bars where the player's details will be.
+  const players = podium[1].split('<div class="podium-player" ').slice(1);
+  assert.deepEqual(players.map(player => player.match(/^data-rank="(\d)"/)[1]), ["1", "2", "3"]);
+  players.forEach((player, index) => {
+    assert.match(player, /<span class="skeleton podium-avatar"><\/span><span class="podium-name"><span class="skeleton league-skeleton-bar"><\/span><\/span>/);
+    assert.match(player, new RegExp(`<span class="podium-place">${index + 1}<span class="podium-place-suffix">${["st", "nd", "rd"][index]}</span></span>`));
+    assert.match(player, /<strong class="podium-elo"><span class="skeleton league-skeleton-bar"><\/span><\/strong><span class="podium-rate"><span class="skeleton league-skeleton-bar"><\/span><\/span>/);
+  });
+  const table = await readFile(new URL("ranked/table.mjs", root), "utf8");
+  assert.match(table, /<div class="ranked-podium" aria-label=/);
+  assert.match(table, /<a class="podium-player.*?" data-rank=/);
+  assert.match(table, /<img class="podium-avatar"/);
+
+  // Collapsed, only the podium shows; the table stripes stand in for the expanded top 25.
+  const css = await readFile(new URL("home-leagues.css", root), "utf8");
+  assert.match(css, /\.ranked-preview-grid:not\(\.is-expanded\) \.rank-loading\{display:none\}/);
+  assert.doesNotMatch(css, /\.rank-loading\{height:19\dpx/);
+
+  // The standings, or the message that they could not load, end the busy state.
+  const home = await readFile(new URL("ranked/home.mjs", root), "utf8");
+  assert.match(home, /body\.setAttribute\("aria-busy", "true"\);\s*try \{/);
+  assert.match(home, /\} finally \{\s*body\.removeAttribute\("aria-busy"\);\s*\}/);
 });
 
 test("the placeholders shimmer with the site skeleton, which holds still for reduced motion", async () => {

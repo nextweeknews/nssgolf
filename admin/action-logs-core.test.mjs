@@ -128,6 +128,10 @@ test("a homepage section order is described as one change and cannot be undone",
   assert.equal(description.countLabel, "Order changed");
   assert.equal(description.changeRows[0].playerName, "Homepage");
   assert.equal(adminActionStatus(log).label, "Saved");
+
+  const stage = { range:"homepage-configuration:world-cup-stage", before:[["Groups"]], after:[["Bracket"]], playerName:"Homepage", headers:["World Cup stage"] };
+  assert.equal(describeAdminAction({ ...log, changes:[stage] }).countLabel, "Layout changed");
+  assert.equal(describeAdminAction({ ...log, changes:[...log.changes, stage] }).changeRows.length, 2);
 });
 
 test("a deleted stage or season is restored from its log", () => {

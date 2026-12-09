@@ -86,7 +86,7 @@ test("the Season tab runs standings, then full-width playoffs, then the week, wi
   const playoffs = page.indexOf('<div class="site-band is-plain playoffs-band">');
   const schedule = page.indexOf('<section class="site-band is-plain schedule-wrap" id="scheduleWrap" hidden>');
   assert.ok(standings > 0 && standings < playoffs && playoffs < schedule);
-  assert.match(page, /<section class="playoffs-layout" aria-label="Playoff matchups">\s*<div class="playoffs-main">\s*<h3 class="playoffs-title">Division 1 Playoffs<\/h3>\s*<div class="playoff-bracket-row">/);
+  assert.match(page, /<section class="playoffs-layout" aria-label="Playoff matchups">\s*<div class="playoffs-main">\s*<div class="playoff-bracket-row">/);
   assert.match(page, /<\/div>\s*<div class="playoff-oneoffs" id="playoffOneOffs"><\/div>\s*<\/section>/);
   assert.match(page, /#seasonPage \.site-band\+\.site-band\{border-top:0;padding-top:0\}/);
   assert.match(css, /\.playoffs-layout\{display:grid;grid-template-columns:minmax\(0,2fr\) minmax\(0,1fr\);align-items:stretch\}/);

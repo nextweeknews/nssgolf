@@ -7,6 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="icon" href="/logos/golf-small.png" />
   <link rel="stylesheet" href="/worldcup-flags.css?v=20260610-flag-img" />
+  <link rel="stylesheet" href="/worldcup-stages.css?v=b9b13ec2249b" />
   <title>World Cup</title>
 
   <link rel="stylesheet" href="/site-theme.css?v=c005dcbc9ef1" />
@@ -16,8 +17,6 @@
     .wc-page{
       --wc-round-column-width: 236px;
       --wc-column-gap: 32px;
-      /* Must equal matchHeight in renderBracket(): the bracket spacing is computed from it. */
-      --wc-match-height: 64px;
     }
 
     /* Discord link in the top bar */
@@ -33,82 +32,9 @@
     .status{ margin:0; padding:4px 0; color:var(--text-2); font-size:13px; line-height:1.7; }
     .status.error{ color:var(--bad); }
 
-    /* ---------- Team labels (flags stay as they are) ---------- */
-    .wc-team-name{ min-width:0; overflow:hidden; color:inherit; white-space:nowrap; }
-
-    /* ---------- Match cards: bracket and group games share one flat treatment ---------- */
-    .wc-match-card,.group-game{ position:relative; min-width:0; border:1px solid var(--line); border-radius:6px; background:var(--surface); }
-    .wc-match-row{
-      display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px;
-      min-height:30px; padding:0 10px; color:var(--text-2); font-size:13px; font-weight:500; font-variant-numeric:tabular-nums;
-    }
-    .wc-match-row:first-of-type{ border-radius:5px 5px 0 0; }
-    .wc-match-row:last-child{ border-radius:0 0 5px 5px; }
-    .wc-match-row + .wc-match-row{ border-top:1px solid var(--line); }
-    .wc-match-row.is-winner{ background:color-mix(in srgb,var(--theme) 8%,var(--surface)); color:#fff; font-weight:700; }
-    .wc-match-card:has(.is-winner) .wc-match-row:not(.is-winner),
-    .group-game:has(.is-winner) .wc-match-row:not(.is-winner),
-    .wc-match-row.is-bye,
-    .wc-match-row.is-open{ color:var(--text-3); }
-    .wc-score{ min-width:18px; color:inherit; text-align:right; }
-    .wc-score.is-empty{ color:var(--text-3); }
-
-    /* ---------- Bracket stage ---------- */
-    .wc-bracket-scroll{ width:100%; overflow-x:auto; overflow-y:hidden; padding-bottom:6px; -webkit-overflow-scrolling:touch; scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent; }
-    .wc-bracket-grid{
-      display:grid; grid-auto-flow:column; grid-auto-columns:var(--wc-round-column-width); gap:var(--wc-column-gap);
-      align-items:start; width:max-content; min-width:100%; justify-content:center;
-    }
-    .wc-round-column{ display:flex; flex-direction:column; gap:10px; min-width:0; }
-    .wc-round-title{ margin:0; color:var(--text-3); font-size:11px; font-weight:600; letter-spacing:.08em; line-height:16px; text-align:center; text-transform:uppercase; }
-    .wc-round-stack{ display:flex; flex-direction:column; gap:var(--wc-round-gap, 8px); }
-    .wc-round-stack .wc-bracket-match:first-child{ padding-top:var(--wc-round-padding-top, 0px); }
-    .wc-round-stack .wc-bracket-match + .wc-bracket-match{ padding-top:var(--wc-round-gap, 8px); }
-    .wc-round-stack .wc-bracket-match.has-label + .wc-bracket-match.has-label{ padding-top:calc(var(--wc-round-gap, 8px) + 32px); }
-    .wc-bracket-match{ position:relative; display:grid; align-items:end; }
-    /* A fixed card height keeps the computed spacing and the connectors exact. */
-    .wc-bracket-match .wc-match-card{ display:flex; flex-direction:column; height:var(--wc-match-height); }
-    .wc-bracket-match .wc-match-row{ flex:1 1 0; min-height:0; }
-    .wc-match-label{
-      position:absolute; left:0; right:0; bottom:calc(100% + 6px);
-      color:var(--text-3); font-size:11px; font-weight:600; letter-spacing:.08em; line-height:1; text-align:center; text-transform:uppercase;
-    }
-    .wc-match-label + .wc-match-row{ border-radius:5px 5px 0 0; }
-
-    /* Connectors (1px hairlines) between the knockout rounds; the medal column stands apart. */
-    .wc-round-column:not(:nth-last-child(-n+2)) .wc-bracket-match::after{
-      content:""; position:absolute; left:100%; width:calc(var(--wc-column-gap) / 2);
-      height:calc(var(--wc-match-height) / 2 + var(--wc-round-gap, 8px));
-      border:0 solid var(--line-strong); border-right-width:1px; pointer-events:none;
-    }
-    .wc-round-column:not(:nth-last-child(-n+2)) .wc-bracket-match:nth-child(odd)::after{ top:calc(100% - var(--wc-match-height) / 2); border-top-width:1px; }
-    .wc-round-column:not(:nth-last-child(-n+2)) .wc-bracket-match:nth-child(even)::after{ bottom:calc(var(--wc-match-height) / 2); border-bottom-width:1px; }
-    /* 2024 opened with a Round of 24 that feeds the Round of 16 one match to one: straight connectors. */
-    .wc-bracket-grid[data-year="2024"] .wc-round-column:first-child .wc-bracket-match::after{
-      top:auto; bottom:calc(var(--wc-match-height) / 2); height:0; border-width:1px 0 0;
-    }
-    .wc-round-column:not(:first-child):not(:last-child) .wc-bracket-match::before{
-      content:""; position:absolute; right:100%; bottom:calc(var(--wc-match-height) / 2); width:calc(var(--wc-column-gap) / 2);
-      border-top:1px solid var(--line-strong); pointer-events:none;
-    }
-
-    /* ---------- Group stage ---------- */
+    /* Group tables, games and the bracket: /worldcup-stages.css. */
     .group-stage-list{ display:grid; gap:var(--grid-gap); }
     .group-stage-block{ display:grid; grid-template-columns:minmax(280px, 380px) minmax(0, 1fr); gap:var(--grid-gap); align-items:start; }
-    .group-card,.games-card{ min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
-    .group-title{
-      margin:0; padding:12px 16px; border-bottom:1px solid var(--line); background:var(--head-bg);
-      color:var(--text); font-size:13px; font-weight:800; letter-spacing:.08em; line-height:1.1; text-transform:uppercase;
-    }
-    .standings-table{ table-layout:fixed; }
-    .standings-table :is(th,td):first-child{ width:50%; padding-left:16px; text-align:left; }
-    .standings-table :is(th,td):last-child{ padding-right:16px; }
-    .standings-table td:first-child{ font-weight:700; }
-    .standings-table td{ white-space:nowrap; }
-    .games-card{ padding:12px 16px 16px; }
-    .games-grid{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; }
-    .group-game-column{ display:grid; gap:8px; align-content:start; min-width:0; }
-    .group-round-label{ margin:0 0 2px; color:var(--text-3); font-size:11px; font-weight:600; letter-spacing:.08em; text-align:center; text-transform:uppercase; }
 
     /* ---------- Teams (rosters) ---------- */
     .rosters-layout{ display:grid; gap:var(--band-pad-y); }
@@ -162,10 +88,6 @@
     @media (max-width:760px){
       .wc-page{ --wc-round-column-width: 210px; --wc-column-gap: 24px; }
       .wc-bracket-grid{ justify-content:start; }
-    }
-    @media (max-width:560px){
-      .games-grid{ grid-template-columns:minmax(0,1fr); }
-      .standings-table td{ font-size:12px; }
     }
   </style>
   <link rel="stylesheet" href="/site-topbar.css?v=5ef0d9925886" />
@@ -223,11 +145,16 @@
       getWorldCupMatchOutcome,
       normalizeWorldCupDiscordId,
       worldCupMatchesForTeam,
-      worldCupRoundLabel,
-      worldCupFlagForTeam,
       worldCupMatchHasScore,
-      worldCupTeamLabel,
     } from "/worldcup-data.js?v=20261209-worldcup-2026";
+    import {
+      escapeHtml,
+      worldCupBracketHtml,
+      worldCupGroupGamesHtml,
+      worldCupGroupTableHtml,
+      worldCupQualifiedTeamKeys,
+      worldCupTeamLabelHtml as renderWorldCupTeamLabel,
+    } from "/worldcup-stages.mjs?v=bcefdd516c4a";
 
     const supabase = createBrowserSupabaseClient();
     const tabs = [
@@ -279,34 +206,6 @@
       updateUrl();
     }
 
-    function escapeHtml(value){
-      return String(value ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-    }
-
-    function renderWorldCupTeamLabel(teamName, fallback = "TBD"){
-      const rawName = String(teamName ?? "").trim();
-      let label = worldCupTeamLabel(rawName) || rawName || fallback;
-      if(rawName && label !== rawName && label.endsWith(rawName)) label = rawName;
-      const flagCode = rawName ? worldCupFlagForTeam(rawName) : "";
-      const hasSafeFlagCode = /^[a-z0-9-]+$/i.test(flagCode);
-      return `
-        <span class="wc-team-label">
-          ${hasSafeFlagCode ? `<img class="wc-flag-icon" src="/assets/flag-icons/4x3/${escapeHtml(flagCode.toLowerCase())}.svg" alt="" aria-hidden="true" decoding="async" />` : ""}
-          <span class="wc-team-label-text">${escapeHtml(label)}</span>
-        </span>
-      `;
-    }
-
-    function scoreText(value){
-      const text = String(value ?? "").trim();
-      return text || "-";
-    }
-
     function showStatus(message, isError = false){
       Object.values(panels).forEach((panel) => {
         panel.innerHTML = `<p class="status ${isError ? "error" : ""}">${escapeHtml(message)}</p>`;
@@ -350,164 +249,18 @@
       return memberCache;
     }
 
-    function groupBracketRounds(matches, year){
-      const roundGroups = new Map();
-      const hasThirdPlace = (matches || []).some(match => String(match.round || "").trim() === "3rd");
-      (matches || []).forEach((match) => {
-        const rawRound = String(match.round || "").trim();
-        const key = rawRound === "F" || rawRound === "Final" || rawRound === "3rd" ? "Medal" : rawRound;
-        if(!roundGroups.has(key)){
-          roundGroups.set(key, {
-            key,
-            label: key === "Medal" ? (hasThirdPlace ? "Medal Matches" : "Final") : worldCupRoundLabel(rawRound),
-            matches: [],
-          });
-        }
-        roundGroups.get(key).matches.push(match);
-      });
-      const order = year === 2024 ? ["R24", "R16", "QF", "SF", "Medal"] : ["R16", "QF", "SF", "Medal"];
-      return [...roundGroups.values()]
-        .sort((left, right) => order.indexOf(left.key) - order.indexOf(right.key))
-        .map(group => ({
-          ...group,
-          matches: group.matches.slice().sort((left, right) => Number(left.id || 0) - Number(right.id || 0)),
-        }));
-    }
-
-    function spacingIndexForRound(groups, index, year, countOverride = null){
-      if(year === 2024 && index < 2) return 0;
-      const firstCount = groups[0]?.matches?.length || 1;
-      const count = countOverride || groups[index]?.matches?.length || 1;
-      const ratio = Math.max(1, firstCount / count);
-      return Math.max(0, Math.round(Math.log2(ratio)));
-    }
-
-    function renderBracketMatchRow(match, side){
-      const team = side === "team1" ? match.team1 : match.team2;
-      const score = side === "team1" ? match.score1 : match.score2;
-      const slotLabel = (side === "team1" ? match.label1 : match.label2) || "TBD";
-      const outcome = getWorldCupMatchOutcome(match, team);
-      const isBye = outcome?.outcome === "bye" || /^bye$/i.test(team);
-      const isWinner = outcome?.outcome === "win" && !isBye;
-      return `
-        <div class="wc-match-row ${isWinner ? "is-winner" : ""} ${isBye ? "is-bye" : ""} ${team ? "" : "is-open"}">
-          <span class="wc-team-name">${renderWorldCupTeamLabel(team, slotLabel)}</span>
-          <span class="wc-score ${score ? "" : "is-empty"}">${escapeHtml(scoreText(score))}</span>
-        </div>
-      `;
-    }
-
-    function medalMatchLabel(match){
-      const round = String(match?.round || "").trim();
-      if(round === "F" || /^final$/i.test(round)) return "Championship";
-      if(round === "3rd") return "3rd Place";
-      return "";
-    }
-
-    function renderBracketMatch(match, label = ""){
-      return `
-        <div class="wc-bracket-match ${label ? "has-label" : ""}">
-          <div class="wc-match-card ${label ? "has-label" : ""}" title="${escapeHtml(`${worldCupRoundLabel(match.round)} ${match.id || ""}`.trim())}">
-            ${label ? `<div class="wc-match-label">${escapeHtml(label)}</div>` : ""}
-            ${renderBracketMatchRow(match, "team1")}
-            ${renderBracketMatchRow(match, "team2")}
-          </div>
-        </div>
-      `;
-    }
-
     function renderBracket(data){
-      const groups = groupBracketRounds(data.bracket, data.year);
-      const matchHeight = 64;
-      const baseGap = 8;
-      const baseStep = matchHeight + (baseGap * 2);
-      panels.bracket.innerHTML = `
-        <div class="wc-bracket-scroll">
-          <div class="wc-bracket-grid" data-year="${escapeHtml(data.year)}">
-            ${groups.map((group, index) => {
-              const isMedalRound = group.key === "Medal";
-              const spacingIndex = spacingIndexForRound(groups, index, data.year, isMedalRound ? 1 : null);
-              const roundGap = isMedalRound
-                ? baseGap
-                : Math.round((baseStep * (2 ** spacingIndex) - matchHeight) / 2);
-              const topPadding = spacingIndex ? Math.round((baseStep * ((2 ** spacingIndex) - 1)) / 2) : 0;
-              return `
-                <div class="wc-round-column" style="--wc-round-gap:${roundGap}px;--wc-round-padding-top:${topPadding}px;">
-                  <h3 class="wc-round-title">${escapeHtml(group.label)}</h3>
-                  <div class="wc-round-stack">
-                    ${group.matches.map(match => renderBracketMatch(match, isMedalRound ? medalMatchLabel(match) : "")).join("")}
-                  </div>
-                </div>
-              `;
-            }).join("")}
-          </div>
-        </div>
-      `;
-    }
-
-    function renderGameRow(match, side){
-      const team = side === "team1" ? match.team1 : match.team2;
-      const score = side === "team1" ? match.score1 : match.score2;
-      const outcome = getWorldCupMatchOutcome(match, team);
-      const isBye = outcome?.outcome === "bye" || /^bye$/i.test(team);
-      const isWinner = outcome?.outcome === "win" && !isBye;
-      return `
-        <div class="wc-match-row ${isWinner ? "is-winner" : ""} ${isBye ? "is-bye" : ""}">
-          <span class="wc-team-name">${renderWorldCupTeamLabel(team)}</span>
-          <span class="wc-score ${score ? "" : "is-empty"}">${escapeHtml(scoreText(score))}</span>
-        </div>
-      `;
-    }
-
-    function renderGroupRoundColumn(group, roundNumber){
-      const games = (group.games || []).filter(game => Number(game.block) === roundNumber);
-      return `
-        <div class="group-game-column">
-          <p class="group-round-label">Round ${roundNumber}</p>
-          ${games.map((game) => `
-            <div class="group-game">
-              ${renderGameRow(game, "team1")}
-              ${renderGameRow(game, "team2")}
-            </div>
-          `).join("")}
-        </div>
-      `;
+      panels.bracket.innerHTML = worldCupBracketHtml(data);
     }
 
     function renderGroupStage(data){
-      const bracketTeamKeys = new Set((data.bracket || []).flatMap(match => [teamKey(match.team1), teamKey(match.team2)]).filter(Boolean));
+      const qualified = worldCupQualifiedTeamKeys(data);
       panels.group.innerHTML = `
         <div class="group-stage-list">
           ${data.groups.map(group => `
             <section class="group-stage-block" aria-label="${escapeHtml(group.name)}">
-              <div class="group-card">
-                <h2 class="group-title">${escapeHtml(group.name)}</h2>
-                <table class="standings-table site-table">
-                  <thead>
-                    <tr>
-                      <th>Team</th>
-                      <th>Pts</th>
-                      <th>Diff</th>
-                      <th>${escapeHtml(group.recordHeader)}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${group.standings.map(row => `
-                      <tr class="${bracketTeamKeys.has(teamKey(row.team)) ? "is-qualified" : ""}">
-                        <td>${renderWorldCupTeamLabel(row.team, "-")}</td>
-                        <td>${escapeHtml(row.points || "-")}</td>
-                        <td>${escapeHtml(row.differential || "-")}</td>
-                        <td>${escapeHtml(row.record || "-")}</td>
-                      </tr>
-                    `).join("")}
-                  </tbody>
-                </table>
-              </div>
-              <div class="games-card">
-                <div class="games-grid">
-                  ${[1, 2, 3].map(roundNumber => renderGroupRoundColumn(group, roundNumber)).join("")}
-                </div>
-              </div>
+              ${worldCupGroupTableHtml(group, qualified)}
+              ${worldCupGroupGamesHtml(group)}
             </section>
           `).join("")}
         </div>
