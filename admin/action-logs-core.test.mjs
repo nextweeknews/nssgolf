@@ -115,6 +115,21 @@ test("sheet, visibility and configuration rows keep their cell description", () 
   assert.equal(describeAdminAction({ source:"configuration", changes:[] }).eventLabel, "Unknown event");
 });
 
+test("a homepage section order is described as one change and cannot be undone", () => {
+  const log = {
+    source:"homepage",
+    event_key:"homepage-configuration",
+    event_display_name:"Homepage",
+    can_undo:false,
+    changes:[{ range:"homepage-configuration:sections", before:[["Ranked League, Shotgun Pro League"]], after:[["Ranked League, World Cup, Shotgun Pro League"]], playerName:"Homepage", headers:["Sections"] }],
+  };
+  const description = describeAdminAction(log);
+  assert.equal(description.eventLabel, "Homepage");
+  assert.equal(description.countLabel, "Order changed");
+  assert.equal(description.changeRows[0].playerName, "Homepage");
+  assert.equal(adminActionStatus(log).label, "Saved");
+});
+
 test("a deleted stage or season is restored from its log", () => {
   for(const action_type of ["stage_deleted", "edition_deleted"]){
     const undo = adminActionUndo(resultsLog({ action_type }));

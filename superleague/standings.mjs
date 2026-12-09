@@ -277,6 +277,8 @@ export const FORMAT_MOVEMENT_ROWS_S7 = [
       const normalized = String(divisionTitle ?? "").toLowerCase();
       const divisionIndex = normalized.includes("1") ? 1 : normalized.includes("2") ? 2 : normalized.includes("3") ? 3 : 0;
       if(!divisionIndex) return "";
+      // Season 3 had no playoffs between divisions and was followed by a redraw, so only the D1 playoff places show.
+      if(!hasDivisionMovement(seasonNumber)) return divisionIndex === 1 && rankPosition <= 4 ? "row-highlight-gold" : "";
 
       const movementRows = seasonNumber >= 7 ? FORMAT_MOVEMENT_ROWS_S7 : FORMAT_MOVEMENT_ROWS_S6;
       const formatClass = movementRows[rankPosition - 1]?.[divisionIndex]?.[1] || "";
@@ -285,8 +287,16 @@ export const FORMAT_MOVEMENT_ROWS_S7 = [
 
     // The standings legend the Super League page and the homepage share. The D1 playoff entry is
     // left out once the season's playoff matches exist, as the page has always done.
-    export function superLeagueLegendHtml({ showD1Playoff = true } = {}){
-      return `<span class="legend-item" id="legendD1Playoff"${showD1Playoff ? "" : " hidden"}><span class="legend-swatch gold" aria-hidden="true"></span>Super League D1 Playoffs</span>
+    // Whether a season's standings decide movement between divisions (and its playoffs include the
+    // Division 1/2 and 2/3 matches). Season 3 had neither.
+    export function hasDivisionMovement(seasonNumber){
+      return !(Number(seasonNumber) > 0 && Number(seasonNumber) <= 3);
+    }
+
+    export function superLeagueLegendHtml({ showD1Playoff = true, showMovement = true } = {}){
+      const d1Playoff = `<span class="legend-item" id="legendD1Playoff"${showD1Playoff ? "" : " hidden"}><span class="legend-swatch gold" aria-hidden="true"></span>Super League D1 Playoffs</span>`;
+      if(!showMovement) return d1Playoff;
+      return `${d1Playoff}
           <span class="legend-item"><span class="legend-swatch green" aria-hidden="true"></span>Moves up division</span>
           <span class="legend-item"><span class="legend-swatches" aria-hidden="true"><span class="legend-swatch blue"></span><span class="legend-swatch orange"></span></span>Playoff to move up/down division</span>
           <span class="legend-item"><span class="legend-swatch none" aria-hidden="true"></span>Remains in division, or tied between multiple outcomes</span>

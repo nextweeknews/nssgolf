@@ -2,7 +2,7 @@ import { scoreLabel } from "../home-leagues-data.mjs?v=7524437d6757";
 
 export const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[char]);
 
-const fallbackAvatar = "/logos/golf.png";
+const fallbackAvatar = "/logos/golf-small.png";
 
 // A player's own image: an https address that is not Discord's default placeholder for members
 // without an avatar.

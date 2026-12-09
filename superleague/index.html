@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#020B18" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="icon" href="/logos/golf.png" />
+  <link rel="icon" href="/logos/golf-small.png" />
   <title>Super League</title>
 
   <link rel="stylesheet" href="/site-theme.css?v=c005dcbc9ef1">
@@ -426,7 +426,7 @@
     <div class="topbar-inner">
       <div class="brand">
         <a class="home-btn" href="/index.html" aria-label="Home">
-          <img src="/logos/golf.png" alt="Home" loading="eager" decoding="async" />
+          <img src="/logos/golf-small.png" alt="Home" loading="eager" decoding="async" />
         </a>
         <div>
                     <select class="kicker page-nav-select" aria-label="Select page" onchange="if (this.value) window.location.href=this.value;">
@@ -635,16 +635,16 @@
   </main>
 
   <script type="module">
-    import { buildHeadToHeadByDivision, mapRows, rankDivisionRows as rankSuperLeagueDivisionRows, FORMAT_MOVEMENT_ROWS_S6, FORMAT_MOVEMENT_ROWS_S7, applyRowHighlights as applySuperLeagueRowHighlights, rankSeasonDivision, superLeagueLegendHtml } from "/superleague/standings.mjs?v=df92d09049c5";
+    import { buildHeadToHeadByDivision, mapRows, rankDivisionRows as rankSuperLeagueDivisionRows, FORMAT_MOVEMENT_ROWS_S6, FORMAT_MOVEMENT_ROWS_S7, applyRowHighlights as applySuperLeagueRowHighlights, rankSeasonDivision, superLeagueLegendHtml, hasDivisionMovement } from "/superleague/standings.mjs?v=e9a9a1428dc6";
     import { SUPER_LEAGUE_SEASON } from "/config.js?v=20261208-nssr-season";
     import { mountSuperLeagueTabs } from "/superleague-tabs.bundle.js";
 
     import { readSuperLeagueSeason } from "/superleague/published-results.mjs";
     import { parsePlayoffRows, matchupCardHtml, labeledMatchHtml, positionPlayoffConnector } from "/superleague/playoffs.mjs";
     import { loadSuperLeaguePlayers, superLeaguePlayerHtml, superLeaguePlayerName } from "/superleague/player-identities.mjs";
-    import { replaceBrokenAvatars } from "/ranked/table.mjs?v=c8e3e06aee57";
+    import { replaceBrokenAvatars } from "/ranked/table.mjs?v=33558aa9a016";
 
-    const SUPER_LEAGUE_SEASONS = [...new Set([SUPER_LEAGUE_SEASON, "Season 7", "Season 6", "Season 5", "Season 4"])]
+    const SUPER_LEAGUE_SEASONS = [...new Set([SUPER_LEAGUE_SEASON, "Season 7", "Season 6", "Season 5", "Season 4", "Season 3"])]
       .sort((left, right) => Number(right.match(/\d+/)?.[0]) - Number(left.match(/\d+/)?.[0]));
     let activeSuperLeagueSeason = SUPER_LEAGUE_SEASON;
 
@@ -994,7 +994,8 @@
     }
 
     function updateStandingsLegend(metadata){
-      document.getElementById("standingsLegend").innerHTML = superLeagueLegendHtml({ showD1Playoff: !metadata });
+      const showMovement = hasDivisionMovement(getActiveSeasonNumber());
+      document.getElementById("standingsLegend").innerHTML = superLeagueLegendHtml({ showD1Playoff: !metadata || !showMovement, showMovement });
     }
 
     function applyPlayoffStatTotals(baseRows, metadata){
@@ -1419,8 +1420,12 @@
       semifinalsEl.appendChild(renderLabeledMatch(playoffMatchups[1], "Division 1 Semi-Final"));
       championshipEl.appendChild(renderLabeledMatch(playoffMatchups[2], "Division 1 Championship", { winnerHighlight: "highlight-gold", loserHighlight: "highlight-silver" }));
       thirdPlaceEl.appendChild(renderLabeledMatch(playoffMatchups[3], "Division 1 3rd Place", { winnerHighlight: "highlight-bronze" }));
-      oneOffsEl.appendChild(renderLabeledMatch(playoffMatchups[4], "Division 1/2 Playoff"));
-      oneOffsEl.appendChild(renderLabeledMatch(playoffMatchups[5], "Division 2/3 Playoff"));
+      // Season 3 had no Division 1/2 or 2/3 playoff.
+      oneOffsEl.hidden = !hasDivisionMovement(getActiveSeasonNumber());
+      if(!oneOffsEl.hidden){
+        oneOffsEl.appendChild(renderLabeledMatch(playoffMatchups[4], "Division 1/2 Playoff"));
+        oneOffsEl.appendChild(renderLabeledMatch(playoffMatchups[5], "Division 2/3 Playoff"));
+      }
       requestAnimationFrame(updatePlayoffBracketLayout);
     }
 

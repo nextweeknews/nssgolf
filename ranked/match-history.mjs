@@ -1,7 +1,7 @@
 import { getJson, matchPlayers, scoreLabel } from "../home-leagues-data.mjs?v=7524437d6757";
 import { matchPage } from "./data.mjs?v=b1a07f7415ea";
-import { avatarAttrs, escapeHtml } from "./table.mjs?v=c8e3e06aee57";
-import { matchFullTime, matchHasScores, PB_BADGE, roundKey } from "./matches.mjs?v=adc4e6c080f6";
+import { avatarAttrs, escapeHtml } from "./table.mjs?v=33558aa9a016";
+import { matchFullTime, matchHasScores, PB_BADGE, roundKey } from "./matches.mjs?v=90eafe06fef7";
 
 // A player's recent matches, ten at a time, each laid out like the OBS match results graphic: a titled
 // card with Place, Player, Score, Elo and +/− columns and the player's own row lit in their medal colour.

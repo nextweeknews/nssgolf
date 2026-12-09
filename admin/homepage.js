@@ -7,13 +7,14 @@ import {
   normalizeHomepageSections,
   sameHomepageSections,
 } from "/homepage-sections.mjs";
-import { forgetSavedHomepageSections } from "/homepage-configuration.mjs";
-import { readPublishedEditions } from "/tournament-results.mjs";
-import { escapeHtml } from "/ranked/table.mjs?v=c8e3e06aee57";
+import { forgetSavedHomepageSections } from "/homepage-configuration.mjs?v=42bab837999f";
+import { escapeHtml } from "/ranked/table.mjs?v=33558aa9a016";
 
-// The homepage's sections, arranged by dragging bars between two lists: the sections shown, top to
-// bottom, and those not shown. Each change saves at once through update_homepage_configuration,
-// which checks the admin and logs the change.
+// The homepage layout on the admin dashboard: the homepage's sections as compact bars in one column,
+// the sections shown (top to bottom) above a rule and those not shown, greyed out, below it. Dragging a
+// bar across the rule shows or hides it. The shown Super League bar also switches its playoff matches
+// on or off beneath the homepage standings. Each change saves at once through update_homepage_configuration, which
+// checks the admin and logs the change.
 const supabase = createBrowserSupabaseClient();
 const embedded = new URL(globalThis.location.href).searchParams.get("embed") === "1";
 const accessPanel = document.getElementById("homepageAccessPanel");
@@ -27,9 +28,11 @@ const inactiveList = document.getElementById("inactiveSections");
 
 let saved = [];
 let shown = [];
+// Whether the homepage's Super League section shows its playoffs, as saved and as shown here.
+let savedPlayoffs = true;
+let shownPlayoffs = true;
 let saving = false;
 let draggingKey = "";
-let latestEditions = new Map();
 let messageTimer = 0;
 
 function setStatus(message, tone = ""){
@@ -56,64 +59,65 @@ const ICONS = {
   grip:'<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
   up:'<path d="m18 15-6-6-6 6"/>',
   down:'<path d="m6 9 6 6 6-6"/>',
-  hide:'<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/>',
-  show:'<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
-
-function detail(section){
-  if(section.required) return "Always shown";
-  if(section.kind === "league") return "League";
-  if(!latestEditions.has(section.key)) return "Tournament";
-  const edition = latestEditions.get(section.key);
-  return edition ? `Tournament · ${edition}` : "Tournament · nothing published yet";
-}
 
 function barHtml(key, index, active){
   const section = homepageSection(key);
   const label = escapeHtml(section.label);
+  const visibilityAction = active ? "Hide" : "Show";
+  const playoffs = active && key === "superleague" ? `
+      <label class="homepage-switch">
+        <span class="homepage-switch-label">Playoffs</span>
+        <input class="homepage-switch-input" type="checkbox" role="switch" data-setting="superLeaguePlayoffs" aria-label="Show the Super League playoffs on the homepage"${shownPlayoffs ? " checked" : ""}${saving ? " disabled" : ""} />
+        <span class="homepage-switch-track" aria-hidden="true"></span>
+      </label>` : "";
   const buttons = active ? `
       <button class="homepage-bar-button" type="button" data-action="up" aria-label="Move ${label} up"${index === 0 ? " disabled" : ""}>${icon("up")}</button>
-      <button class="homepage-bar-button" type="button" data-action="down" aria-label="Move ${label} down"${index === shown.length - 1 ? " disabled" : ""}>${icon("down")}</button>
-      ${section.required ? "" : `<button class="homepage-bar-button" type="button" data-action="hide" aria-label="Stop showing ${label}" title="Stop showing">${icon("hide")}</button>`}`
-    : `<button class="homepage-bar-button" type="button" data-action="show" aria-label="Show ${label} at the bottom of the homepage" title="Show">${icon("show")}</button>`;
+      <button class="homepage-bar-button" type="button" data-action="down" aria-label="Move ${label} down"${index === shown.length - 1 ? " disabled" : ""}>${icon("down")}</button>` : "";
   return `<li class="homepage-bar${section.required ? " is-required" : ""}" draggable="true" data-key="${key}" style="--section-color:${section.color}">
       <span class="homepage-bar-grip">${icon("grip")}</span>
       ${active ? `<span class="homepage-bar-position">${index + 1}</span>` : ""}
-      <span class="homepage-bar-text"><span class="homepage-bar-label">${label}</span><span class="homepage-bar-detail">${escapeHtml(detail(section))}</span></span>
-      <span class="homepage-bar-actions">${buttons}</span>
+      <span class="homepage-bar-label">${label}</span>
+      ${section.required ? "" : `<button class="homepage-visibility-action" type="button" data-action="visibility" aria-label="${visibilityAction} ${label} on homepage"${saving ? " disabled" : ""}>${visibilityAction}</button>`}
+      ${playoffs}
+      ${buttons ? `<span class="homepage-bar-actions">${buttons}</span>` : ""}
     </li>`;
 }
 
 function render(){
   activeList.innerHTML = shown.map((key, index) => barHtml(key, index, true)).join("");
   const hidden = inactiveHomepageSections(shown);
-  inactiveList.innerHTML = hidden.map((key, index) => barHtml(key, index, false)).join("")
-    || '<li class="homepage-list-empty">Every section is shown.</li>';
+  inactiveList.innerHTML = hidden.map((key, index) => barHtml(key, index, false)).join("");
   editor.classList.toggle("is-saving", saving);
 }
 
-// Shows the new order at once, then saves it; a refused save puts back the saved order.
-async function apply(next){
-  if(saving || sameHomepageSections(next, shown)) return;
-  const previous = saved;
+// Shows the new order or playoff setting at once, then saves it; a refused save puts back what was saved.
+async function apply(next, nextPlayoffs = shownPlayoffs){
+  if(saving || (sameHomepageSections(next, shown) && nextPlayoffs === shownPlayoffs)) return;
   shown = next;
+  shownPlayoffs = nextPlayoffs;
   saving = true;
   render();
   setStatus("Saving…");
   try{
     const { data, error } = await supabase.rpc("update_homepage_configuration", {
       p_sections:next,
-      p_expected_sections:previous,
+      p_super_league_playoffs_visible:nextPlayoffs,
+      p_expected_sections:saved,
+      p_expected_super_league_playoffs_visible:savedPlayoffs,
     });
     if(error) throw error;
     const row = Array.isArray(data) ? data[0] : data;
     saved = normalizeHomepageSections(row?.sections ?? next);
+    savedPlayoffs = row?.super_league_playoffs_visible ?? nextPlayoffs;
     shown = saved;
+    shownPlayoffs = savedPlayoffs;
     forgetSavedHomepageSections();
-    setStatus("Saved. The homepage shows this order now.", "success");
+    setStatus("Saved.", "success");
   }catch(error){
     shown = saved;
+    shownPlayoffs = savedPlayoffs;
     setStatus(error?.message || "Unable to save the homepage sections.", "error");
   }finally{
     saving = false;
@@ -122,16 +126,25 @@ async function apply(next){
 }
 
 // ----- Keyboard and button moves -----
-editor.addEventListener("click", (event) => {
+editor.addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-action]");
   const key = button?.closest(".homepage-bar")?.dataset.key;
   if(!key) return;
   const index = shown.indexOf(key);
   const action = button.dataset.action;
+  if(action === "visibility"){
+    await apply(moveHomepageSection(shown, key, index < 0 ? shown.length : null));
+    if(document.activeElement === document.body){
+      editor.querySelector(`[data-key="${key}"] [data-action="visibility"]`)?.focus();
+    }
+    return;
+  }
   if(action === "up") void apply(moveHomepageSection(shown, key, index - 1));
   if(action === "down") void apply(moveHomepageSection(shown, key, index + 2));
-  if(action === "hide") void apply(moveHomepageSection(shown, key, null));
-  if(action === "show") void apply(moveHomepageSection(shown, key, shown.length));
+});
+
+editor.addEventListener("change", (event) => {
+  if(event.target.matches?.('input[data-setting="superLeaguePlayoffs"]')) void apply(shown, event.target.checked);
 });
 
 // ----- Drag and drop -----
@@ -237,19 +250,16 @@ async function loadSections(){
     }
   }
 
-  const { data, error } = await supabase.from("homepage_configuration").select("sections").eq("id", "current").single();
+  const { data, error } = await supabase.from("homepage_configuration")
+    .select("sections,super_league_playoffs_visible").eq("id", "current").single();
   if(error) throw error;
   saved = normalizeHomepageSections(data?.sections);
   shown = saved;
+  savedPlayoffs = data?.super_league_playoffs_visible !== false;
+  shownPlayoffs = savedPlayoffs;
   accessPanel.hidden = true;
   editor.hidden = false;
   render();
-
-  // Each tournament's bar names the edition the homepage would show.
-  const tournaments = ["worldopen", "lightningcup", "noptational", "championship", "masters", "worldcup"];
-  const editions = await Promise.all(tournaments.map((key) => readPublishedEditions(key).then((keys) => keys.at(-1) || "", () => null)));
-  latestEditions = new Map(tournaments.map((key, index) => [key, editions[index]]).filter(([, edition]) => edition !== null));
-  if(!saving) render();
 }
 
 loginButton.addEventListener("click", async () => {

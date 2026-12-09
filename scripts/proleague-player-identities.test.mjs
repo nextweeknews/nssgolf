@@ -24,7 +24,7 @@ test("a mapped alias shows its member's server name and avatar", () => {
   // Mapped to someone no longer in the server, or not mapped: the alias and the golf logo.
   assert.deepEqual(proLeaguePlayer("ZAHID", players), { id:"", name:"ZAHID", avatars:[] });
   assert.deepEqual(proLeaguePlayer("Lone Wolf", players), { id:"", name:"Lone Wolf", avatars:[] });
-  assert.match(proLeaguePlayerHtml("Lone Wolf", players), /^<img class="pro-player-avatar" src="\/logos\/golf\.png".*<span class="pro-player-name">Lone Wolf<\/span>$/);
+  assert.match(proLeaguePlayerHtml("Lone Wolf", players), /^<img class="pro-player-avatar" src="\/logos\/golf-small\.png".*<span class="pro-player-name">Lone Wolf<\/span>$/);
 });
 
 test("names are escaped", () => {

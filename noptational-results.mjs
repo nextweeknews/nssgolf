@@ -38,28 +38,34 @@ const parseScore = value => {
   return Number.isFinite(number) ? number : null;
 };
 
-// The players still in contention, ranked as the Noptational page ranks them: a player who misses a
-// course's cut drops out; the rest are ordered by the total of every attempt, then by attempts played.
-// Each name is its first line (the second is the Discord username).
+// The top of the leaderboard as the Noptational page lists it: the players still in contention,
+// ranked by the total of every attempt and then by attempts played; then the players who missed a
+// course's cut, the latest course first, each marked "Cut". Players with no score are left out. Each
+// name is its first line (the second is the Discord username).
 export function noptationalLeaders(rows, limit = 10) {
   const players = rows.slice(1).map(row => {
     const name = String(row[0] ?? "").split(/\r?\n/).map(part => part.trim()).find(Boolean) || "";
     let total = 0;
     let attempts = 0;
-    let cut = false;
-    for (const course of NOPTATIONAL_COURSES) {
+    let cutAt = -1;
+    NOPTATIONAL_COURSES.forEach((course, index) => {
       const scores = course.columns.map(column => parseScore(row[column])).filter(score => score !== null);
-      if (!scores.length) continue;
+      if (!scores.length) return;
       total += scores.reduce((sum, score) => sum + score, 0);
       attempts += scores.length;
-      if (Math.min(...scores) > course.minimum) cut = true;
-    }
-    return { name, total, rounds: attempts, cut };
-  }).filter(player => player.name && player.rounds && !player.cut)
-    .sort((a, b) => a.total - b.total || b.rounds - a.rounds || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+      if (cutAt < 0 && Math.min(...scores) > course.minimum) cutAt = index;
+    });
+    return { name, total, rounds: attempts, cutAt };
+  }).filter(player => player.name && player.rounds);
+  const byScore = (a, b) => a.total - b.total || b.rounds - a.rounds || a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  const contenders = players.filter(player => player.cutAt < 0).sort(byScore);
+  const cut = players.filter(player => player.cutAt >= 0).sort((a, b) => b.cutAt - a.cutAt || byScore(a, b));
   let rank = 0;
-  return players.map((player, index) => {
-    if (index === 0 || player.total !== players[index - 1].total) rank = index + 1;
-    return { rank, name: player.name, rounds: player.rounds, total: player.total };
-  }).slice(0, limit);
+  return [
+    ...contenders.map((player, index) => {
+      if (index === 0 || player.total !== contenders[index - 1].total) rank = index + 1;
+      return { rank, name: player.name, rounds: player.rounds, total: player.total };
+    }),
+    ...cut.map(player => ({ rank: "Cut", name: player.name, rounds: player.rounds, total: player.total })),
+  ].slice(0, limit);
 }

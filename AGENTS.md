@@ -22,6 +22,8 @@ These rules apply to the entire repository. `main` is the production source. Dev
 ## Site interface conventions
 
 - Use [Lucide](https://lucide.dev) icons for every interface icon on the site. Inline the icon's SVG as existing pages do: `class="lucide lucide-<icon-name>"`, `viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, `stroke-width="2"`, `stroke-linecap="round"`, `stroke-linejoin="round"`, `aria-hidden="true"` and `focusable="false"`, with the button or link carrying the accessible name. Do not draw custom icons, use text characters (such as `⋯` or `×`) as icons, or add another icon set or icon package. Brand, league, and team logos are images, not icons.
+- Do not add descriptive or explanatory interface text unless the user specifically asks for it. Examples are hints, notes or captions saying what a control does, how changes are saved, or what a list shows, such as "Each change is saved and logged at once" or "Top to bottom". Let labels, values and controls speak for themselves.
+- Do not add single-side borders or accents unless the user specifically asks for them. Examples are a coloured bar down one edge, an inset `box-shadow` on one side, or a border on one side of a rounded element. To associate an item with a league or tournament, use that event's colour token from `site-theme.css` (for example `--c-super` or `--c-worldcup`) in its text or in a full outline.
 
 ## Local testing environment
 

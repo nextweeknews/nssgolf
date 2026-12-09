@@ -5,8 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#020B18" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="icon" href="/logos/golf.png" />
+  <link rel="icon" href="/logos/golf-small.png" />
   <title>NSS Golf Community</title>
+  <!-- The standings and records are read from these hosts as soon as the scripts run: open their
+       connections while the page is still parsing. -->
+  <link rel="preconnect" href="https://kwaprkwemtxizorpnrzq.supabase.co" crossorigin />
+  <link rel="preconnect" href="https://api.teamupgg.com" crossorigin />
+  <link rel="preconnect" href="https://nssr-teamup-api.nextweekmedia.workers.dev" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="dns-prefetch" href="https://cdn.discordapp.com" />
+  <!-- Modules the page's scripts only discover two or three imports deep. Fetching them up front, in
+       parallel, lets the first data requests start one round trip after the scripts instead of four.
+       Each href is the exact specifier its importer uses (scripts/home-page-loading.test.mjs checks). -->
+  <link rel="modulepreload" href="/config.js" />
+  <link rel="modulepreload" href="/season-configuration-loader.mjs" />
+  <link rel="modulepreload" href="/season-configuration-core.mjs" />
+  <link rel="modulepreload" href="/supabase-public-config.mjs" />
+  <link rel="modulepreload" href="/tournament-results.mjs" />
+  <link rel="modulepreload" href="/league-players.mjs" />
+  <link rel="modulepreload" href="/nssr-personal-bests.mjs" />
+  <link rel="modulepreload" href="/auth/supabase-auth.js" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm" crossorigin />
 
   <style>
     :root{
@@ -1315,7 +1334,7 @@
   </style>
   <link rel="stylesheet" href="/site-topbar.css?v=5ef0d9925886" />
   <link rel="stylesheet" href="/superleague/playoffs.css?v=48aa40b67679" />
-  <link rel="stylesheet" href="/home-leagues.css?v=0ca16f685c95" />
+  <link rel="stylesheet" href="/home-leagues.css?v=94b1be69466e" />
   <link rel="stylesheet" href="/ranked/rankings.css?v=6f2b3cfb0e5f">
 </head>
 
@@ -1324,7 +1343,7 @@
     <div class="topbar-inner">
       <div class="brand">
         <a class="home-btn" href="/index.html" aria-label="Home">
-          <img src="/logos/golf.png" alt="Home" loading="eager" decoding="async" />
+          <img src="/logos/golf-small.png" alt="Home" loading="eager" decoding="async" />
         </a>
         <div>
                     <select class="kicker page-nav-select" aria-label="Select page" onchange="if (this.value) window.location.href=this.value;">
@@ -1366,16 +1385,45 @@
           </section>
           <section class="league-preview" id="shotgun-pro-league" data-homepage-section="proleague" aria-labelledby="proPreviewTitle">
             <header class="league-preview-header"><div class="league-preview-title"><h2 id="proPreviewTitle"><img class="league-header-logo" src="/logos/pro-league.svg" alt="Shotgun Pro League" width="1382" height="644"></h2><span class="league-season" id="proLeaguePreviewSeason">Current season</span></div><a class="league-more" href="/proleague/index.html">Full standings <span aria-hidden="true">↗</span></a></header>
-            <div class="shotgun-preview-grid"><div class="league-panel"><header class="league-panel-heading"><h3>Team rankings</h3></header><div id="proTeamPreview" aria-live="polite"><div class="league-loading">Loading team standings…</div></div></div><div class="league-panel"><header class="league-panel-heading"><h3>Individual rankings</h3></header><div id="proPlayerPreview" aria-live="polite"><div class="league-loading">Loading player standings…</div></div></div></div>
+            <div class="shotgun-preview-grid"><div class="league-panel"><header class="league-panel-heading"><h3>Team rankings</h3></header><div id="proTeamPreview" aria-live="polite" aria-busy="true" data-league-skeleton="pro-teams"></div></div><div class="league-panel"><header class="league-panel-heading"><h3>Individual rankings</h3></header><div id="proPlayerPreview" aria-live="polite" aria-busy="true" data-league-skeleton="pro-players"></div></div></div>
           </section>
           <section class="league-preview" id="super-league" data-homepage-section="superleague" aria-labelledby="superPreviewTitle">
             <header class="league-preview-header"><div class="league-preview-title"><h2 id="superPreviewTitle"><img class="league-header-logo" src="/logos/super-league.svg" alt="Super League" width="1858" height="1040"></h2><span class="league-season" id="superPreviewSeason">Season 7</span></div><a class="league-more" href="/superleague/index.html?season=7&page=season">Full standings <span aria-hidden="true">↗</span></a></header>
-            <div class="super-preview-grid" id="superLeaguePreview" aria-live="polite"><div class="league-panel super-preview-card"><div class="league-loading">Loading Division 1…</div></div><div class="league-panel super-preview-card"><div class="league-loading">Loading Division 2…</div></div><div class="league-panel super-preview-card"><div class="league-loading">Loading Division 3…</div></div></div>
+            <div class="super-preview-grid" id="superLeaguePreview" aria-live="polite" aria-busy="true" data-league-skeleton="super-divisions"></div>
             <div class="standings-legend" id="superLeagueLegend" aria-label="Standings legend" hidden></div>
             <!-- The Division 1 playoffs and the Division 1/2 and 2/3 matchups, from the same published results as the Super League page. -->
             <div class="super-preview-playoffs" id="superLeaguePlayoffs" hidden></div>
           </section>
         </div>
+        <script>
+          // Loading placeholders in each league table's own layout: the same header, columns, widths and
+          // number of rows /home-leagues.js draws (12 teams, the top 10 players, 10 players a Super League
+          // division), so nothing moves when the standings arrive. Screen readers hear only the loading
+          // status; the placeholder rows are hidden from them. .skeleton is the site's shimmer
+          // (ranked/rankings.css), which stands still under prefers-reduced-motion.
+          (() => {
+            const bar = '<span class="skeleton league-skeleton-bar"></span>';
+            const rows = (count, row) => Array.from({ length: count }, (_, index) => row(index + 1)).join("");
+            const status = text => `<p class="events-sr-only">${text}</p>`;
+            const pro = (teams, count) => status(`Loading ${teams ? "team" : "player"} standings…`) +
+              `<div class="pro-preview-columns" aria-hidden="true"><span>Rank</span><span>${teams ? "Team" : "Player"}</span><span>Score</span></div>` +
+              `<ol class="pro-preview-list is-skeleton" aria-hidden="true">${rows(count, rank => `<li class="pro-preview-row"><span class="pro-preview-rank" data-rank="${rank}">${bar}</span>` +
+                (teams ? `<span class="pro-preview-name"><span class="skeleton pro-preview-logo"></span>${bar}</span>`
+                  : `<span class="pro-preview-name is-player"><span class="pro-preview-logo-slot"></span><span class="skeleton pro-player-avatar"></span>${bar}</span>`) +
+                `<span class="pro-preview-score">${bar}</span></li>`)}</ol>`;
+            const division = number => `<div class="league-panel super-preview-card division-${number}"><h3 class="super-preview-title">Division ${number}</h3>` +
+              `<table class="super-table is-skeleton" aria-hidden="true"><thead><tr><th class="super-rank" scope="col">Rank</th><th class="super-player" scope="col">Player</th><th class="super-matches" scope="col">W-L</th><th class="super-rounds" scope="col">Rounds</th><th class="super-diff" scope="col">Diff.</th></tr></thead>` +
+              `<tbody>${rows(10, () => `<tr><td class="super-rank">${bar}</td><td class="super-player"><span class="super-player-link"><span class="skeleton super-player-avatar"></span>${bar}</span></td><td class="super-matches">${bar}</td><td class="super-rounds">${bar}</td><td class="super-diff">${bar}</td></tr>`)}</tbody></table></div>`;
+            const skeletons = {
+              "pro-teams": () => pro(true, 12),
+              "pro-players": () => pro(false, 10),
+              "super-divisions": () => status("Loading Super League standings…") + rows(3, division),
+            };
+            for (const target of document.querySelectorAll("[data-league-skeleton]")) {
+              target.innerHTML = skeletons[target.dataset.leagueSkeleton]?.() ?? "";
+            }
+          })();
+        </script>
         <script>
           // Puts the league bands in the order last read from the homepage settings before anything is
           // drawn, so a returning visitor's page does not rearrange itself. /home-sections.mjs reads the
@@ -1643,16 +1691,22 @@
   </script>
 
   <script type="module">
-    import { createPublicReadSupabaseClient } from "/auth/supabase-auth.js";
+    // Same specifier as /published-worldcup.mjs uses, so the page loads one copy of the module.
     import {
       getWorldCupMatchOutcome,
       worldCupFlagForTeam,
       worldCupMatchHasScore,
-    } from "/worldcup-data.js?v=20261209-worldcup-2026";
+    } from "/worldcup-data.js";
     import { readPublishedWorldCup } from "/published-worldcup.mjs?v=20261209-worldcup-2026";
-    import { showHomeRecords } from "/home-records.mjs?v=7460cbbce8b7";
+    import { showHomeRecords } from "/home-records.mjs?v=39e0da95bfc1";
 
-    const publicSupabase = createPublicReadSupabaseClient();
+    // Module scripts run in document order, so a static import of the Supabase client (and its CDN
+    // packages) here would hold back the standings scripts below until it had loaded. Load it on first use.
+    let publicSupabasePromise = null;
+    function publicSupabase(){
+      publicSupabasePromise ||= import("/auth/supabase-auth.js").then(module => module.createPublicReadSupabaseClient());
+      return publicSupabasePromise;
+    }
     const calendarSection = document.getElementById("calendar-section");
     const calendarView = document.getElementById("calendarView");
     const rankedLeagueButton = document.getElementById("rankedLeagueButton");
@@ -1700,7 +1754,8 @@
     let memberSearchRows = [];
     let memberSearchPromise = null;
 
-    void import("/config.js?v=20261208-nssr-season").then(config => {
+    // The same specifier as the league scripts, so the seasons are read once.
+    void import("/config.js").then(config => {
       if(rankedLeagueButton) rankedLeagueButton.href = config.RANKED_LEAGUE_TEAMUP_URL;
       if(rankedLeagueSeasonLabel) rankedLeagueSeasonLabel.textContent = seasonLabelFromConfig(config.CURRENT_RANKED_LEAGUE_SEASON);
       if(shotgunProLeagueSeasonLabel) shotgunProLeagueSeasonLabel.textContent = seasonLabelFromConfig(config.SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON);
@@ -1752,7 +1807,7 @@
     }
 
     function avatarUrlForMember(member){
-      return member?.server_avatar_url || member?.avatar_url || "/logos/golf.png";
+      return member?.server_avatar_url || member?.avatar_url || "/logos/golf-small.png";
     }
 
     function uniqueValues(values){
@@ -1844,7 +1899,7 @@
       const missingIds = ids.filter(id => !discordMemberCache.has(id));
       if(missingIds.length){
         try{
-          const { data, error } = await publicSupabase
+          const { data, error } = await (await publicSupabase())
             .from("discord_guild_members")
             .select("discord_user_id,username,display_name,server_avatar_url,avatar_url")
             .in("discord_user_id", missingIds);
@@ -2032,7 +2087,9 @@
         })));
         if(String(yearValue) !== activeCalendarYear) return;
 
-        const enrichedWinners = await enrichWinnerProfiles(winnerEntries.map(entry => entry.winner));
+        const enrichedWinners = await enrichWinnerProfiles(winnerEntries.map(({ event, winner }) => (
+          winner && isWorldCupEvent(event) ? { ...winner, isTeam:true } : winner
+        )));
         if(String(yearValue) !== activeCalendarYear) return;
 
         preloadAvatarUrls(enrichedWinners.map(winner => winner?.avatarUrl));
@@ -2052,7 +2109,9 @@
     }
 
     async function enrichWinnerProfiles(winners){
-      const winnerList = (winners || []).map(winner => winner || null);
+      // A World Cup is won by a country: there is no member to look up, and looking one up by name would
+      // read every server member.
+      const winnerList = (winners || []).map(winner => winner?.isTeam ? null : winner || null);
       const discordIds = winnerList.map(winner => normalizeDiscordId(winner?.discordId));
       await loadDiscordMembersByIds(discordIds);
 
@@ -2065,7 +2124,8 @@
         ? await loadMemberSearchRows().catch(() => [])
         : [];
 
-      return winnerList.map((winner) => {
+      return winnerList.map((winner, index) => {
+        if(winners[index]?.isTeam) return winners[index];
         if(!winner?.name) return null;
         const discordId = normalizeDiscordId(winner.discordId);
         const member = (discordId ? discordMemberCache.get(discordId) : null) ||
@@ -2131,7 +2191,7 @@
         const rows = [];
         for(let from = 0;; from += MEMBER_PAGE_SIZE){
           const to = from + MEMBER_PAGE_SIZE - 1;
-          const { data, error } = await publicSupabase
+          const { data, error } = await (await publicSupabase())
             .from("discord_guild_members")
             .select("discord_user_id,username,display_name,server_avatar_url,avatar_url")
             .eq("is_current_member", true)
@@ -2282,9 +2342,9 @@
     });
 
   </script>
-  <script type="module" src="/ranked/home.mjs?v=b28dc0ca071c"></script>
-  <script type="module" src="/home-leagues.js?v=ec5cc05eef17"></script>
-  <script type="module" src="/home-sections.mjs?v=fd6387c6eff0"></script>
+  <script type="module" src="/ranked/home.mjs?v=220c88e5f333"></script>
+  <script type="module" src="/home-leagues.js?v=cf0558b2b39f"></script>
+  <script type="module" src="/home-sections.mjs?v=7ad78bc714ef"></script>
   <script type="module" src="/site-topbar.js?v=b8c627700383"></script>
 </body>
 </html>

@@ -9,7 +9,10 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;650;750;850;900;950&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/site-theme.css?v=c005dcbc9ef1" />
   <link rel="stylesheet" href="/admin/tournament-results.css?v=08f8be74d0bb" />
-  <link rel="stylesheet" href="/admin/season-configuration.css?v=13613f06434b" />
+  <!-- Sizes the loading spinners; without it each draws as a large black shape while the editors load. -->
+  <link rel="stylesheet" href="/admin/dashboard-embed.css?v=e3aa6af21f67" />
+  <link rel="stylesheet" href="/admin/season-configuration.css?v=4de17768b3d7" />
+  <link rel="stylesheet" href="/admin/homepage.css?v=1451964ebf60" />
   <style>
     :root{ color-scheme:dark; }
     .admin-landing{ min-height:0; }
@@ -29,19 +32,29 @@
     .admin-tile-action{ align-self:end; color:var(--text-2); font-size:12px; font-weight:600; }
     .admin-tile:hover .admin-tile-action{ color:#fff; }
     .admin-landing .site-note{ margin:0 0 16px; max-width:75ch; }
-    /* Season configuration: its heading carries the save actions. */
+    /* Season configuration and the homepage layout sit side by side, each a single column; they stack
+       on a narrow screen. Each heading carries its actions. */
+    .admin-config-grid{
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));
+      align-items:start;
+      gap:24px 32px;
+      max-width:1100px;
+    }
+    .admin-config-column{ min-width:0; }
     .admin-section-head{
       display:flex;
       flex-wrap:wrap;
       align-items:center;
       justify-content:space-between;
       gap:8px 16px;
+      min-height:34px;
       margin:0 0 12px;
     }
     .admin-section-head .site-section-title{ margin:0; }
     .admin-seasons:has(#editorPanel[hidden]) .editor-head-actions{ visibility:hidden; }
-    .admin-seasons .editor-access-panel,
-    .admin-seasons .editor-access-panel.is-loading{ min-height:120px; padding:16px; background:none; }
+    .admin-config .editor-access-panel,
+    .admin-config .editor-access-panel.is-loading{ min-height:120px; padding:16px; background:none; }
   </style>
 </head>
 <body class="site-page admin-landing">
@@ -55,68 +68,96 @@
       </div>
     </header>
 
-    <section class="site-band admin-seasons" aria-labelledby="seasonConfigurationHeading">
-      <div class="admin-section-head">
-        <h2 class="site-section-title" id="seasonConfigurationHeading">Season configuration</h2>
-        <div class="editor-head-actions">
-          <span class="editor-dirty-count" id="configurationStatus" aria-live="polite">No unsaved changes</span>
-          <button class="editor-button editor-action-button" id="configurationResetBtn" type="button" aria-label="Reset changes" title="Reset changes" disabled>
-            <svg class="editor-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-            <span class="editor-button-label">Reset</span>
-          </button>
-          <button class="editor-button editor-action-button primary" id="configurationSaveBtn" type="submit" form="seasonConfigurationForm" aria-label="Save changes" title="Save changes" disabled>
-            <svg class="editor-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
-            <span class="editor-button-label">Save changes</span>
-          </button>
-        </div>
-      </div>
-
-      <div class="editor-access-panel is-loading" id="configurationAccessPanel" aria-live="polite">
-        <svg class="admin-loading-spinner" id="configurationAccessSpinner" viewBox="0 0 24 24" role="status" aria-label="Loading season configuration"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg>
-        <p class="editor-status" id="configurationAccessStatus" hidden></p>
-        <button class="editor-button primary" id="configurationLoginBtn" type="button" hidden>Sign in with Discord</button>
-      </div>
-
-      <div id="editorPanel" hidden>
-        <form class="season-configuration-form" id="seasonConfigurationForm">
-          <section class="site-panel season-configuration-row" data-league="ranked" aria-labelledby="rankedLeagueHeading">
-            <h3 class="site-panel-heading is-split season-configuration-name" id="rankedLeagueHeading">Ranked League</h3>
-            <div class="site-panel-body season-configuration-fields">
-              <label class="season-configuration-field">
-                <span class="site-field-label">NSS season</span>
-                <input class="site-input season-configuration-input" id="rankedLeagueSeason" name="rankedLeagueSeason" type="text" inputmode="numeric" autocomplete="off" aria-label="Current NSS Ranked League season" />
-              </label>
-              <label class="season-configuration-field">
-                <span class="site-field-label">NSSR season</span>
-                <input class="site-input season-configuration-input" id="nssrRankedLeagueSeason" name="nssrRankedLeagueSeason" type="text" inputmode="numeric" autocomplete="off" aria-label="Current NSSR Ranked League season" />
-              </label>
+    <section class="site-band admin-config" aria-label="Site configuration">
+      <div class="admin-config-grid">
+        <section class="admin-config-column admin-seasons" aria-labelledby="seasonConfigurationHeading">
+          <div class="admin-section-head">
+            <h2 class="site-section-title" id="seasonConfigurationHeading">Season configuration</h2>
+            <div class="editor-head-actions">
+              <span class="editor-dirty-count" id="configurationStatus" aria-live="polite">No unsaved changes</span>
+              <button class="editor-button editor-action-button" id="configurationResetBtn" type="button" aria-label="Reset changes" title="Reset changes" disabled>
+                <svg class="editor-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                <span class="editor-button-label">Reset</span>
+              </button>
+              <button class="editor-button editor-action-button primary" id="configurationSaveBtn" type="submit" form="seasonConfigurationForm" aria-label="Save changes" title="Save changes" disabled>
+                <svg class="editor-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+                <span class="editor-button-label">Save changes</span>
+              </button>
             </div>
-          </section>
+          </div>
 
-          <section class="site-panel season-configuration-row" data-league="pro" aria-labelledby="proLeagueHeading">
-            <h3 class="site-panel-heading is-split season-configuration-name" id="proLeagueHeading">Shotgun Pro League</h3>
-            <div class="site-panel-body season-configuration-fields">
-              <label class="season-configuration-field">
-                <span class="site-field-label">Season</span>
-                <input class="site-input season-configuration-input" id="shotgunProLeagueSeason" name="shotgunProLeagueSeason" type="text" inputmode="numeric" autocomplete="off" aria-label="Current Shotgun Pro League season" />
-              </label>
-              <label class="season-configuration-field">
-                <span class="site-field-label">Stage</span>
-                <input class="site-input season-configuration-input" id="shotgunProLeagueStage" name="shotgunProLeagueStage" type="text" inputmode="numeric" autocomplete="off" aria-label="Current Shotgun Pro League stage" />
-              </label>
-            </div>
-          </section>
+          <div class="editor-access-panel is-loading" id="configurationAccessPanel" aria-live="polite">
+            <svg class="admin-loading-spinner" id="configurationAccessSpinner" viewBox="0 0 24 24" role="status" aria-label="Loading season configuration"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg>
+            <p class="editor-status" id="configurationAccessStatus" hidden></p>
+            <button class="editor-button primary" id="configurationLoginBtn" type="button" hidden>Sign in with Discord</button>
+          </div>
 
-          <section class="site-panel season-configuration-row" data-league="super" aria-labelledby="superLeagueHeading">
-            <h3 class="site-panel-heading is-split season-configuration-name" id="superLeagueHeading">Super League</h3>
-            <div class="site-panel-body season-configuration-fields">
-              <label class="season-configuration-field">
-                <span class="site-field-label">Season</span>
-                <input class="site-input season-configuration-input" id="superLeagueSeason" name="superLeagueSeason" type="text" inputmode="numeric" autocomplete="off" aria-label="Current Super League season" />
-              </label>
+          <div id="editorPanel" hidden>
+            <form class="site-panel season-configuration-form" id="seasonConfigurationForm">
+              <div class="season-configuration-row" data-league="ranked" role="group" aria-labelledby="rankedLeagueHeading">
+                <h3 class="season-configuration-name" id="rankedLeagueHeading">Ranked League</h3>
+                <div class="season-configuration-fields">
+                  <label class="season-configuration-field">
+                    <span class="site-field-label">NSS season</span>
+                    <input class="site-input season-configuration-input" id="rankedLeagueSeason" name="rankedLeagueSeason" type="text" inputmode="numeric" autocomplete="off" aria-label="Current NSS Ranked League season" />
+                  </label>
+                  <label class="season-configuration-field">
+                    <span class="site-field-label">NSSR season</span>
+                    <input class="site-input season-configuration-input" id="nssrRankedLeagueSeason" name="nssrRankedLeagueSeason" type="text" inputmode="numeric" autocomplete="off" aria-label="Current NSSR Ranked League season" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="season-configuration-row" data-league="pro" role="group" aria-labelledby="proLeagueHeading">
+                <h3 class="season-configuration-name" id="proLeagueHeading">Shotgun Pro League</h3>
+                <div class="season-configuration-fields">
+                  <label class="season-configuration-field">
+                    <span class="site-field-label">Season</span>
+                    <input class="site-input season-configuration-input" id="shotgunProLeagueSeason" name="shotgunProLeagueSeason" type="text" inputmode="numeric" autocomplete="off" aria-label="Current Shotgun Pro League season" />
+                  </label>
+                  <label class="season-configuration-field">
+                    <span class="site-field-label">Stage</span>
+                    <input class="site-input season-configuration-input" id="shotgunProLeagueStage" name="shotgunProLeagueStage" type="text" inputmode="numeric" autocomplete="off" aria-label="Current Shotgun Pro League stage" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="season-configuration-row" data-league="super" role="group" aria-labelledby="superLeagueHeading">
+                <h3 class="season-configuration-name" id="superLeagueHeading">Super League</h3>
+                <div class="season-configuration-fields">
+                  <label class="season-configuration-field">
+                    <span class="site-field-label">Season</span>
+                    <input class="site-input season-configuration-input" id="superLeagueSeason" name="superLeagueSeason" type="text" inputmode="numeric" autocomplete="off" aria-label="Current Super League season" />
+                  </label>
+                </div>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="admin-config-column admin-homepage-layout" id="homepage" aria-labelledby="homepageSectionsHeading">
+          <div class="admin-section-head">
+            <h2 class="site-section-title" id="homepageSectionsHeading">Homepage layout</h2>
+            <div class="homepage-head-actions">
+              <span class="editor-dirty-count" id="homepageStatus" aria-live="polite"></span>
+              <a class="editor-button editor-action-button" href="/index.html" target="_blank" rel="noopener noreferrer">
+                <svg class="editor-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+                <span class="editor-button-label">Open homepage</span>
+              </a>
             </div>
-          </section>
-        </form>
+          </div>
+
+          <div class="editor-access-panel is-loading" id="homepageAccessPanel" aria-live="polite">
+            <svg class="admin-loading-spinner" id="homepageAccessSpinner" viewBox="0 0 24 24" role="status" aria-label="Loading homepage sections"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg>
+            <p class="editor-status" id="homepageAccessStatus" hidden></p>
+            <button class="editor-button primary" id="homepageLoginBtn" type="button" hidden>Sign in with Discord</button>
+          </div>
+
+          <div class="site-panel homepage-editor" id="homepageEditor" hidden>
+            <ol class="homepage-list" id="activeSections" data-list="active" aria-label="Shown on the homepage, top to bottom"></ol>
+            <ul class="homepage-list is-inactive" id="inactiveSections" data-list="inactive" aria-label="Not shown on the homepage"></ul>
+          </div>
+        </section>
       </div>
     </section>
 
@@ -133,7 +174,7 @@
   </main>
 
   <script type="module">
-    import { ADMIN_SECTIONS, RESULT_EVENTS, adminUrl } from "/admin/dashboard-core.mjs?v=20261209-homepage";
+    import { ADMIN_SECTIONS, RESULT_EVENTS, adminUrl } from "/admin/dashboard-core.mjs?v=c1b2188ec4b8";
 
     // Event colours match the site sidebar (site-theme.css tokens), with the dashboard colour as a fallback.
     const EVENT_THEME = {
@@ -175,5 +216,6 @@
     })));
   </script>
   <script type="module" src="/admin/season-configuration.js?v=20261208-dashboard-seasons"></script>
+  <script type="module" src="/admin/homepage.js?v=e392e99398f5"></script>
 </body>
 </html>

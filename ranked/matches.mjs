@@ -1,7 +1,7 @@
 import { getJson, matchPlayers, scoreLabel } from "../home-leagues-data.mjs?v=7524437d6757";
 import { matchAge, matchPage } from "./data.mjs?v=b1a07f7415ea";
-import { applyServerAvatars, serverAvatars } from "./avatars.mjs?v=59d32a52f0ac";
-import { avatarAttrs, escapeHtml, playerProfileHref } from "./table.mjs?v=c8e3e06aee57";
+import { applyServerAvatars, serverAvatars } from "./avatars.mjs?v=3206f7283294";
+import { avatarAttrs, escapeHtml, playerProfileHref } from "./table.mjs?v=33558aa9a016";
 
 const COURSES = { "18-hole": "18-hole Match", "9-hole": "9-hole Match" };
 

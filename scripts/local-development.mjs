@@ -361,6 +361,9 @@ async function relaySheetRead(request, response, enabled) {
 }
 
 function injectLocalConfig(html, status) {
+  // The homepage preconnects before its modules run. Point that hint at the preview's API too.
+  html = html.replace(`rel="preconnect" href="https://${productionSupabaseHost}"`,
+    `rel="preconnect" href="${new URL(status.API_URL).origin}"`);
   const script = `<script>${browserConfig(status)}</script>`;
   return /<head(?:\s[^>]*)?>/i.test(html)
     ? html.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}\n${script}`)

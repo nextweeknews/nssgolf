@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { getDivisionRankHighlight, applyRowHighlights } from "../superleague/standings.mjs";
+import { getDivisionRankHighlight, applyRowHighlights, hasDivisionMovement, superLeagueLegendHtml } from "../superleague/standings.mjs";
 
 const pagePath = new URL("../superleague/index.html", import.meta.url);
 
@@ -79,4 +79,16 @@ test("tied standings remain neutral across different movement outcomes", () => {
   assert.deepEqual(rows.map(row => row.highlightClass), ["row-highlight-green","row-highlight-green","",""]);
   assert.equal(getDivisionRankHighlight("Division 1", 7, 6), "row-highlight-orange");
   assert.equal(getDivisionRankHighlight("Division 1", 7, 7), "");
+});
+
+test("Season 3 standings mark only the Division 1 playoff places", () => {
+  assert.equal(hasDivisionMovement(3), false);
+  assert.equal(hasDivisionMovement(4), true);
+  assert.deepEqual([1, 4, 5, 7, 8].map(position => getDivisionRankHighlight("Division 1", position, 3)),
+    ["row-highlight-gold", "row-highlight-gold", "", "", ""]);
+  assert.deepEqual([1, 3, 7, 8].map(position => getDivisionRankHighlight("Division 2", position, 3)), ["", "", "", ""]);
+  assert.equal(getDivisionRankHighlight("Division 3", 8, 4), "row-highlight-red");
+  const legend = superLeagueLegendHtml({ showMovement: false });
+  assert.match(legend, /D1 Playoffs/);
+  assert.doesNotMatch(legend, /Moves up division/);
 });

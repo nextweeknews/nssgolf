@@ -2,12 +2,12 @@
 // bands are in the page; each tournament shown gets a band here with a summary of its latest published
 // edition: the last rounds of its bracket, its groups before the bracket starts, or the top of its
 // leaderboard. The full page has everything else.
-import { escapeHtml } from "./ranked/table.mjs?v=c8e3e06aee57";
+import { escapeHtml } from "./ranked/table.mjs?v=33558aa9a016";
 import { tournamentEditionUrl } from "./tournament-edition-url.mjs";
 import { readPublishedEditions, readTournamentEdition } from "./tournament-results.mjs";
 import { homepageSection } from "./homepage-sections.mjs";
 import { noptationalLeaders, noptationalRows } from "./noptational-results.mjs";
-import { loadHomepageSections, readSavedHomepageSections } from "./homepage-configuration.mjs";
+import { loadHomepageSections, readSavedHomepageSections } from "./homepage-configuration.mjs?v=42bab837999f";
 
 const LEAGUE_BANDS = { ranked:"ranked-league", proleague:"shotgun-pro-league", superleague:"super-league" };
 const bandId = key => LEAGUE_BANDS[key] || `tournament-${key}`;
@@ -107,7 +107,7 @@ function bracketHtml(rounds) {
 }
 
 function leaderboardHtml(leaders, label) {
-  return `<div class="league-panel tournament-leaderboard"><table class="super-table" aria-label="${escapeHtml(label)} leaderboard"><thead><tr><th class="super-rank" scope="col">Pos</th><th class="super-player" scope="col">Player</th><th scope="col">Rounds</th><th scope="col">Total</th></tr></thead><tbody>${leaders.map(row => `<tr><td class="super-rank">${escapeHtml(row.rank ?? "")}</td><td class="super-player"><span class="tournament-player-name">${escapeHtml(row.name)}</span></td><td>${escapeHtml(row.rounds)}</td><td class="tournament-total">${escapeHtml(totalText(row.total, row.rounds))}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="league-panel tournament-leaderboard"><table class="super-table" aria-label="${escapeHtml(label)} leaderboard"><thead><tr><th class="super-rank" scope="col">Pos</th><th class="super-player" scope="col">Player</th><th scope="col">Rounds</th><th scope="col">Total</th></tr></thead><tbody>${leaders.map(row => `<tr${row.rank === "Cut" ? ' class="is-cut"' : ""}><td class="super-rank">${escapeHtml(row.rank ?? "")}</td><td class="super-player"><span class="tournament-player-name">${escapeHtml(row.name)}</span></td><td>${escapeHtml(row.rounds)}</td><td class="tournament-total">${escapeHtml(totalText(row.total, row.rounds))}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
 function groupsHtml(groups) {

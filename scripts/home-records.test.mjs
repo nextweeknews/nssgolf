@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { NSS_RECORD_GROUPS, loadNssRecords, nssRecords, nssrRecords, recordsHtml, recordsSkeleton, scoreFromRoleName } from "../home-records.mjs";
+import { NSS_RECORD_GROUPS, loadNssRecords, nssRecords, nssrRecords, recordsHtml, recordsSkeleton, scoreFromRoleName, whenShown } from "../home-records.mjs";
 
 test("record scores are read from Discord role names", () => {
   assert.equal(scoreFromRoleName("Record Holder (18 Holes -32)"), -32);
@@ -117,12 +117,12 @@ test("records render a centred score heading over linked, escaped holders with a
     { category: "Global", score: 70, holders: [{ discord_user_id: "x", username: "nolink" }, { discord_user_id: "12" }] },
   ]);
   assert.match(html, /<h4 class="home-record-heading" id="home-record-resort-18-hole"><span class="home-record-category">18-Hole<\/span><span class="home-record-score" aria-label="minus 31">-31<\/span><\/h4>/);
-  assert.match(html, /<a class="home-record-holder" href="\/player\.html\?id=11"><img class="home-record-avatar" src="https:\/\/cdn\/s\.png" data-fallbacks="https:\/\/cdn\/a\.png \/logos\/golf\.png"[^>]*><span class="home-record-name">A &lt;b&gt;<\/span><\/a>/);
+  assert.match(html, /<a class="home-record-holder" href="\/player\.html\?id=11"><img class="home-record-avatar" src="https:\/\/cdn\/s\.png" data-fallbacks="https:\/\/cdn\/a\.png \/logos\/golf-small\.png"[^>]*><span class="home-record-name">A &lt;b&gt;<\/span><\/a>/);
   assert.match(html, /No current holder\./);
   assert.match(html, /70<span class="home-record-unit">pts<\/span>/);
   assert.match(html, /aria-label="70 points"/);
   assert.match(html, /aria-label="2 record holders"/);
-  assert.match(html, /<span class="home-record-holder"><img class="home-record-avatar" src="\/logos\/golf\.png"[^>]*><span class="home-record-name">nolink<\/span><\/span>/);
+  assert.match(html, /<span class="home-record-holder"><img class="home-record-avatar" src="\/logos\/golf-small\.png"[^>]*><span class="home-record-name">nolink<\/span><\/span>/);
   assert.match(html, /<span class="home-record-name">Player<\/span>/);
   assert.equal((recordsSkeleton().match(/home-record is-loading/g) || []).length, 3);
 });
@@ -134,4 +134,64 @@ test("the homepage rail shows NSSR records above NSS Golf records and no longer 
   assert.ok(resort > 0 && nss > resort);
   assert.match(page, /import \{ showHomeRecords \} from "\/home-records\.mjs\?v=[0-9a-f]{12}"/);
   assert.doesNotMatch(page, /homeGpiList|internal_ranked_gpi_runs|records-summary-table/);
+});
+
+test("NSS record holders are read in parallel batches, not one batch after another", async () => {
+  const best = NSS_RECORD_GROUPS[0].roleIds[0];
+  const assignments = Array.from({ length: 200 }, (_, id) => ({ role_id: best, discord_user_id: String(id) }));
+  let pending = 0, peak = 0;
+  const client = { from(table) {
+    let rows = [];
+    let batch = false;
+    const query = {
+      select() { return query; }, order() { return query; }, eq() { return query; },
+      in(column, ids) {
+        if (table === "discord_roles") rows = [{ role_id: best, name: "-32" }];
+        if (table === "discord_guild_members") { batch = true; rows = ids.map(discord_user_id => ({ discord_user_id })); }
+        return query;
+      },
+      range(start, end) { rows = assignments.slice(start, end + 1); return query; },
+      then(ok, fail) {
+        if (!batch) return Promise.resolve({ data: rows, error: null }).then(ok, fail);
+        peak = Math.max(peak, ++pending);
+        return new Promise(resolve => setTimeout(resolve, 5)).then(() => { pending--; return { data: rows, error: null }; }).then(ok, fail);
+      },
+    };
+    return query;
+  }};
+  const [record] = await loadNssRecords(client);
+  assert.equal(record.holders.length, 200);
+  assert.equal(peak, 3);
+});
+
+test("the records rail waits until it is shown, or the page has loaded, before it reads", () => {
+  const observed = [];
+  let callback, idle, onLoad;
+  const view = {
+    document: { readyState: "interactive" },
+    IntersectionObserver: class { constructor(run) { callback = run; } observe(element) { observed.push(element); } disconnect() { observed.length = 0; } },
+    addEventListener(type, run) { assert.equal(type, "load"); onLoad = run; },
+    requestIdleCallback(run) { idle = run; },
+  };
+  let starts = 0;
+  whenShown("rail", () => starts++, view);
+  assert.deepEqual(observed, ["rail"]);
+  callback([{ isIntersecting: false }]);
+  assert.equal(starts, 0);
+  callback([{ isIntersecting: true }]);
+  assert.equal(starts, 1);
+  onLoad();
+  idle();
+  assert.equal(starts, 1, "a rail already shown is not read again");
+
+  let hiddenStarts = 0;
+  whenShown("hidden rail", () => hiddenStarts++, view);
+  onLoad();
+  assert.equal(hiddenStarts, 0);
+  idle();
+  assert.equal(hiddenStarts, 1);
+
+  let immediate = 0;
+  whenShown("rail", () => immediate++, {});
+  assert.equal(immediate, 1, "without IntersectionObserver the records load at once");
 });

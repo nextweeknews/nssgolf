@@ -201,6 +201,15 @@ export function describeAdminAction(log){
     };
   }
   const count = actionLogCellCount(log);
+  if(log?.source === "homepage"){
+    return {
+      eventLabel:text(log.event_display_name) || "Homepage",
+      countLabel:changes.some(change => change.range === "homepage-configuration:super-league-playoffs") ? "Layout changed" : "Order changed",
+      summary:"",
+      changeRows:changes.flatMap(actionLogChangeRows),
+      hiddenChanges:0,
+    };
+  }
   return {
     eventLabel:text(log?.event_display_name) || text(log?.event_key) || "Unknown event",
     countLabel:`${count} ${count === 1 ? "cell" : "cells"} updated`,
