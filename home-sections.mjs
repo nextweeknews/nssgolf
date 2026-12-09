@@ -1,13 +1,17 @@
 // The homepage's sections in the order an admin set (public.homepage_configuration). The three league
 // bands are in the page; each tournament shown gets a band here with a summary of its latest published
 // edition: the last rounds of its bracket, its groups before the bracket starts, or the top of its
-// leaderboard. The full page has everything else.
+// leaderboard. The World Cup shows the stage an admin chose, its group tables or its whole bracket, drawn
+// as the World Cup page draws them. The full page has everything else.
 import { escapeHtml } from "./ranked/table.mjs?v=33558aa9a016";
 import { tournamentEditionUrl } from "./tournament-edition-url.mjs";
 import { readPublishedEditions, readTournamentEdition } from "./tournament-results.mjs";
 import { homepageSection } from "./homepage-sections.mjs";
 import { noptationalLeaders, noptationalRows } from "./noptational-results.mjs";
-import { loadHomepageSections, readSavedHomepageSections } from "./homepage-configuration.mjs?v=42bab837999f";
+import { loadHomepageConfiguration, loadHomepageSections, readSavedHomepageSections } from "./homepage-configuration.mjs?v=5a5dad953a1b";
+// The same specifier as the inline script in index.html, so the page loads one copy of the module.
+import { readPublishedWorldCup } from "./published-worldcup.mjs?v=206cbd9712d8";
+import { worldCupBracketHtml, worldCupChampion, worldCupGroupTableHtml, worldCupQualifiedTeamKeys, worldCupTeamLabelHtml } from "./worldcup-stages.mjs?v=303b542c5b33";
 
 const LEAGUE_BANDS = { ranked:"ranked-league", proleague:"shotgun-pro-league", superleague:"super-league" };
 const bandId = key => LEAGUE_BANDS[key] || `tournament-${key}`;
@@ -128,6 +132,46 @@ export function tournamentSummaryHtml(data, label, key = "") {
   return '<p class="league-unavailable">Results will appear here once play begins.</p>';
 }
 
+// ----- The World Cup -----
+
+// The stage the World Cup section shows: the one an admin chose, or the other one when the edition has
+// none of it; "" when it has neither.
+export function worldCupShownStage(data, stage) {
+  const has = { groups: Boolean(data?.groups?.length), bracket: Boolean(data?.bracket?.length) };
+  if (has[stage]) return stage;
+  return has.groups ? "groups" : has.bracket ? "bracket" : "";
+}
+
+// The bracket's cards are shorter than on the World Cup page, so the whole bracket fits the band.
+const HOME_BRACKET_SPACING = Object.freeze({ matchHeight: 48, gap: 4 });
+
+// The World Cup section's body: every group's table, or the knockout bracket under its champion.
+export function worldCupSummaryHtml(data, stage) {
+  const shown = worldCupShownStage(data, stage);
+  if (shown === "groups") {
+    const qualified = worldCupQualifiedTeamKeys(data);
+    const groups = data.groups.slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    return `<div class="wc-home-groups">${groups.map(group => worldCupGroupTableHtml(group, qualified, { tableClass: "super-table", titleTag: "h3" })).join("")}</div>`;
+  }
+  if (shown === "bracket") {
+    const champion = worldCupChampion(data);
+    return `${champion ? `<p class="tournament-champion"><span class="tournament-champion-label">Champion</span><span class="tournament-champion-name">${worldCupTeamLabelHtml(champion)}</span></p>` : ""}<div class="wc-home-bracket">${worldCupBracketHtml(data, HOME_BRACKET_SPACING)}</div>`;
+  }
+  return '<p class="league-unavailable">Results will appear here once play begins.</p>';
+}
+
+const WORLD_CUP_STAGES = { groups: { label: "Group stage", tab: "group" }, bracket: { label: "Bracket stage", tab: "bracket" } };
+
+async function fillWorldCupBand(band, edition, label) {
+  const section = homepageSection("worldcup");
+  const [data, configuration] = await Promise.all([readPublishedWorldCup(edition), loadHomepageConfiguration()]);
+  const stage = WORLD_CUP_STAGES[worldCupShownStage(data, configuration.worldCupStage)];
+  band.querySelector(".tournament-edition").textContent = stage ? `${label} · ${stage.label}` : label;
+  // Full results opens the World Cup page at the stage shown here.
+  if (stage) band.querySelector(".league-more").href = `${tournamentEditionUrl(section.publicPath, edition)}&tab=${stage.tab}`;
+  band.querySelector(".tournament-summary").innerHTML = worldCupSummaryHtml(data, configuration.worldCupStage);
+}
+
 // ----- Bands -----
 
 function tournamentBand(key) {
@@ -157,6 +201,7 @@ async function fillTournamentBand(band, key) {
     band.querySelector(".tournament-edition").textContent = edition;
     const data = await readTournamentEdition(key, edition);
     band.querySelector(".tournament-edition").textContent = data?.edition?.label || edition;
+    if (key === "worldcup") { await fillWorldCupBand(band, edition, data?.edition?.label || edition); return; }
     summary.innerHTML = tournamentSummaryHtml(data, section.label, key);
   } catch {
     more.href = resultsUrl;

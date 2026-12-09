@@ -57,7 +57,7 @@ function updateActions(){
   saveButton.disabled = saving || count === 0;
   resetButton.disabled = saving || count === 0;
   Object.values(inputs).forEach((input) => { input.disabled = saving; });
-  status.textContent = count ? `${count} unsaved ${count === 1 ? "change" : "changes"}` : "No unsaved changes";
+  status.textContent = count ? `${count} unsaved ${count === 1 ? "change" : "changes"}` : "";
   status.className = `editor-dirty-count${count ? " has-changes" : ""}`;
 }
 

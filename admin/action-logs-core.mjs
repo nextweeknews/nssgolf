@@ -89,6 +89,7 @@ const RESULTS_ACTION_LABELS = Object.freeze({
   entry_withdrawal:"Withdrawal",
   entry_standings:"Standings",
   match_team:"Bracket team",
+  match_player:"Playoff player",
   stage_entry_added:"Player added",
   edition_status:"Status",
   edition_completion:"Completion",
@@ -204,7 +205,8 @@ export function describeAdminAction(log){
   if(log?.source === "homepage"){
     return {
       eventLabel:text(log.event_display_name) || "Homepage",
-      countLabel:changes.some(change => change.range === "homepage-configuration:super-league-playoffs") ? "Layout changed" : "Order changed",
+      // The order alone is "Order changed"; the playoffs or the World Cup stage make it a layout change.
+      countLabel:changes.some(change => change.range !== "homepage-configuration:sections") ? "Layout changed" : "Order changed",
       summary:"",
       changeRows:changes.flatMap(actionLogChangeRows),
       hiddenChanges:0,

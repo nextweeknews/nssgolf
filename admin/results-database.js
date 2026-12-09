@@ -58,6 +58,7 @@ import {
   newPlayerSaves,
   newPlayerId,
   joinNames,
+  playerSlotOptions,
   teamSlotLocked,
   teamSlotOptions,
   worldCupRosterTeams,
@@ -66,8 +67,8 @@ import {
   nextWorldCupTeamName,
   nextWorldCupYear,
   sortWorldCupCountries,
-} from "/admin/results-database-core.mjs?v=56bbccd16f2e";
-import { WORLD_CUP_COUNTRIES, worldCupFlagCodeForTeam } from "/worldcup-data.js?v=20261209-worldcup-2026";
+} from "/admin/results-database-core.mjs?v=c46597ca1404";
+import { WORLD_CUP_COUNTRIES, worldCupFlagCodeForTeam } from "/worldcup-data.js?v=f7b7a4ed5b89";
 
 const supabase = createBrowserSupabaseClient();
 const embedded = new URL(globalThis.location.href).searchParams.get("embed") === "1";
@@ -252,6 +253,20 @@ function canEdit(){
 // The development views of production (`dev:live`, `dev:owner`) render exactly as production
 // does. Their relay refuses every write, so a change there fails with the relay's error.
 
+let savedNotice = false;
+let savedNoticeTimer = 0;
+
+// Shows "Changes saved" beside Save for a moment after a save succeeds.
+function showSavedNotice(){
+  globalThis.clearTimeout(savedNoticeTimer);
+  savedNotice = true;
+  updateActions();
+  savedNoticeTimer = globalThis.setTimeout(() => {
+    savedNotice = false;
+    updateActions();
+  }, 3000);
+}
+
 function updateActions(){
   const count = dirtyCount();
   tables.inert = state.busy;
@@ -263,8 +278,10 @@ function updateActions(){
   // Tables are rebuilt during the reload that follows a save, while still busy.
   document.querySelectorAll("button[data-entry-id], button[data-add-player], button[data-add-game], button[data-import-teams], button[data-player-menu], button[data-team-menu]")
     .forEach((button) => { button.disabled = state.busy || !canEdit(); });
-  dirtyCountLabel.textContent = count ? `${count} unsaved ${count === 1 ? "change" : "changes"}` : "No unsaved changes";
-  dirtyCountLabel.className = `editor-dirty-count${count ? " has-changes" : ""}`;
+  // Blank unless there is something to say: the unsaved changes, or a save that just succeeded.
+  if(count) savedNotice = false;
+  dirtyCountLabel.textContent = count ? `${count} unsaved ${count === 1 ? "change" : "changes"}` : savedNotice ? "Changes saved" : "";
+  dirtyCountLabel.className = `editor-dirty-count${count ? " has-changes" : savedNotice ? " success" : ""}`;
 }
 
 function syncRoute(){
@@ -461,28 +478,99 @@ function cellError(value){
   return parseResultCell(value, { allowText:state.model.scoring !== "games" }).error ?? "";
 }
 
-function outcomeSelect(row, edit){
-  const select = element("select", { className:"editor-select", attrs:{ "aria-label":`Outcome, ${row.aName} v ${row.bName}` } });
-  const outcome = edit?.outcome ?? row.outcome;
-  const current = outcome === "forfeit" ? `forfeit-${edit?.forfeitSide ?? row.forfeitSide}` : outcome;
+// A match's outcome and winner override, chosen from the row's options menu.
+// The menu button holds the row's current choice (its draft, else what is
+// saved) for readMatchRow, as the selects they replace did.
+function outcomeChoices(row){
   const choices = [["normal", "Normal"], ["void", "Void"]];
   // A round robin scored by games voids a withdrawn player's matches; it has no forfeits to record.
   if(state.model.scoring !== "games" || state.model.isBracket || row.outcome === "forfeit"){
     choices.splice(1, 0, ["forfeit-a", `Forfeit: ${row.aName}`], ["forfeit-b", `Forfeit: ${row.bName}`]);
   }
-  select.replaceChildren(...choices.map(([value, label]) => option(value, label, value === current)));
-  select.dataset.field = "outcome";
-  select.disabled = !row.editable;
-  return select;
+  return choices;
 }
 
-function overrideSelect(row, edit){
-  const select = element("select", { className:"editor-select", attrs:{ "aria-label":`Winner override, ${row.aName} v ${row.bName}` } });
-  const current = edit?.winnerOverride ?? row.winnerOverride;
-  select.replaceChildren(option("", "No override", current === ""), option("a", row.aName, current === "a"), option("b", row.bName, current === "b"));
-  select.dataset.field = "override";
-  select.disabled = !row.editable;
-  return select;
+function overrideChoices(row){
+  return [["", "No override"], ["a", row.aName], ["b", row.bName]];
+}
+
+function matchOptionValues(row, edit){
+  const outcome = edit?.outcome ?? row.outcome;
+  return {
+    outcome:outcome === "forfeit" ? `forfeit-${edit?.forfeitSide ?? row.forfeitSide}` : outcome,
+    override:edit?.winnerOverride ?? row.winnerOverride,
+  };
+}
+
+// What the menu has set that the Result column does not already say: an
+// unsaved outcome, and any winner override.
+function matchOptionNotes(row, { outcome, override }){
+  const notes = [];
+  const saved = matchOptionValues(row, null);
+  if(outcome !== saved.outcome){
+    const label = outcomeChoices(row).find(([value]) => value === outcome)?.[1] ?? outcome;
+    notes.push(`Outcome on save: ${label}`);
+  }
+  if(override) notes.push(`Winner override: ${override === "a" ? row.aName : row.bName}`);
+  return notes.map((text) => element("span", { className:"results-db-option-note", text }));
+}
+
+function matchOptionsCell(row, edit, showOverride){
+  const values = matchOptionValues(row, edit);
+  const button = element("button", {
+    className:"results-db-menu-button",
+    attrs:{
+      type:"button",
+      "aria-label":`${showOverride ? "Outcome and winner override" : "Outcome"}, ${row.aName} v ${row.bName}`,
+      "aria-haspopup":"menu",
+      "aria-expanded":"false",
+      title:showOverride ? "Outcome and winner override" : "Outcome",
+    },
+  }, [lucideIcon("ellipsis", "results-db-menu-icon")]);
+  button.dataset.matchMenu = String(row.id);
+  button.dataset.outcome = values.outcome;
+  if(showOverride) button.dataset.override = values.override;
+  button.disabled = !row.editable;
+  return element("td", { className:"results-db-options-cell" }, [button]);
+}
+
+function matchMenuItems(button, row){
+  const choice = (field, value, label) => {
+    const checked = button.dataset[field] === value;
+    const item = element("button", {
+      className:"results-db-menu-item results-db-menu-choice",
+      attrs:{ type:"button", role:"menuitemradio", "aria-checked":checked ? "true" : "false" },
+    }, [lucideIcon("check", `results-db-menu-check${checked ? "" : " is-hidden"}`), element("span", { text:label })]);
+    item.addEventListener("click", () => {
+      closePlayerMenu({ focus:true });
+      if(checked) return;
+      button.dataset[field] = value;
+      const tr = button.closest("tr[data-match-id]");
+      tr?.querySelector(".results-db-option-notes")?.replaceChildren(...matchOptionNotes(row, {
+        outcome:button.dataset.outcome,
+        override:button.dataset.override ?? "",
+      }));
+      // The same path a typed score takes: the row's draft is read back from it.
+      button.dispatchEvent(new Event("input", { bubbles:true }));
+    });
+    return item;
+  };
+  const items = [
+    element("p", { className:"results-db-menu-heading", text:"Outcome" }),
+    ...outcomeChoices(row).map(([value, label]) => choice("outcome", value, label)),
+  ];
+  if("override" in button.dataset){
+    items.push(
+      element("p", { className:"results-db-menu-heading", text:"Winner override" }),
+      ...overrideChoices(row).map(([value, label]) => choice("override", value, label)),
+    );
+  }
+  return items;
+}
+
+function openMatchMenu(button){
+  const row = matchRows(state.model).find((candidate) => candidate.id === Number(button.dataset.matchMenu));
+  if(row) showMenu(button, `Options for ${row.aName} v ${row.bName}`, () => matchMenuItems(button, row));
 }
 
 function standingsTable(group, model){
@@ -555,7 +643,7 @@ function renderMatches(extraGames){
   const showScore = model.scoring !== "games";
   const showOverride = model.isBracket || showScore;
   const gameHeads = () => model.columns.map((column) => element("th", { text:column.label }));
-  const columnCount = model.columns.length * 2 + (showScore ? 2 : 0) + 5 + (showOverride ? 1 : 0);
+  const columnCount = model.columns.length * 2 + (showScore ? 2 : 0) + 5;
   const sections = model.groups.map((group) => {
     const parts = [element("h2", { className:"results-db-group-title", text:group.label })];
     if(group.players.length && (model.typedStandings || model.scoring === "games")) parts.push(standingsTable(group, model));
@@ -570,8 +658,7 @@ function renderMatches(extraGames){
         ...gameHeads(),
         element("th", { text:"Player" }),
         element("th", { text:"Result" }),
-        element("th", { text:"Outcome" }),
-        showOverride ? element("th", { text:"Winner override" }) : null,
+        element("th", { className:"results-db-options-cell" }, [element("span", { className:"results-db-sr-only", text:"Options" })]),
       ].filter(Boolean));
       const body = element("tbody");
       group.sections.forEach((section) => {
@@ -644,30 +731,44 @@ function matchRow(row, model, { showScore, showOverride }){
   tr.append(...gameCells("b", row.bName));
   tr.append(matchSideCell(row, "b", "editor-player-cell results-db-side-b"));
   const chipClass = row.status === "played" ? "is-played" : `is-${row.status}`;
+  const options = matchOptionValues(row, edit);
   tr.append(element("td", { className:"results-db-result" }, [
     element("span", { className:`results-db-chip ${chipClass}`, text:matchResultLabel(row, model) }),
+    element("span", { className:"results-db-option-notes" }, matchOptionNotes(row, {
+      outcome:options.outcome,
+      override:showOverride ? options.override : "",
+    })),
     error ? element("span", { className:"results-db-row-error", text:error }) : null,
     error && edit ? element("button", { className:"editor-button", text:"Discard draft", attrs:{ type:"button", "data-discard-match":row.id } }) : null,
   ]));
-  tr.append(element("td", {}, [outcomeSelect(row, edit)]));
-  if(showOverride) tr.append(element("td", {}, [overrideSelect(row, edit)]));
+  tr.append(matchOptionsCell(row, edit, showOverride));
   return tr;
 }
 
 // A side's name, or for an open bracket slot (a 2026 World Cup wildcard) a
-// choice of team that saves at once.
+// choice of team, or for a Super League playoff place a choice of player, that
+// saves at once.
 function matchSideCell(row, side, className){
   const name = side === "a" ? row.aName : row.bName;
   const slot = row.slots?.[side];
   if(!slot) return element("td", { className }, [entrantNameLabel(name, side === "a" ? row.aPlayerEntrantId : row.bPlayerEntrantId)]);
   const select = element("select", {
     className:"editor-select results-db-slot-select",
-    attrs:{ "aria-label":`${slot.label || "Open slot"}, team in match ${row.matchKey}` },
+    attrs:{ "aria-label":`${slot.label || "Open slot"}, ${slot.player ? "player" : "team"} in match ${row.matchKey}` },
   });
-  select.replaceChildren(
-    option("", slot.label ? `${slot.label} (open)` : "TBD", !slot.teamId),
-    ...teamSlotOptions(state.payload, state.model, row, side).map((team) => option(String(team.id), team.name, team.id === slot.teamId)),
-  );
+  if(slot.player){
+    const groups = new Map();
+    for(const player of playerSlotOptions(state.payload, state.model, row, side)){
+      if(!groups.has(player.groupLabel)) groups.set(player.groupLabel, element("optgroup", { attrs:{ label:player.groupLabel } }));
+      groups.get(player.groupLabel).append(option(String(player.id), identityName(player.id) || player.name, player.id === slot.entrantId));
+    }
+    select.replaceChildren(option("", slot.label || "TBD", !slot.entrantId), ...groups.values());
+  }else{
+    select.replaceChildren(
+      option("", slot.label ? `${slot.label} (open)` : "TBD", !slot.teamId),
+      ...teamSlotOptions(state.payload, state.model, row, side).map((team) => option(String(team.id), team.name, team.id === slot.teamId)),
+    );
+  }
   select.dataset.slotMatch = String(row.id);
   select.dataset.slotSide = side;
   select.disabled = teamSlotLocked(row) || !canEdit();
@@ -680,6 +781,10 @@ function setMatchTeam(select){
   const side = select.dataset.slotSide;
   const slot = row?.slots?.[side];
   if(!row || !slot || !canEdit() || state.busy) return;
+  if(slot.player){
+    setMatchPlayer(select, row, side, slot);
+    return;
+  }
   const teamId = select.value ? Number(select.value) : null;
   const team = teamId ? state.payload?.teams?.find((candidate) => candidate.id === teamId) : null;
   // The choice shows the saved team until the change is saved.
@@ -699,15 +804,39 @@ function setMatchTeam(select){
   });
 }
 
+// Puts the chosen player into a Super League playoff place, or empties it. The
+// final and 3rd place follow from the semi-final results.
+function setMatchPlayer(select, row, side, slot){
+  const entrantId = select.value ? Number(select.value) : null;
+  const player = entrantId ? playerSlotOptions(state.payload, state.model, row, side).find((candidate) => candidate.id === entrantId) : null;
+  // The choice shows the saved player until the change is saved.
+  select.value = slot.entrantId ? String(slot.entrantId) : "";
+  if(entrantId === slot.entrantId || (entrantId && !player)) return;
+  if(dirtyCount()){
+    setMessage("Save or cancel your unsaved changes first.", "error");
+    return;
+  }
+  const playerName = player ? identityName(player.id) || player.name : "";
+  const place = `match ${row.matchKey}`;
+  if(state.notice && !confirmChange(player ? `Put ${playerName} into ${place}?` : `Empty this side of ${place}?`)) return;
+  void runAction("Saving playoff player", async () => {
+    await rpc("results_admin_set_match_player", {
+      p_match_id:row.id, p_expected_version:row.version, p_side:side, p_entrant_id:entrantId,
+    });
+    return player ? `${playerName} placed in ${place}. Logged.` : `This side of ${place} is open again. Logged.`;
+  });
+}
+
 function readMatchRow(tr, row){
   const text = { score:{ ...row.score }, cells:{ a:{}, b:{} } };
   tr.querySelectorAll("input[data-part]").forEach((input) => {
     if(input.dataset.part === "score") text.score[input.dataset.side] = input.value;
     else text.cells[input.dataset.side][input.dataset.gameKey] = input.value;
   });
-  const outcomeValue = tr.querySelector('select[data-field="outcome"]')?.value ?? row.outcome;
+  const options = tr.querySelector("button[data-match-menu]")?.dataset ?? {};
+  const outcomeValue = options.outcome ?? row.outcome;
   const [outcome, forfeitSide = ""] = outcomeValue.split("-");
-  const winnerOverride = tr.querySelector('select[data-field="override"]')?.value ?? row.winnerOverride;
+  const winnerOverride = options.override ?? row.winnerOverride;
   return { text, outcome, forfeitSide, winnerOverride };
 }
 
@@ -1508,6 +1637,7 @@ async function save(){
     }else{
       setMessage(result.note && !result.saved ? `${result.note} Logged.`
         : `${result.note ? `${result.note} ` : ""}${result.saved} ${result.noun[result.saved === 1 ? 0 : 1]} saved and logged.`, "success");
+      showSavedNotice();
     }
   }catch(error){
     // A batch that failed wrote nothing; earlier batches did. Reload either way,
@@ -3102,8 +3232,6 @@ tables.addEventListener("change", (event) => {
     setMatchTeam(event.target);
     return;
   }
-  if(!event.target.matches("select[data-field]")) return;
-  event.target.dispatchEvent(new Event("input", { bubbles:true }));
 });
 tables.addEventListener("keydown", (event) => {
   if(event.target.id !== "resultsAddPlayerName" || event.key !== "Enter") return;
@@ -3126,6 +3254,11 @@ tables.addEventListener("click", (event) => {
   const teamMenu = event.target.closest("button[data-team-menu]");
   if(teamMenu){
     openTeamMenu(teamMenu);
+    return;
+  }
+  const matchMenu = event.target.closest("button[data-match-menu]");
+  if(matchMenu){
+    openMatchMenu(matchMenu);
     return;
   }
   if(event.target.closest("button[data-default-view]")){

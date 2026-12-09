@@ -169,6 +169,21 @@ test("announces unsaved changes in the active results editor", async () => {
   assert.match(html, /id="resultsDirtyCount" aria-live="polite"/);
 });
 
+test("the change label beside Cancel and Save is blank until there are changes or a save succeeds", async () => {
+  const read = (file) => readFile(new URL(file, import.meta.url), "utf8");
+  const [resultsPage, resultsScript, landing, seasonScript] = await Promise.all([
+    read("./results-database.html"), read("./results-database.js"), read("./landing.html"), read("./season-configuration.js"),
+  ]);
+  for(const source of [resultsPage, resultsScript, landing, seasonScript]){
+    assert.doesNotMatch(source, /No unsaved changes/);
+  }
+  assert.match(resultsPage, /id="resultsDirtyCount" aria-live="polite"><\/span>/);
+  assert.match(landing, /id="configurationStatus" aria-live="polite"><\/span>/);
+  // The Results Editor says "Changes saved" for a moment after a save that wrote everything.
+  assert.match(resultsScript, /: savedNotice \? "Changes saved" : "";/);
+  assert.match(resultsScript, /saved and logged\.`, "success"\);\n      showSavedNotice\(\);/);
+});
+
 test("refreshes formula-backed values after a successful save", async () => {
   const script = await readFile(new URL("./tournament-results.js", import.meta.url), "utf8");
 

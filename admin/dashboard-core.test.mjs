@@ -77,7 +77,8 @@ test("opens the dashboard at the homepage layout from the old Homepage section's
   assert.match(editor, /id="inactiveSections" data-list="inactive" aria-label="[^"]+"/);
   assert.match(styles, /\.homepage-list\.is-inactive\{[^}]*border-top:1px solid var\(--line-strong\);/);
   assert.match(styles, /\.homepage-list\.is-inactive \.homepage-bar > \*\{ opacity:\.5;/);
-  assert.doesNotMatch(styles, /grid-template-columns|homepage-bar-detail/);
+  assert.match(styles, /\.homepage-editor\{[^}]*flex-direction:column/);
+  assert.doesNotMatch(styles, /\.homepage-(?:editor|list)\s*\{[^}]*grid-template-columns|homepage-bar-detail/);
   assert.doesNotMatch(script, /homepage-bar-detail|readPublishedEditions|Every section is shown/);
   // No descriptive notes, and no one-sided colour bars: a section's name carries its page colour.
   assert.doesNotMatch(page, /Each change is saved|latest published edition|season-configuration-hint/);
@@ -95,8 +96,11 @@ test("opens the dashboard at the homepage layout from the old Homepage section's
 
   assert.match(script, /active && key === "superleague" \? `/);
   assert.match(script, /type="checkbox" role="switch" data-setting="superLeaguePlayoffs"/);
-  assert.match(script, /p_super_league_playoffs_visible:nextPlayoffs,\s*p_expected_sections:saved,\s*p_expected_super_league_playoffs_visible:savedPlayoffs,/);
-  assert.match(script, /\.select\("sections,super_league_playoffs_visible"\)/);
+  // The shown World Cup bar chooses its homepage stage, groups or bracket, saved the same way.
+  assert.match(script, /active && key === "worldcup" \? `/);
+  assert.match(script, /type="radio" name="worldCupStage" value="\$\{value\}" data-setting="worldCupStage"/);
+  assert.match(script, /p_super_league_playoffs_visible:nextPlayoffs,\s*p_world_cup_stage:nextStage,\s*p_expected_sections:saved,\s*p_expected_super_league_playoffs_visible:savedPlayoffs,\s*p_expected_world_cup_stage:savedStage,/);
+  assert.match(script, /\.select\("sections,super_league_playoffs_visible,world_cup_stage"\)/);
 });
 
 test("leads the admin sidebar with a Dashboard link to the landing page", async () => {

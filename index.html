@@ -1333,8 +1333,10 @@
     }
   </style>
   <link rel="stylesheet" href="/site-topbar.css?v=5ef0d9925886" />
-  <link rel="stylesheet" href="/superleague/playoffs.css?v=48aa40b67679" />
-  <link rel="stylesheet" href="/home-leagues.css?v=94b1be69466e" />
+  <link rel="stylesheet" href="/superleague/playoffs.css?v=67aed9099825" />
+  <link rel="stylesheet" href="/worldcup-flags.css?v=20260610-flag-img" />
+  <link rel="stylesheet" href="/worldcup-stages.css?v=b9b13ec2249b" />
+  <link rel="stylesheet" href="/home-leagues.css?v=95b063700f5b" />
   <link rel="stylesheet" href="/ranked/rankings.css?v=6f2b3cfb0e5f">
 </head>
 
@@ -1373,11 +1375,11 @@
             <div class="ranked-preview-grid" id="rankedPreviewGrid">
               <article class="league-panel ranked-current-card" data-preview="resort">
                 <header class="ranking-card-heading"><div class="ranking-card-title"><img class="ranking-card-mark" src="/logos/nssr-golf-circle.svg" alt="" width="40" height="40"><div><div class="ranking-eyebrow"><span class="ranking-season">Season 1</span></div><h3>Nintendo Switch Sports Resort Golf</h3></div></div><a class="view-rankings" href="/ranked/resort/" aria-label="View all NSSR Golf rankings">View all <span aria-hidden="true">→</span></a></header>
-                <div class="ranking-preview-body" id="rankedResortBody" aria-label="NSSR Golf top 25"><div class="rank-loading" aria-label="Loading standings"></div></div>
+                <div class="ranking-preview-body" id="rankedResortBody" aria-label="NSSR Golf top 25" aria-busy="true" data-league-skeleton="ranked-podium"></div>
               </article>
               <article class="league-panel ranked-current-card" data-preview="nss">
                 <header class="ranking-card-heading"><div class="ranking-card-title"><img class="ranking-card-mark" src="/logos/nss-golf-circle.svg" alt="" width="40" height="40"><div><div class="ranking-eyebrow"><span class="ranking-season">Season 14</span></div><h3>Nintendo Switch Sports Golf</h3></div></div><a class="view-rankings" href="/ranked/" aria-label="View all NSS Golf rankings">View all <span aria-hidden="true">→</span></a></header>
-                <div class="ranking-preview-body" id="rankedNssBody" aria-label="NSS Golf top 25"><div class="rank-loading" aria-label="Loading standings"></div></div>
+                <div class="ranking-preview-body" id="rankedNssBody" aria-label="NSS Golf top 25" aria-busy="true" data-league-skeleton="ranked-podium"></div>
               </article>
               <!-- Both games show their podium; this row opens the top-25 tables beneath them. -->
               <div class="ranked-expand-row"><button type="button" class="ranked-expand" id="rankedExpand" aria-expanded="false" aria-controls="rankedResortBody rankedNssBody"><span class="ranked-expand-label">Expand rankings</span><svg class="lucide lucide-chevron-down" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></button></div>
@@ -1398,7 +1400,9 @@
         <script>
           // Loading placeholders in each league table's own layout: the same header, columns, widths and
           // number of rows /home-leagues.js draws (12 teams, the top 10 players, 10 players a Super League
-          // division), so nothing moves when the standings arrive. Screen readers hear only the loading
+          // division), and each Ranked League game's podium as /ranked/home.mjs draws it (its steps and
+          // places, with bars for the avatars, names, ratings and win rates), so nothing moves when the
+          // standings arrive. Screen readers hear only the loading
           // status; the placeholder rows are hidden from them. .skeleton is the site's shimmer
           // (ranked/rankings.css), which stands still under prefers-reduced-motion.
           (() => {
@@ -1414,7 +1418,13 @@
             const division = number => `<div class="league-panel super-preview-card division-${number}"><h3 class="super-preview-title">Division ${number}</h3>` +
               `<table class="super-table is-skeleton" aria-hidden="true"><thead><tr><th class="super-rank" scope="col">Rank</th><th class="super-player" scope="col">Player</th><th class="super-matches" scope="col">W-L</th><th class="super-rounds" scope="col">Rounds</th><th class="super-diff" scope="col">Diff.</th></tr></thead>` +
               `<tbody>${rows(10, () => `<tr><td class="super-rank">${bar}</td><td class="super-player"><span class="super-player-link"><span class="skeleton super-player-avatar"></span>${bar}</span></td><td class="super-matches">${bar}</td><td class="super-rounds">${bar}</td><td class="super-diff">${bar}</td></tr>`)}</tbody></table></div>`;
+            // The podium stands 2-1-3 like the real one; while expanded, the top-25 table's rows are striped below it.
+            const podium = () => status("Loading standings…") + `<div class="ranked-podium is-skeleton" aria-hidden="true">${rows(3, rank =>
+              `<div class="podium-player" data-rank="${rank}"><span class="skeleton podium-avatar"></span><span class="podium-name">${bar}</span>` +
+              `<span class="podium-step"><span class="podium-place">${rank}<span class="podium-place-suffix">${["st", "nd", "rd"][rank - 1]}</span></span>` +
+              `<strong class="podium-elo">${bar}</strong><span class="podium-rate">${bar}</span></span></div>`)}</div><div class="rank-loading" aria-hidden="true"></div>`;
             const skeletons = {
+              "ranked-podium": podium,
               "pro-teams": () => pro(true, 12),
               "pro-players": () => pro(false, 10),
               "super-divisions": () => status("Loading Super League standings…") + rows(3, division),
@@ -1693,11 +1703,10 @@
   <script type="module">
     // Same specifier as /published-worldcup.mjs uses, so the page loads one copy of the module.
     import {
-      getWorldCupMatchOutcome,
+      getWorldCupMatchWinnerLoser,
       worldCupFlagForTeam,
-      worldCupMatchHasScore,
-    } from "/worldcup-data.js";
-    import { readPublishedWorldCup } from "/published-worldcup.mjs?v=20261209-worldcup-2026";
+    } from "/worldcup-data.js?v=f7b7a4ed5b89";
+    import { readPublishedWorldCup } from "/published-worldcup.mjs?v=206cbd9712d8";
     import { showHomeRecords } from "/home-records.mjs?v=39e0da95bfc1";
 
     // Module scripts run in document order, so a static import of the Supabase client (and its CDN
@@ -2141,27 +2150,13 @@
       });
     }
 
-    function orderedMatchTeams(match){
-      return [match?.team1, match?.team2].map(team => normalizeSearchText(team)).filter(Boolean);
-    }
-
-    function worldCupMatchWinner(match, fallbackToSheetOrder = false){
-      const teams = orderedMatchTeams(match);
-      if(teams.length < 2) return "";
-      const first = getWorldCupMatchOutcome(match, teams[0]);
-      const second = getWorldCupMatchOutcome(match, teams[1]);
-      if(first?.outcome === "win") return teams[0];
-      if(second?.outcome === "win") return teams[1];
-      return fallbackToSheetOrder && worldCupMatchHasScore(match) ? teams[0] : "";
-    }
-
     async function loadWorldCupWinner(year){
       const data = await readPublishedWorldCup(year);
       const finalMatch = (data.bracket || []).find(match => {
         const round = normalizeSearchText(match.round);
         return round === "F" || /^final$/i.test(round);
       });
-      const winner = worldCupMatchWinner(finalMatch, true);
+      const winner = getWorldCupMatchWinnerLoser(finalMatch, true).winner;
       if(!winner) return null;
       return {
         name:winner,
@@ -2342,9 +2337,9 @@
     });
 
   </script>
-  <script type="module" src="/ranked/home.mjs?v=220c88e5f333"></script>
-  <script type="module" src="/home-leagues.js?v=cf0558b2b39f"></script>
-  <script type="module" src="/home-sections.mjs?v=7ad78bc714ef"></script>
+  <script type="module" src="/ranked/home.mjs?v=291c37601d78"></script>
+  <script type="module" src="/home-leagues.js?v=c5bcb9958cab"></script>
+  <script type="module" src="/home-sections.mjs?v=3a2d07916170"></script>
   <script type="module" src="/site-topbar.js?v=b8c627700383"></script>
 </body>
 </html>

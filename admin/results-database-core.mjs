@@ -232,6 +232,15 @@ function teamSlot(match, side, stage, hasTeams){
   return { teamId, label };
 }
 
+// A side of a Super League playoff match whose player an admin places: any
+// side that is not fed by an earlier match (the final and 3rd place are), a
+// bye or a team. A side holding a player can still change.
+function playerSlot(match, side, hasLinkedPlayoffs){
+  if(!hasLinkedPlayoffs) return null;
+  if(match[`${side}_team_id`] || match[`${side}_from_match_id`] || match[`${side}_is_bye`]) return null;
+  return { player:true, entrantId:match[`${side}_entrant_id`] ?? null, label:String(match[`${side}_label`] ?? "").trim() };
+}
+
 export function matchStageModel(payload, stageId, { extraGames = 0, retainedColumns = [] } = {}){
   const stage = (payload?.stages ?? []).find((candidate) => candidate.id === stageId);
   if(!stage || stage.format === "field" || stageScreen(stage) !== "matches") return null;
@@ -245,6 +254,10 @@ export function matchStageModel(payload, stageId, { extraGames = 0, retainedColu
   const withdrawn = new Set(entries.filter((entry) => entry.withdrawn && entry.entrant_id).map((entry) => entry.entrant_id));
   const matches = (payload.matches ?? []).filter((match) => match.stage_id === stageId)
     .sort((left, right) => left.sort_order - right.sort_order || left.id - right.id);
+  // In historical brackets every round names players directly, including repeat finalists.
+  const hasLinkedPlayoffs = payload.edition?.competition_key === "superleague" && stage.stage_key === "playoffs"
+    && stage.format === "bracket" && matches.some((match) => match.match_key === "final"
+      && match.a_from_match_id && match.b_from_match_id && match.a_from_outcome === "winner" && match.b_from_outcome === "winner");
   const matchIds = new Set(matches.map((match) => match.id));
   const stageGames = (payload.match_games ?? []).filter((game) => matchIds.has(game.match_id));
   const gamesByMatch = new Map();
@@ -289,7 +302,8 @@ export function matchStageModel(payload, stageId, { extraGames = 0, retainedColu
       bEntrantId:match.b_entrant_id,
       aTeamId:match.a_team_id ?? null,
       bTeamId:match.b_team_id ?? null,
-      slots:{ a:teamSlot(match, "a", stage, hasTeams), b:teamSlot(match, "b", stage, hasTeams) },
+      slots:Object.fromEntries(["a", "b"].map((side) => [side,
+        teamSlot(match, side, stage, hasTeams) ?? playerSlot(match, side, hasLinkedPlayoffs)])),
       // The entrants the side names show, including bracket sides filled by earlier results.
       aPlayerEntrantId:sideEntrantId(match, "a", bracket),
       bPlayerEntrantId:sideEntrantId(match, "b", bracket),
@@ -389,6 +403,29 @@ export function teamSlotOptions(payload, model, row, side){
     .filter((team) => team.id === slot.teamId || !placed.has(team.id))
     .map((team) => ({ id:team.id, name:team.name, sortOrder:team.sort_order ?? 0 }))
     .sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity:"base", numeric:true }));
+}
+
+// The players an admin can put into a Super League playoff place: the one there
+// now, and every player of the season's regular stage who has not withdrawn and
+// has no place on a named side of this stage yet, by division and then name.
+export function playerSlotOptions(payload, model, row, side){
+  const slot = row?.slots?.[side];
+  if(!slot?.player) return [];
+  const regular = (payload?.stages ?? []).find((stage) => stage.stage_key === "regular");
+  if(!regular) return [];
+  const entrants = byId(payload.entrants);
+  const placed = new Set(matchRows(model).flatMap((candidate) => [candidate.aEntrantId, candidate.bEntrantId]).filter(Boolean));
+  return (payload.stage_entries ?? [])
+    .filter((entry) => entry.stage_id === regular.id && entry.entrant_id
+      && (entry.entrant_id === slot.entrantId || (!entry.withdrawn && !placed.has(entry.entrant_id))))
+    .map((entry) => ({
+      id:entry.entrant_id,
+      name:entry.display_name || entrantName(entrants, entry.entrant_id),
+      group:entry.group_key ?? "",
+      groupLabel:groupLabel(entry.group_key ?? "", "superleague") || "Players",
+    }))
+    .sort((left, right) => left.group.localeCompare(right.group, undefined, { numeric:true })
+      || left.name.localeCompare(right.name, undefined, { sensitivity:"base", numeric:true }));
 }
 
 // Whether a slot can change: the match has no saved result, as the database requires.

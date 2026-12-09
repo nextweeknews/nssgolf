@@ -130,6 +130,8 @@ export function getWorldCupMatchOutcome(match, teamName){
   let outcome = "pending";
   if(opponentIsBye){
     outcome = "bye";
+  }else if(match.winnerSide !== undefined){
+    if(match.winnerSide) outcome = match.winnerSide === (side === "team1" ? "a" : "b") ? "win" : "loss";
   }else if(teamScore?.kind === "win" || opponentScore?.kind === "forfeit"){
     outcome = "win";
   }else if(teamScore?.kind === "forfeit" || opponentScore?.kind === "win"){
@@ -149,6 +151,22 @@ export function getWorldCupMatchOutcome(match, teamName){
     opponentScore: opponentScore?.label || "",
     score: opponentIsBye ? "BYE" : `${teamScore?.label || "-"}-${opponentScore?.label || "-"}`,
   };
+}
+
+// Published brackets resolve forfeits and overrides even without scores. Only older
+// payloads without a resolved state use scores or the historical sheet-order tiebreak.
+export function getWorldCupMatchWinnerLoser(match, fallbackToSheetOrder = false){
+  const first = clean(match?.team1);
+  const second = clean(match?.team2);
+  if(match?.winnerSide === "a") return { winner:first, loser:second };
+  if(match?.winnerSide === "b") return { winner:second, loser:first };
+  if(match?.winnerSide === undefined && first && second){
+    if(getWorldCupMatchOutcome(match, second)?.outcome === "win") return { winner:second, loser:first };
+    if(getWorldCupMatchOutcome(match, first)?.outcome === "win" || (fallbackToSheetOrder && worldCupMatchHasScore(match))){
+      return { winner:first, loser:second };
+    }
+  }
+  return { winner:"", loser:"" };
 }
 
 export function findWorldCupTeamNamesForDiscordId(data, discordId){

@@ -9,7 +9,7 @@ import { readProLeagueRange } from "/proleague/published-results.mjs";
 import { getProLeagueTeamStyle, proLeagueTeamLogoSrc } from "/proleague/team-presentation.mjs";
 import { smallTeamLogoSrc } from "/proleague/small-logos.mjs?v=20a96f58c6d9";
 import { SUPER_LEAGUE_SEASON, SHOTGUN_PRO_LEAGUE_DEFAULT_SEASON, SHOTGUN_PRO_LEAGUE_DEFAULT_STAGE } from "/config.js";
-import { loadHomepageConfiguration } from "/homepage-configuration.mjs?v=42bab837999f";
+import { loadHomepageConfiguration } from "/homepage-configuration.mjs?v=5a5dad953a1b";
 
 const superSeason = Number(SUPER_LEAGUE_SEASON.match(/\d+/)[0]);
 const superUrl = `/superleague/index.html?season=${superSeason}&page=season`;

@@ -32,12 +32,12 @@ import {
   getWorldCupMatchOutcome,
   worldCupMatchesForTeam,
   worldCupFlagForTeam,
-  worldCupMatchHasScore,
+  getWorldCupMatchWinnerLoser,
   worldCupTeamLabel,
-} from "/worldcup-data.js?v=20261209-worldcup-2026";
+} from "/worldcup-data.js?v=f7b7a4ed5b89";
 // Every tournament and league result below comes from the published Supabase
 // results, through the same adapters the public pages use.
-import { lightningCupPlayerResults, playerEditions, proLeagueSummaries, readPlayerResults, resolveChampionshipPlacement, worldCupTeamData, worldOpenPlayerResults } from "/player-results.mjs";
+import { lightningCupPlayerResults, playerEditions, proLeagueSummaries, readPlayerResults, resolveChampionshipPlacement, worldCupTeamData, worldOpenPlayerResults } from "/player-results.mjs?v=d1a7239b6f6b";
 import { readSuperLeagueSeason } from "/superleague/published-results.mjs";
 import { getProLeagueTeamStyle } from "/proleague/team-presentation.mjs";
 import { buildHeadToHeadByDivision, rankSeasonDivision } from "/superleague/standings.mjs?v=e9a9a1428dc6";
@@ -1510,17 +1510,6 @@ function worldCupTeamKey(value){
 
 function orderedWorldCupMatchTeams(match){
   return [match?.team1, match?.team2].map(team => String(team || "").trim()).filter(Boolean);
-}
-
-function getWorldCupMatchWinnerLoser(match, fallbackToSheetOrder = false){
-  const teams = orderedWorldCupMatchTeams(match);
-  if(teams.length < 2) return { winner:"", loser:"" };
-  const first = getWorldCupMatchOutcome(match, teams[0]);
-  const second = getWorldCupMatchOutcome(match, teams[1]);
-  if(first?.outcome === "win") return { winner:teams[0], loser:teams[1] };
-  if(second?.outcome === "win") return { winner:teams[1], loser:teams[0] };
-  if(fallbackToSheetOrder && worldCupMatchHasScore(match)) return { winner:teams[0], loser:teams[1] };
-  return { winner:"", loser:"" };
 }
 
 function ordinal(value){

@@ -70,6 +70,7 @@ import {
   rankMemberMatches,
   joinNames,
   strokeGroupTotals,
+  playerSlotOptions,
 } from "./results-database-core.mjs";
 import { RESULT_EVENTS } from "./dashboard-core.mjs";
 
@@ -895,6 +896,73 @@ test("an open bracket slot names its wildcard and offers the teams without a pla
   assert.deepEqual(matchRows(matchStageModel(eventPayload(), 51))[0].slots, { a:null, b:null });
 });
 
+// Super League playoffs: semi-finals and the Division 1/2 match placed by an
+// admin, a final and 3rd place fed by the semi-finals.
+function playoffPayload(){
+  const payload = superLeaguePayload();
+  payload.entrants.push({ id:4, display_name:"Drew Delta" }, { id:5, display_name:"Emery Echo" }, { id:6, display_name:"Finley Fox" });
+  payload.stage_entries.push(
+    { id:24, stage_id:11, entrant_id:4, group_key:"1", slot:4, withdrawn:false, row_version:34 },
+    { id:25, stage_id:11, entrant_id:5, group_key:"2", slot:1, withdrawn:false, row_version:35 },
+    { id:26, stage_id:11, entrant_id:6, group_key:"1", slot:5, withdrawn:false, row_version:36 },
+  );
+  payload.matches.push(
+    { id:301, stage_id:12, match_key:"p1", sort_order:138, a_entrant_id:1, b_entrant_id:4, outcome:"normal", row_version:701 },
+    { id:302, stage_id:12, match_key:"p2", sort_order:139, a_entrant_id:null, b_entrant_id:null, outcome:"normal", row_version:702 },
+    { id:303, stage_id:12, match_key:"final", sort_order:140, a_from_match_id:301, a_from_outcome:"winner", b_from_match_id:302, b_from_outcome:"winner", outcome:"normal", row_version:703 },
+    { id:304, stage_id:12, match_key:"third-place", sort_order:141, a_from_match_id:301, a_from_outcome:"loser", b_from_match_id:302, b_from_outcome:"loser", outcome:"normal", row_version:704 },
+    { id:305, stage_id:12, match_key:"p3", sort_order:142, a_entrant_id:null, a_label:"NO CONTEST", b_entrant_id:5, score_a:null, outcome:"normal", row_version:705 },
+  );
+  payload.match_games.push({ match_id:305, kind:"round", game_number:1, score_a:-2, score_b:-1 });
+  payload.bracket_state.push(
+    { match_id:301, stage_id:12, a_entrant_id:1, b_entrant_id:4, status:"pending", display_number:1 },
+    { match_id:302, stage_id:12, status:"pending", display_number:2 },
+    { match_id:303, stage_id:12, a_pending_match_id:301, b_pending_match_id:302, status:"pending", display_number:3 },
+    { match_id:304, stage_id:12, a_pending_match_id:301, b_pending_match_id:302, status:"pending", display_number:4 },
+    { match_id:305, stage_id:12, b_entrant_id:5, status:"pending", display_number:5 },
+  );
+  return payload;
+}
+
+test("a Super League playoff place offers the season's players without a place", () => {
+  const payload = playoffPayload();
+  const model = matchStageModel(payload, 12);
+  const [semiOne, semiTwo, final, thirdPlace, oneOff] = matchRows(model);
+  assert.deepEqual(semiOne.slots, {
+    a:{ player:true, entrantId:1, label:"" },
+    b:{ player:true, entrantId:4, label:"" },
+  }, "a placed player can still change");
+  assert.deepEqual(semiTwo.slots.a, { player:true, entrantId:null, label:"" });
+  assert.deepEqual(final.slots, { a:null, b:null }, "the final follows the semi-finals");
+  assert.deepEqual(thirdPlace.slots, { a:null, b:null }, "so does 3rd place");
+  assert.equal(final.aName, "Winner of match 1");
+  assert.equal(thirdPlace.bName, "Loser of match 2");
+  assert.equal(oneOff.slots.a.label, "NO CONTEST");
+
+  // A saved assignment remains visible after withdrawal. Other slots still exclude that player.
+  payload.stage_entries.find((entry) => entry.stage_id === 11 && entry.entrant_id === 4).withdrawn = true;
+  const options = (row, side) => playerSlotOptions(payload, model, row, side).map((player) => `${player.groupLabel}: ${player.name}`);
+  assert.deepEqual(options(semiTwo, "a"), ["Division 1: Blake Bravo", "Division 1: Finley Fox"]);
+  assert.deepEqual(options(semiOne, "b"), ["Division 1: Blake Bravo", "Division 1: Drew Delta", "Division 1: Finley Fox"]);
+  assert.deepEqual(playerSlotOptions(payload, model, final, "a"), []);
+
+  assert.equal(teamSlotLocked(semiTwo), false);
+  assert.equal(teamSlotLocked(oneOff), true, "a match with saved games keeps its players");
+
+  // A historical final repeats players directly. Keep its stored assignments intact.
+  const historical = playoffPayload();
+  const typedFinal = historical.matches.find((match) => match.match_key === "final");
+  Object.assign(typedFinal, { match_key:"p3-final", a_entrant_id:1, b_entrant_id:4, a_from_match_id:null, b_from_match_id:null });
+  const historicalRows = matchRows(matchStageModel(historical, 12));
+  assert.ok(historicalRows.every((row) => !row.slots.a && !row.slots.b));
+  assert.ok(historicalRows.find((row) => row.matchKey === "p1").editable, "historical scores remain editable");
+
+  // Other Super League brackets (the qualifiers) and other competitions have no player places.
+  assert.deepEqual(matchRows(matchStageModel(payload, 13))[0].slots, { a:null, b:null });
+  const masters = { ...playoffPayload(), edition:{ ...playoffPayload().edition, competition_key:"masters" } };
+  assert.deepEqual(matchRows(matchStageModel(masters, 12))[0].slots, { a:null, b:null });
+});
+
 test("the editor writes results only through the admin functions", async () => {
   const script = await readFile(new URL("./results-database.js", import.meta.url), "utf8");
   // Tables are read directly only for public Discord names: the member search, and
@@ -1460,6 +1528,27 @@ test("public entrant identities give a mapped entrant its member's name and avat
   });
   assert.equal(identities.get(2).mapped_by, null);
   assert.equal(identities.get(2).member_display_name, null);
+});
+
+test("a match's outcome and winner override are chosen from its row's 3-dot menu", async () => {
+  const [script, css] = await Promise.all([
+    readFile(new URL("./results-database.js", import.meta.url), "utf8"),
+    readFile(new URL("./results-database.css", import.meta.url), "utf8"),
+  ]);
+  // No Outcome or Winner override columns: one options column after Result.
+  assert.doesNotMatch(script, /element\("th", \{ text:"Outcome" \}\)|element\("th", \{ text:"Winner override" \}\)/);
+  assert.doesNotMatch(script, /select\[data-field|dataset\.field = "(?:outcome|override)"/);
+  assert.match(script, /tr\.append\(matchOptionsCell\(row, edit, showOverride\)\);\n  return tr;/);
+  assert.match(script, /button\.dataset\.matchMenu = String\(row\.id\);/);
+  assert.match(script, /button\.disabled = !row\.editable;/);
+  // The menu lists both choices, the override only where the stage had that column.
+  assert.match(script, /element\("p", \{ className:"results-db-menu-heading", text:"Outcome" \}\)/);
+  assert.match(script, /if\("override" in button\.dataset\)\{/);
+  assert.match(script, /role:"menuitemradio", "aria-checked":checked \? "true" : "false"/);
+  // A choice becomes the row's draft through the same input path as a typed score.
+  assert.match(script, /const options = tr\.querySelector\("button\[data-match-menu\]"\)\?\.dataset \?\? \{\};/);
+  assert.match(script, /button\.dispatchEvent\(new Event\("input", \{ bubbles:true \}\)\);/);
+  assert.match(css, /\.results-db-matches \.results-db-options-cell\{ width:38px;/);
 });
 
 test("the team picker shows only its title, the teams and Cancel", async () => {

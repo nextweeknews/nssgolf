@@ -49,6 +49,13 @@
 .results-db-vs{ color:rgba(233,238,248,.4); text-align:center !important; font-weight:900; }
 .results-db-result{ min-width:150px; color:rgba(233,238,248,.8); }
 .results-db-row-error{ display:block; color:#fca5a5; font-size:11px; white-space:normal; }
+.results-db-option-notes{ display:grid; gap:2px; margin-top:4px; }
+.results-db-option-notes:empty{ display:none; }
+.results-db-option-note{ color:var(--text-3); font-size:11px; white-space:normal; }
+/* The match options column: one 3-dot button that opens the outcome and winner override menu. */
+.results-db-matches .results-db-options-cell{ width:38px; padding-left:4px; padding-right:8px; text-align:center; }
+.results-db-options-cell .results-db-menu-button{ margin-left:0; }
+.results-db-sr-only{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 .results-db-number{ text-align:center !important; font-variant-numeric:tabular-nums; }
 .results-db-empty{ margin:18px 0; color:var(--muted); text-align:center; font-size:13px; }
 .results-db-inline-chip{ margin-left:8px; }
@@ -74,6 +81,8 @@
 }
 @media (max-width:760px){
   .results-db-add-input{ width:100%; }
+  /* Both player columns scroll with their scores so the trailing match menu stays reachable. */
+  .results-db-matches .editor-player-cell{ position:static; }
 }
 /* The headline names the event and its season; inside the dashboard at a narrow
    window it would run into the page title, so it takes its own row earlier. */
@@ -199,6 +208,10 @@
 .results-db-member:hover:not(:disabled),
 .results-db-member:focus-visible{ background:var(--hover); outline:none; }
 .results-db-menu-item.is-danger{ color:var(--bad); }
+.results-db-menu-heading{ margin:6px 9px 2px; color:var(--text-3); font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
+.results-db-menu-heading:not(:first-child){ margin-top:10px; padding-top:8px; }
+.results-db-menu-check{ flex:0 0 auto; width:14px; height:14px; }
+.results-db-menu-check.is-hidden{ visibility:hidden; }
 .results-db-member:disabled{ opacity:.45; cursor:default; }
 .results-db-member-name{ display:grid; min-width:0; }
 .results-db-member-name > span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

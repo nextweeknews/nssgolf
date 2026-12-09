@@ -7,13 +7,14 @@ import {
   normalizeHomepageSections,
   sameHomepageSections,
 } from "/homepage-sections.mjs";
-import { forgetSavedHomepageSections } from "/homepage-configuration.mjs?v=42bab837999f";
+import { forgetSavedHomepageSections, worldCupStage } from "/homepage-configuration.mjs?v=5a5dad953a1b";
 import { escapeHtml } from "/ranked/table.mjs?v=33558aa9a016";
 
 // The homepage layout on the admin dashboard: the homepage's sections as compact bars in one column,
 // the sections shown (top to bottom) above a rule and those not shown, greyed out, below it. Dragging a
 // bar across the rule shows or hides it. The shown Super League bar also switches its playoff matches
-// on or off beneath the homepage standings. Each change saves at once through update_homepage_configuration, which
+// on or off beneath the homepage standings, and the shown World Cup bar chooses whether the homepage shows
+// the World Cup's group tables or its bracket. Each change saves at once through update_homepage_configuration, which
 // checks the admin and logs the change.
 const supabase = createBrowserSupabaseClient();
 const embedded = new URL(globalThis.location.href).searchParams.get("embed") === "1";
@@ -31,6 +32,9 @@ let shown = [];
 // Whether the homepage's Super League section shows its playoffs, as saved and as shown here.
 let savedPlayoffs = true;
 let shownPlayoffs = true;
+// Which World Cup stage the homepage's World Cup section shows ("groups" or "bracket"), as saved and as shown here.
+let savedStage = "groups";
+let shownStage = "groups";
 let saving = false;
 let draggingKey = "";
 let messageTimer = 0;
@@ -72,6 +76,14 @@ function barHtml(key, index, active){
         <input class="homepage-switch-input" type="checkbox" role="switch" data-setting="superLeaguePlayoffs" aria-label="Show the Super League playoffs on the homepage"${shownPlayoffs ? " checked" : ""}${saving ? " disabled" : ""} />
         <span class="homepage-switch-track" aria-hidden="true"></span>
       </label>` : "";
+  const stageOption = (value, text) => `
+          <label class="homepage-segment-option">
+            <input class="homepage-segment-input" type="radio" name="worldCupStage" value="${value}" data-setting="worldCupStage"${shownStage === value ? " checked" : ""}${saving ? " disabled" : ""} />
+            <span>${text}</span>
+          </label>`;
+  const stage = active && key === "worldcup" ? `
+      <span class="homepage-segment" role="radiogroup" aria-label="World Cup stage on the homepage">${stageOption("groups", "Groups")}${stageOption("bracket", "Bracket")}
+      </span>` : "";
   const buttons = active ? `
       <button class="homepage-bar-button" type="button" data-action="up" aria-label="Move ${label} up"${index === 0 ? " disabled" : ""}>${icon("up")}</button>
       <button class="homepage-bar-button" type="button" data-action="down" aria-label="Move ${label} down"${index === shown.length - 1 ? " disabled" : ""}>${icon("down")}</button>` : "";
@@ -81,6 +93,7 @@ function barHtml(key, index, active){
       <span class="homepage-bar-label">${label}</span>
       ${section.required ? "" : `<button class="homepage-visibility-action" type="button" data-action="visibility" aria-label="${visibilityAction} ${label} on homepage"${saving ? " disabled" : ""}>${visibilityAction}</button>`}
       ${playoffs}
+      ${stage}
       ${buttons ? `<span class="homepage-bar-actions">${buttons}</span>` : ""}
     </li>`;
 }
@@ -92,11 +105,12 @@ function render(){
   editor.classList.toggle("is-saving", saving);
 }
 
-// Shows the new order or playoff setting at once, then saves it; a refused save puts back what was saved.
-async function apply(next, nextPlayoffs = shownPlayoffs){
-  if(saving || (sameHomepageSections(next, shown) && nextPlayoffs === shownPlayoffs)) return;
+// Shows the new order or setting at once, then saves it; a refused save puts back what was saved.
+async function apply(next, nextPlayoffs = shownPlayoffs, nextStage = shownStage){
+  if(saving || (sameHomepageSections(next, shown) && nextPlayoffs === shownPlayoffs && nextStage === shownStage)) return;
   shown = next;
   shownPlayoffs = nextPlayoffs;
+  shownStage = nextStage;
   saving = true;
   render();
   setStatus("Saving…");
@@ -104,20 +118,25 @@ async function apply(next, nextPlayoffs = shownPlayoffs){
     const { data, error } = await supabase.rpc("update_homepage_configuration", {
       p_sections:next,
       p_super_league_playoffs_visible:nextPlayoffs,
+      p_world_cup_stage:nextStage,
       p_expected_sections:saved,
       p_expected_super_league_playoffs_visible:savedPlayoffs,
+      p_expected_world_cup_stage:savedStage,
     });
     if(error) throw error;
     const row = Array.isArray(data) ? data[0] : data;
     saved = normalizeHomepageSections(row?.sections ?? next);
     savedPlayoffs = row?.super_league_playoffs_visible ?? nextPlayoffs;
+    savedStage = worldCupStage(row?.world_cup_stage ?? nextStage);
     shown = saved;
     shownPlayoffs = savedPlayoffs;
+    shownStage = savedStage;
     forgetSavedHomepageSections();
     setStatus("Saved.", "success");
   }catch(error){
     shown = saved;
     shownPlayoffs = savedPlayoffs;
+    shownStage = savedStage;
     setStatus(error?.message || "Unable to save the homepage sections.", "error");
   }finally{
     saving = false;
@@ -145,6 +164,7 @@ editor.addEventListener("click", async (event) => {
 
 editor.addEventListener("change", (event) => {
   if(event.target.matches?.('input[data-setting="superLeaguePlayoffs"]')) void apply(shown, event.target.checked);
+  if(event.target.matches?.('input[data-setting="worldCupStage"]:checked')) void apply(shown, shownPlayoffs, worldCupStage(event.target.value));
 });
 
 // ----- Drag and drop -----
@@ -251,12 +271,14 @@ async function loadSections(){
   }
 
   const { data, error } = await supabase.from("homepage_configuration")
-    .select("sections,super_league_playoffs_visible").eq("id", "current").single();
+    .select("sections,super_league_playoffs_visible,world_cup_stage").eq("id", "current").single();
   if(error) throw error;
   saved = normalizeHomepageSections(data?.sections);
   shown = saved;
   savedPlayoffs = data?.super_league_playoffs_visible !== false;
   shownPlayoffs = savedPlayoffs;
+  savedStage = worldCupStage(data?.world_cup_stage);
+  shownStage = savedStage;
   accessPanel.hidden = true;
   editor.hidden = false;
   render();
