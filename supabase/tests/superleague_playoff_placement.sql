@@ -312,12 +312,24 @@ $$;
 DO $$
 DECLARE
   emptied uuid;
+  withdrawal uuid;
 BEGIN
   PERFORM pg_temp.login('10000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-00000000d001');
   emptied := (pg_temp.call(pg_temp.place('p2', 'b', NULL))->>'action_id')::uuid;
   IF (SELECT b_entrant_id FROM public.results_matches WHERE id = pg_temp.tid('p2')) IS NOT NULL THEN
     RAISE EXCEPTION 'the place was not emptied';
   END IF;
+  SELECT (pg_temp.call(format('SELECT public.results_admin_set_entry_withdrawn(%s, %s, true)',
+    entry.id, entry.row_version))->>'action_id')::uuid INTO STRICT withdrawal
+  FROM public.results_stage_entries AS entry
+  WHERE entry.stage_id = pg_temp.tid('stage-regular') AND entry.entrant_id = pg_temp.tid('three');
+  PERFORM pg_temp.refused(format('SELECT public.results_admin_undo(%L)', emptied),
+    '55000', 'restoring a withdrawn player', 'no longer active in the regular season');
+  IF (SELECT b_entrant_id FROM public.results_matches WHERE id = pg_temp.tid('p2')) IS NOT NULL
+    OR (SELECT undone_at FROM private.results_admin_action_logs WHERE id = emptied) IS NOT NULL THEN
+    RAISE EXCEPTION 'the refused undo changed the slot or marked the action undone';
+  END IF;
+  PERFORM pg_temp.call(format('SELECT public.results_admin_undo(%L)', withdrawal));
   PERFORM pg_temp.call(format('SELECT public.results_admin_undo(%L)', emptied));
   IF (SELECT b_entrant_id FROM public.results_matches WHERE id = pg_temp.tid('p2')) <> pg_temp.tid('three') THEN
     RAISE EXCEPTION 'undo did not put the player back';
@@ -335,7 +347,7 @@ BEGIN
   END IF;
 END;
 $$;
-\echo ok 6 - emptying a place is undone while the player has no other place
+\echo ok 6 - undo restores only an eligible player without another place
 
 -- Season 3 stores t_hassy directly in both a semifinal and the third-place match.
 -- Even after clearing the semifinal score, an admin cannot clear its saved player.

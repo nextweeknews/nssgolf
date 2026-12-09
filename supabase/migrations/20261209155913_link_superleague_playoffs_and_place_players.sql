@@ -428,6 +428,22 @@ BEGIN
 
     CASE row_table
       WHEN 'results_matches' THEN
+        -- A player may have withdrawn or left the regular season since the slot was emptied.
+        -- Check only the player this undo puts back. The other side keeps its assignment.
+        IF target.action_type = 'match_player' AND EXISTS (
+          SELECT 1 FROM (VALUES ('a_entrant_id'), ('b_entrant_id')) AS slot(field)
+          WHERE before_row->>slot.field IS NOT NULL
+            AND (before_row->>slot.field) IS DISTINCT FROM (current_row->>slot.field)
+            AND NOT EXISTS (
+              SELECT 1 FROM public.results_stage_entries AS entry
+              JOIN public.results_stages AS regular ON regular.id = entry.stage_id
+              WHERE regular.edition_id = target.edition_id AND regular.stage_key = 'regular'
+                AND entry.entrant_id = (before_row->>slot.field)::bigint AND NOT entry.withdrawn
+            )
+        ) THEN
+          RAISE EXCEPTION 'The player to restore is no longer active in the regular season.'
+            USING ERRCODE = '55000';
+        END IF;
         UPDATE public.results_matches AS match
         SET score_a = source.score_a, score_b = source.score_b,
             score_a_text = source.score_a_text, score_b_text = source.score_b_text,

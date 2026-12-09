@@ -162,7 +162,8 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 .league-dashboard .ranking-table th:nth-child(n+3){width:72px}
 .league-dashboard .ranking-table td:first-child{color:var(--text-2);font-weight:600}
 .league-dashboard .ranking-table td:nth-child(3){font-weight:700}
-.league-dashboard .ranking-table tr.is-qualified td{background:color-mix(in srgb,var(--qualifier) 5%,var(--surface))}
+.league-dashboard .ranking-table tr.is-qualified td,
+.league-dashboard .wc-home-groups tr.is-qualified td{background:color-mix(in srgb,var(--qualifier) 5%,var(--surface))}
 /* Qualification cutoff: a rule under the last qualifying place, as on a playoff line. The homepage drops the
    "Top 16 qualify" note row (the full ranked page keeps it), so the rule passes to the first row after it. */
 .league-dashboard .ranking-table tr.qualifier-cutoff{display:none}
@@ -302,7 +303,8 @@ html:has(body.home-dashboard-page){background:var(--bg)}
    The stage an admin chose (home-sections.mjs), in the World Cup page's markup and styles
    (/worldcup-stages.css): every group's table, or the whole knockout bracket with shorter cards. Both
    fit the band's width; on a narrow screen the groups and the bracket scroll sideways. */
-.wc-home-groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--grid-gap)}
+.wc-home-groups{--qualifier:var(--theme);display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--grid-gap)}
+.wc-home-groups tr.is-qualified .wc-team-label-text{color:var(--qualifier)}
 .wc-home-groups .group-title{padding:11px 14px;font-size:12px}
 .league-dashboard .wc-home-groups .standings-table :is(th,td):first-child{width:46%;padding-left:14px;text-align:left}
 .league-dashboard .wc-home-groups .standings-table :is(th,td):last-child{padding-right:14px}
