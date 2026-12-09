@@ -38,13 +38,16 @@ export function parseEditorRoute(search = ""){
     competition:Object.hasOwn(COMPETITIONS, requested) ? requested : DEFAULT_COMPETITION,
     edition:cleanKey(params.get("edition")),
     stage:cleanKey(params.get("stage")),
+    // A World Cup year has a Rosters tab beside its results.
+    view:requested === "worldcup" && params.get("view") === "rosters" ? "rosters" : "",
   };
 }
 
-export function editorSearch({ competition, edition, stage }){
+export function editorSearch({ competition, edition, stage, view }){
   const params = new URLSearchParams({ competition });
   if(edition) params.set("edition", edition);
   if(stage) params.set("stage", stage);
+  if(view) params.set("view", view);
   return `?${params}`;
 }
 
@@ -152,9 +155,14 @@ function groupLabel(key, competition = ""){
 // games beside it (brackets, World Cup groups)
 // ---------------------------------------------------------------------------
 
+// The entrant a match side names, from the match or, in a bracket, from its live state.
+function sideEntrantId(match, side, bracket){
+  return match[`${side}_entrant_id`] ?? bracket.get(match.id)?.[`${side}_entrant_id`] ?? null;
+}
+
 function sideName(match, side, entrants, teams, bracket){
   const state = bracket.get(match.id);
-  const entrantId = match[`${side}_entrant_id`] ?? state?.[`${side}_entrant_id`] ?? null;
+  const entrantId = sideEntrantId(match, side, bracket);
   const teamId = match[`${side}_team_id`] ?? state?.[`${side}_team_id`] ?? null;
   if(entrantId) return entrantName(entrants, entrantId);
   if(teamId) return teams.get(teamId)?.name ?? "";
@@ -211,6 +219,19 @@ function bracketDraftBaseline(match, sides, games){
   ]);
 }
 
+// A side of a bracket match whose team an admin places: one that names a team
+// directly (no player, bye or earlier match) and is either still empty or
+// labelled as a slot, such as a 2026 World Cup wildcard. Only in an edition
+// with teams; a side already holding an unlabelled team is fixed.
+function teamSlot(match, side, stage, hasTeams){
+  if(stage.format !== "bracket" || !hasTeams) return null;
+  if(match[`${side}_entrant_id`] || match[`${side}_from_match_id`] || match[`${side}_is_bye`]) return null;
+  const teamId = match[`${side}_team_id`] ?? null;
+  const label = String(match[`${side}_label`] ?? "").trim();
+  if(teamId && !label) return null;
+  return { teamId, label };
+}
+
 export function matchStageModel(payload, stageId, { extraGames = 0, retainedColumns = [] } = {}){
   const stage = (payload?.stages ?? []).find((candidate) => candidate.id === stageId);
   if(!stage || stage.format === "field" || stageScreen(stage) !== "matches") return null;
@@ -233,6 +254,7 @@ export function matchStageModel(payload, stageId, { extraGames = 0, retainedColu
   });
   const columns = gameColumns(stageGames, scoring, extraGames, payload.edition?.competition_key, stage.stage_key, retainedColumns);
   const canEdit = payload.edition?.can_edit !== false;
+  const hasTeams = teams.size > 0;
 
   const rows = matches.map((match) => {
     const games = gamesByMatch.get(match.id) ?? [];
@@ -265,6 +287,12 @@ export function matchStageModel(payload, stageId, { extraGames = 0, retainedColu
       bName:sideName(match, "b", entrants, teams, bracket),
       aEntrantId:match.a_entrant_id,
       bEntrantId:match.b_entrant_id,
+      aTeamId:match.a_team_id ?? null,
+      bTeamId:match.b_team_id ?? null,
+      slots:{ a:teamSlot(match, "a", stage, hasTeams), b:teamSlot(match, "b", stage, hasTeams) },
+      // The entrants the side names show, including bracket sides filled by earlier results.
+      aPlayerEntrantId:sideEntrantId(match, "a", bracket),
+      bPlayerEntrantId:sideEntrantId(match, "b", bracket),
       outcome:match.outcome,
       forfeitSide:match.forfeit_side ?? "",
       winnerOverride:match.winner_override ?? "",
@@ -351,8 +379,44 @@ export function matchStageModel(payload, stageId, { extraGames = 0, retainedColu
   };
 }
 
+// The teams an admin can put into one slot: the one there now, and every team
+// of the edition that has no place on a named side of this stage yet.
+export function teamSlotOptions(payload, model, row, side){
+  const slot = row?.slots?.[side];
+  if(!slot) return [];
+  const placed = new Set(matchRows(model).flatMap((candidate) => [candidate.aTeamId, candidate.bTeamId]).filter(Boolean));
+  return (payload?.teams ?? [])
+    .filter((team) => team.id === slot.teamId || !placed.has(team.id))
+    .map((team) => ({ id:team.id, name:team.name, sortOrder:team.sort_order ?? 0 }))
+    .sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity:"base", numeric:true }));
+}
+
+// Whether a slot can change: the match has no saved result, as the database requires.
+export function teamSlotLocked(row){
+  return row.outcome !== "normal" || Boolean(row.score.a || row.score.b || row.winnerOverride)
+    || row.games.length > 0 || !row.editable;
+}
+
 export function matchRows(model){
   return (model?.groups ?? []).flatMap((group) => group.sections.flatMap((section) => section.matches));
+}
+
+// Shows each entrant mapped to a Discord member under the member's name, in the standings and on both
+// sides of every match. `nameOf` gives an entrant's member name, or nothing to keep the results name.
+export function applyIdentityNames(model, nameOf){
+  (model?.groups ?? []).forEach((group) => {
+    group.players.forEach((player) => {
+      const name = player.entrantId ? nameOf(player.entrantId) : "";
+      if(name) player.name = name;
+    });
+    group.sections.forEach((section) => section.matches.forEach((row) => {
+      const aName = row.aPlayerEntrantId ? nameOf(row.aPlayerEntrantId) : "";
+      const bName = row.bPlayerEntrantId ? nameOf(row.bPlayerEntrantId) : "";
+      if(aName) row.aName = aName;
+      if(bName) row.bName = bName;
+    }));
+  });
+  return model;
 }
 
 export function standingPlayers(model){
@@ -909,7 +973,7 @@ export function deleteTarget(payload, stage){
     .sort((a, b) => number(a.stage_key) - number(b.stage_key))
     .map((candidate) => `${candidate.label} becomes Stage ${number(candidate.stage_key) - 1}`);
   return {
-    kind:"stage", name:`${edition.label} · ${stage.label}`, button:"Delete stage",
+    kind:"stage", name:`${edition.label}, ${stage.label}`, button:"Delete stage",
     openStageKey:renumbered(next.stage_key), moves,
   };
 }
@@ -996,6 +1060,29 @@ export function aliasIdentities(entrants, aliases, members){
       discord_user_id:null,
       resolved_discord_user_id:discordId,
       mapped_by:discordId ? "alias" : null,
+      member_display_name:member?.display_name ?? null,
+      member_username:member?.username ?? null,
+      avatar_url:member ? member.server_avatar_url || member.avatar_url || null : null,
+    });
+  });
+  return identities;
+}
+
+// Entrant identities from public data for a competition that maps players on the entrant itself, such
+// as the Super League: each entrant's published Discord ID (`discordIds`, by entrant id) and that member's
+// server name and avatar, shaped like aliasIdentities.
+export function entrantIdentities(entrants, discordIds, members){
+  const memberRows = bestMemberRows(members);
+  const identities = new Map();
+  (entrants ?? []).forEach((entrant) => {
+    const discordId = discordIds?.get(entrant.id) ?? null;
+    const member = discordId ? memberRows.get(discordId) : null;
+    identities.set(entrant.id, {
+      entrant_id:entrant.id,
+      row_version:null,
+      discord_user_id:discordId,
+      resolved_discord_user_id:discordId,
+      mapped_by:discordId ? "entrant" : null,
       member_display_name:member?.display_name ?? null,
       member_username:member?.username ?? null,
       avatar_url:member ? member.server_avatar_url || member.avatar_url || null : null,
@@ -1160,6 +1247,7 @@ const ACTION_LABELS = Object.freeze({
   stroke_rounds:"Round scores",
   entry_withdrawal:"Withdrawal",
   entry_standings:"Standings",
+  match_team:"Bracket team",
   stage_entry_added:"Player added",
   edition_status:"Status",
   edition_completion:"Completion",
@@ -1290,4 +1378,78 @@ export function settledConfirmPrompt(notice, action = "Save these changes"){
 function actionDate(value, locale = undefined){
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString(locale, { dateStyle:"medium" });
+}
+
+// ---------------------------------------------------------------------------
+// World Cup rosters: the Rosters tab of a World Cup year
+// ---------------------------------------------------------------------------
+
+const ROSTER_NAME_SORT = { sensitivity:"base", numeric:true };
+
+// Each team of a year as the tab shows it: its stored flag, or the flag its
+// name gives (years imported before flags were stored), and its players by
+// their Discord member's server name and avatar where the member is known.
+export function worldCupRosterTeams(rosters, { identities = new Map(), flagFor = () => "" } = {}){
+  return (rosters ?? []).map((team) => ({
+    id:team.id,
+    name:team.name,
+    flag:team.flag || flagFor(team.name) || "",
+    players:(team.players ?? []).map((player) => {
+      const identity = identities.get(player.entrant_id);
+      return {
+        entrantId:player.entrant_id,
+        discordUserId:player.discord_user_id ?? "",
+        name:identity?.member_display_name || player.display_name,
+        username:identity?.member_username || "",
+        avatar:identity?.avatar_url || "",
+        known:Boolean(identity?.member_display_name),
+      };
+    }),
+  }));
+}
+
+// The next team of a country in a year: "Japan 1", then "Japan 2", and so on.
+export function nextWorldCupTeamName(teams, country){
+  const base = String(country ?? "").trim();
+  if(!base) return "";
+  const prefix = base.toLowerCase();
+  const numbers = (teams ?? []).map((team) => {
+    const match = /^(.*\S)\s+(\d{1,2})$/.exec(String(team.name ?? "").trim());
+    return match && match[1].toLowerCase() === prefix ? Number(match[2]) : 0;
+  });
+  return `${base} ${Math.max(0, ...numbers) + 1}`;
+}
+
+// Discord members already on a team of the year, by user ID, with their team.
+export function worldCupRosterPlaces(teams){
+  const places = new Map();
+  (teams ?? []).forEach((team) => team.players.forEach((player) => {
+    if(player.discordUserId) places.set(player.discordUserId, team.name);
+  }));
+  return places;
+}
+
+// What still stops a new team from being created.
+export function worldCupTeamDraftErrors(draft, teams = []){
+  const errors = [];
+  if(!draft?.country || !draft?.flag) errors.push("Choose the team's country.");
+  const players = (draft?.players ?? []).filter(Boolean);
+  if(players.length < 2) errors.push("Choose both players.");
+  else if(players[0].discord_user_id === players[1].discord_user_id) errors.push("Choose two different players.");
+  const places = worldCupRosterPlaces(teams);
+  players.forEach((player) => {
+    const team = places.get(player.discord_user_id);
+    if(team) errors.push(`${player.display_name} is already on ${team}.`);
+  });
+  return errors;
+}
+
+// The year after the latest World Cup year.
+export function nextWorldCupYear(editions){
+  const years = (editions ?? []).map((edition) => Number(edition.edition_key)).filter((year) => Number.isInteger(year) && year >= 2000);
+  return years.length ? Math.max(...years) + 1 : null;
+}
+
+export function sortWorldCupCountries(countries){
+  return [...(countries ?? [])].sort((left, right) => left.name.localeCompare(right.name, undefined, ROSTER_NAME_SORT));
 }

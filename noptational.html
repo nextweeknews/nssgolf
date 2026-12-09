@@ -8,7 +8,7 @@
   <link rel="icon" href="/logos/golf.png" />
   <title>The Noptational</title>
 
-  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
+  <link rel="stylesheet" href="/site-theme.css?v=c005dcbc9ef1" />
   <style>
     /* The Noptational on the shared flat theme (site-theme.css). The tab strip, leaderboard shell and
        format copy are rendered by noptational-tabs.bundle.js; their class names are styled here. */
@@ -17,8 +17,8 @@
       --name-sticky-col:240px;
       --total-col:76px;
       --score-cell:64px;
-      /* Sticky columns need an opaque fill that matches the band behind the table. */
-      --row-fill:color-mix(in srgb,var(--theme) 4%,var(--bg));
+      /* Sticky columns need an opaque fill that matches the page behind the table: the site's plain background. */
+      --row-fill:var(--bg);
     }
 
     .nopt-tabs-content{ min-width:0; }
@@ -62,7 +62,7 @@
 
     .name-cell{ width:var(--name-sticky-col); min-width:var(--name-sticky-col); max-width:var(--name-sticky-col); text-align:left !important; }
     .player-link,.player-static{ display:flex; align-items:center; gap:8px; min-width:0; color:inherit; text-decoration:none; }
-    .player-link:hover .player-name{ text-decoration:underline; text-underline-offset:3px; }
+    .player-link:hover .player-name{ color:#fff; }
     .player-avatar{ flex:0 0 auto; width:24px; height:24px; border-radius:50%; object-fit:cover; background:var(--surface-2); }
     .player-copy{ display:grid; gap:1px; min-width:0; }
     .player-name{ min-width:0; overflow:hidden; color:var(--text); font-size:13px; font-weight:700; line-height:1.2; text-overflow:ellipsis; white-space:nowrap; }
@@ -130,7 +130,7 @@
       .format-table :is(th,td){ padding:0 8px; }
     }
   </style>
-  <link rel="stylesheet" href="/site-topbar.css?v=7f1fdc0c14e4" />
+  <link rel="stylesheet" href="/site-topbar.css?v=5ef0d9925886" />
 </head>
 
 <body class="site-page nopt-page" data-theme="noptational">
@@ -167,6 +167,7 @@
   </main>
 
   <script type="module">
+    import { tournamentEditionFromSearch } from "/tournament-edition-url.mjs";
     import { readNoptationalRows } from "/noptational-results.mjs";
     import { mountNoptationalTabs } from "/noptational-tabs.bundle.js";
     import { createBrowserSupabaseClient } from "/auth/supabase-auth.js";
@@ -490,7 +491,10 @@
 
     async function loadLeaderboard(){
       try{
-        const values = await readNoptationalRows();
+        const edition = tournamentEditionFromSearch(window.location.search);
+        document.querySelector(".site-banner-headline").textContent = edition;
+        document.title = edition + " Noptational";
+        const values = await readNoptationalRows(edition);
         const players = buildPlayers(values);
         if(!players.length){
           showStatus("No leaderboard rows found yet.");

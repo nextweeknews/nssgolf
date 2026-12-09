@@ -71,7 +71,7 @@ test("World Cup helpers read no sheet and work on the published results", async 
 
   const moduleUrl = `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
   const worldCupData = await import(moduleUrl);
-  assert.deepEqual(worldCupData.WORLD_CUP_YEARS, [2025, 2024]);
+  assert.deepEqual(worldCupData.WORLD_CUP_YEARS, [2026, 2025, 2024]);
   assert.equal(worldCupData.fetchWorldCupValues, undefined);
   assert.equal(worldCupData.parseWorldCupSheet, undefined);
 

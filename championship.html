@@ -8,7 +8,7 @@
   <link rel="icon" href="/logos/golf.png" />
   <title>World Championship</title>
 
-  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
+  <link rel="stylesheet" href="/site-theme.css?v=c005dcbc9ef1" />
   <style>
     .site-page{
       --qualifier-round-column-width:360px;
@@ -234,8 +234,6 @@
     }
     .player-link:hover .player-name{
       color:#fff;
-      text-decoration:underline;
-      text-underline-offset:3px;
     }
     .player-avatar{
       flex:none;
@@ -557,8 +555,6 @@
     }
     .qualifier-player-name-link:hover{
       color:#fff;
-      text-decoration:underline;
-      text-underline-offset:3px;
     }
     .qualifier-player-name.is-placeholder{
       color:var(--text-3);
@@ -817,7 +813,7 @@
       html.admin-embedded #settingsPanel .settings-grid{ grid-template-columns:1fr; }
     }
   </style>
-  <link rel="stylesheet" href="/site-topbar.css?v=7f1fdc0c14e4" />
+  <link rel="stylesheet" href="/site-topbar.css?v=5ef0d9925886" />
   <link rel="stylesheet" href="/admin/dashboard-embed.css?v=e3aa6af21f67" />
   <script src="/admin/dashboard-embed.js?v=20260818-championship-settings"></script>
 </head>
@@ -855,6 +851,7 @@
       <header class="site-banner">
         <div class="site-banner-brand">
           <h1 class="site-banner-title" id="championship-title">World Championship</h1>
+          <p class="site-banner-headline" id="championshipEdition">2026</p>
         </div>
       </header>
 
@@ -867,7 +864,7 @@
         </button>
       </div>
 
-      <section class="site-band panel" id="leaderboardPanel" role="tabpanel" aria-labelledby="qualifiersTab" hidden>
+      <section class="site-band is-plain panel" id="leaderboardPanel" role="tabpanel" aria-labelledby="qualifiersTab" hidden>
         <div class="qualifier-tabs-mount" id="qualifierTabsMount"></div>
 
         <div class="qualifier-panel site-panel" id="qualifierTournamentsPanel" data-qualifier-panel="tournaments">
@@ -912,13 +909,13 @@
         </div>
       </section>
 
-      <section class="site-band panel" id="bracketPanel" role="tabpanel" aria-labelledby="bracketTab">
+      <section class="site-band is-plain panel" id="bracketPanel" role="tabpanel" aria-labelledby="bracketTab">
         <div class="qualifier-bracket-scroll">
           <div class="qualifier-bracket-grid" id="championshipBracketGrid"></div>
         </div>
       </section>
 
-      <section class="site-band panel" id="adminResultsPanel" aria-label="Admin tournament results" hidden>
+      <section class="site-band is-plain panel" id="adminResultsPanel" aria-label="Admin tournament results" hidden>
         <div class="admin-gate" id="adminResultsGate" hidden>Admin access required.</div>
         <div class="site-panel">
           <div class="table-toolbar site-panel-heading is-split">
@@ -932,7 +929,7 @@
         <p class="settings-status" id="adminResultsStatus" aria-live="polite"></p>
       </section>
 
-      <section class="site-band panel" id="settingsPanel" aria-label="2026 championship points archive" hidden>
+      <section class="site-band is-plain panel" id="settingsPanel" aria-label="2026 championship points archive" hidden>
         <h2 class="toolbar-title">2026 championship points</h2>
         <p>The 2026 tournament points and ranks are archived. The standings include every event award and the tiebreak used at the qualification cutoff.</p>
         <a class="btn" href="/championship.html?view=leaderboard&amp;qualifier=tournaments" target="_top">View 2026 standings</a>
@@ -948,6 +945,7 @@
       CURRENT_RANKED_LEAGUE_SEASON,
     } from "/config.js?v=20261208-nssr-season";
     import { mountWorldCupTabs } from "/worldcup-tabs.bundle.js";
+    import { tournamentEditionFromSearch } from "/tournament-edition-url.mjs";
     import { readTournamentEdition } from "/tournament-results.mjs";
     import { publishedBracket } from "/published-bracket.mjs";
     import { tournamentStandings2026 } from "/championship-2026-qualification.mjs";
@@ -957,6 +955,9 @@
     import { setAdminVisibility } from "/admin/admin-visibility.mjs?v=20260818-audited-hide";
     import { appendHiddenTournamentRows, proLeagueRosterBlocks } from "/championship-qualifier-state.mjs?v=20261205-rosters";
 
+    const edition = tournamentEditionFromSearch(window.location.search);
+    document.getElementById("championshipEdition").textContent = edition;
+    document.title = edition + " World Championship";
     const supabase = createBrowserSupabaseClient();
     const isEmbeddedSettingsView = document.documentElement.classList.contains("admin-settings-embedded");
 
@@ -1160,7 +1161,7 @@
       state.bracketError = "";
       renderBracket();
       try{
-        const data = await readTournamentEdition("championship", "2026");
+        const data = await readTournamentEdition("championship", edition);
         for(const entrant of data?.entrants || []){
           if(entrant.discord_user_id) ensureParticipant({ name:entrant.display_name, discordId:entrant.discord_user_id });
         }
@@ -2557,6 +2558,7 @@
     }
 
     function requestedViewFromUrl(){
+      if(edition !== "2026") return "bracket";
       const view = new URLSearchParams(window.location.search).get(VIEW_QUERY_PARAM);
       return isValidView(view) ? view : "bracket";
     }
@@ -2728,6 +2730,11 @@
     async function boot(){
       state.qualifierView = requestedQualifierViewFromUrl();
       bindEvents();
+      if(edition !== "2026"){
+        document.getElementById("qualifiersTab").remove();
+        await loadChampionshipBracket();
+        return;
+      }
       if(isEmbeddedSettingsView){
         await Promise.all([
           loadChampionshipSettings(),

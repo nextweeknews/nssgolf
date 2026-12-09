@@ -6,6 +6,8 @@ import {
   COMPETITIONS,
   PLAYER_NAME_LIMIT,
   aliasIdentities,
+  applyIdentityNames,
+  entrantIdentities,
   chunk,
   defaultEditionKey,
   defaultStage,
@@ -56,7 +58,16 @@ import {
   newPlayerSaves,
   newPlayerId,
   joinNames,
-} from "/admin/results-database-core.mjs?v=20261208-championship";
+  teamSlotLocked,
+  teamSlotOptions,
+  worldCupRosterTeams,
+  worldCupRosterPlaces,
+  worldCupTeamDraftErrors,
+  nextWorldCupTeamName,
+  nextWorldCupYear,
+  sortWorldCupCountries,
+} from "/admin/results-database-core.mjs?v=56bbccd16f2e";
+import { WORLD_CUP_COUNTRIES, worldCupFlagCodeForTeam } from "/worldcup-data.js?v=20261209-worldcup-2026";
 
 const supabase = createBrowserSupabaseClient();
 const embedded = new URL(globalThis.location.href).searchParams.get("embed") === "1";
@@ -106,7 +117,6 @@ const rosterSearch = $("resultsRosterSearch");
 const rosterResults = $("resultsRosterResults");
 const rosterError = $("resultsRosterError");
 const teamTitle = $("resultsTeamTitle");
-const teamCopy = $("resultsTeamCopy");
 const teamOptions = $("resultsTeamOptions");
 const importCopy = $("resultsImportCopy");
 const importList = $("resultsImportList");
@@ -130,6 +140,17 @@ const stageSelect = $("resultsStageSelect");
 const stageField = $("resultsStageField");
 const messageLine = $("resultsMessage");
 const tables = $("resultsTables");
+const playerFilter = $("resultsPlayerFilter");
+const viewTabs = $("resultsViewTabs");
+const wcTeamDialog = $("resultsWcTeamDialog");
+const wcTeamForm = $("resultsWcTeamForm");
+const wcTeamCopy = $("resultsWcTeamCopy");
+const wcTeamCountry = $("resultsWcTeamCountry");
+const wcTeamFlag = $("resultsWcTeamFlag");
+const wcTeamName = $("resultsWcTeamName");
+const wcTeamError = $("resultsWcTeamError");
+const wcTeamSave = $("resultsWcTeamSave");
+const wcTeamPlayerSlots = [...wcTeamDialog.querySelectorAll("[data-wc-player]")];
 
 // The season and stage being played, from Season Configuration, so a league
 // opens on its current results.
@@ -163,6 +184,8 @@ const state = {
   armedPlayerFilter:"",
   filterNames:new Map(),
   importPlan:null,
+  // The Rosters tab of a World Cup year: its teams, or null until loaded.
+  rosters:null,
   // New players: server members chosen in the player filter who are not in
   // the stage, by Discord user id. Each has a row until changes are saved.
   newMembers:new Map(),
@@ -236,6 +259,7 @@ function updateActions(){
   cancelButton.disabled = state.busy || count === 0;
   editionSelect.disabled = state.busy;
   stageSelect.disabled = state.busy;
+  viewTabs.querySelectorAll("[data-view]").forEach((tab) => { tab.disabled = state.busy; });
   // Tables are rebuilt during the reload that follows a save, while still busy.
   document.querySelectorAll("button[data-entry-id], button[data-add-player], button[data-add-game], button[data-import-teams], button[data-player-menu], button[data-team-menu]")
     .forEach((button) => { button.disabled = state.busy || !canEdit(); });
@@ -322,10 +346,25 @@ async function readIn(table, columns, column, values, filter = (query) => query)
   return rows;
 }
 
+const MEMBER_COLUMNS = "discord_user_id,display_name,username,avatar_url,server_avatar_url,is_current_member,updated_at";
+
+// Other competitions map players on the entrant: the Discord IDs the published
+// results carry, and those members.
+async function loadPublishedEntrantIdentities(){
+  const entrants = state.payload.entrants ?? [];
+  const { readTournamentEdition } = await import("/tournament-results.mjs");
+  const published = await readTournamentEdition(state.route.competition, state.route.edition).catch(() => null);
+  const discordIds = new Map((published?.entrants ?? [])
+    .filter((entrant) => entrant.discord_user_id)
+    .map((entrant) => [entrant.id, String(entrant.discord_user_id)]));
+  const members = await readIn("discord_guild_members", MEMBER_COLUMNS, "discord_user_id", [...discordIds.values()]);
+  return entrantIdentities(entrants, discordIds, members);
+}
+
 // A Pro League player's Discord member through their league alias, from the
 // public alias and member lists the rest of the site reads.
 async function loadPublicIdentities(){
-  if(state.route.competition !== "proleague") return new Map();
+  if(state.route.competition !== "proleague") return loadPublishedEntrantIdentities();
   const entrants = state.payload.entrants ?? [];
   const aliases = await readIn(
     "player_league_aliases", "league_player_key,discord_user_id", "league_player_key",
@@ -333,7 +372,7 @@ async function loadPublicIdentities(){
     (query) => query.eq("league_key", "shotgun_pro_league").eq("active", true),
   );
   const members = await readIn(
-    "discord_guild_members", "discord_user_id,display_name,username,avatar_url,server_avatar_url,is_current_member,updated_at", "discord_user_id",
+    "discord_guild_members", MEMBER_COLUMNS, "discord_user_id",
     aliases.map((alias) => alias.discord_user_id),
   );
   return aliasIdentities(entrants, aliases, members);
@@ -363,6 +402,9 @@ async function loadEdition(){
     ? await fetchEdition()
     : null;
   state.identities = await loadIdentities();
+  state.rosters = rostersView() && state.payload
+    ? await rpc("results_admin_world_cup_rosters", { p_edition_id:state.payload.edition.id }) ?? []
+    : null;
   const stages = editableStages(state.payload);
   const current = CURRENT_PERIODS[state.route.competition];
   const preferred = current && (current.edition === state.route.edition || current.stage === "regular") ? current.stage : "";
@@ -455,7 +497,7 @@ function standingsTable(group, model){
     });
     tr.append(element("td", { className:"editor-seed-cell", text:player.slot ?? "" }));
     tr.append(element("td", { className:"editor-player-cell" }, [
-      element("span", { text:player.name }),
+      entrantNameLabel(player.name, player.entrantId),
       player.withdrawn ? element("span", { className:"results-db-chip is-withdrawn results-db-inline-chip", text:"Withdrawn" }) : null,
       error ? element("span", { className:"results-db-row-error", text:error }) : null,
     ]));
@@ -504,7 +546,7 @@ function standingsTable(group, model){
 
 function renderMatches(extraGames){
   const retainedColumns = state.model?.stage?.id === state.stageId ? state.model.columns : [];
-  const model = matchStageModel(state.payload, state.stageId, { extraGames, retainedColumns });
+  const model = applyIdentityNames(matchStageModel(state.payload, state.stageId, { extraGames, retainedColumns }), identityName);
   state.model = model;
   if(!model){
     tables.replaceChildren(element("p", { className:"results-db-empty", text:"This stage has no matches." }));
@@ -573,8 +615,8 @@ function matchRow(row, model, { showScore, showOverride }){
       error ? "has-error" : "",
     ].filter(Boolean).join(" "),
     attrs:{ "data-match-id":row.id, "data-player":filterKey([
-      { name:row.aName, ...entrantAvatar(row.aEntrantId) },
-      { name:row.bName, ...entrantAvatar(row.bEntrantId) },
+      { name:row.aName, ...entrantAvatar(row.aPlayerEntrantId) },
+      { name:row.bName, ...entrantAvatar(row.bPlayerEntrantId) },
     ]) },
   });
   const gameCells = (side, name) => model.columns.map((column, index) => element("td", { className:"editor-score-cell" }, [textInput({
@@ -594,13 +636,13 @@ function matchRow(row, model, { showScore, showOverride }){
     numeric:false,
   })]);
 
-  tr.append(element("td", { className:"editor-player-cell", text:row.aName }));
+  tr.append(matchSideCell(row, "a", "editor-player-cell"));
   tr.append(...gameCells("a", row.aName));
   if(showScore) tr.append(scoreCell("a", row.aName));
   tr.append(element("td", { className:"results-db-vs", text:"v" }));
   if(showScore) tr.append(scoreCell("b", row.bName));
   tr.append(...gameCells("b", row.bName));
-  tr.append(element("td", { className:"editor-player-cell results-db-side-b", text:row.bName }));
+  tr.append(matchSideCell(row, "b", "editor-player-cell results-db-side-b"));
   const chipClass = row.status === "played" ? "is-played" : `is-${row.status}`;
   tr.append(element("td", { className:"results-db-result" }, [
     element("span", { className:`results-db-chip ${chipClass}`, text:matchResultLabel(row, model) }),
@@ -610,6 +652,51 @@ function matchRow(row, model, { showScore, showOverride }){
   tr.append(element("td", {}, [outcomeSelect(row, edit)]));
   if(showOverride) tr.append(element("td", {}, [overrideSelect(row, edit)]));
   return tr;
+}
+
+// A side's name, or for an open bracket slot (a 2026 World Cup wildcard) a
+// choice of team that saves at once.
+function matchSideCell(row, side, className){
+  const name = side === "a" ? row.aName : row.bName;
+  const slot = row.slots?.[side];
+  if(!slot) return element("td", { className }, [entrantNameLabel(name, side === "a" ? row.aPlayerEntrantId : row.bPlayerEntrantId)]);
+  const select = element("select", {
+    className:"editor-select results-db-slot-select",
+    attrs:{ "aria-label":`${slot.label || "Open slot"}, team in match ${row.matchKey}` },
+  });
+  select.replaceChildren(
+    option("", slot.label ? `${slot.label} (open)` : "TBD", !slot.teamId),
+    ...teamSlotOptions(state.payload, state.model, row, side).map((team) => option(String(team.id), team.name, team.id === slot.teamId)),
+  );
+  select.dataset.slotMatch = String(row.id);
+  select.dataset.slotSide = side;
+  select.disabled = teamSlotLocked(row) || !canEdit();
+  return element("td", { className }, [select]);
+}
+
+// Puts the chosen team into the slot, or empties it.
+function setMatchTeam(select){
+  const row = matchRows(state.model).find((candidate) => candidate.id === Number(select.dataset.slotMatch));
+  const side = select.dataset.slotSide;
+  const slot = row?.slots?.[side];
+  if(!row || !slot || !canEdit() || state.busy) return;
+  const teamId = select.value ? Number(select.value) : null;
+  const team = teamId ? state.payload?.teams?.find((candidate) => candidate.id === teamId) : null;
+  // The choice shows the saved team until the change is saved.
+  select.value = slot.teamId ? String(slot.teamId) : "";
+  if(teamId === slot.teamId || (teamId && !team)) return;
+  if(dirtyCount()){
+    setMessage("Save or cancel your unsaved changes first.", "error");
+    return;
+  }
+  const place = slot.label || `match ${row.matchKey}`;
+  if(state.notice && !confirmChange(team ? `Put ${team.name} into ${place}?` : `Empty ${place}?`)) return;
+  void runAction("Saving bracket team", async () => {
+    await rpc("results_admin_set_match_team", {
+      p_match_id:row.id, p_expected_version:row.version, p_side:side, p_team_id:teamId,
+    });
+    return team ? `${team.name} placed in ${place}. Logged.` : `${place} is open again. Logged.`;
+  });
 }
 
 function readMatchRow(tr, row){
@@ -656,6 +743,25 @@ function playerLabel(player){
 function entrantAvatar(entrantId){
   const { avatar, member } = entrantId ? playerIdentity({ entrantId }) : { avatar:DEFAULT_AVATAR, member:false };
   return { avatar, member };
+}
+
+// A mapped entrant's Discord server name, or nothing to keep their results name.
+function identityName(entrantId){
+  const identity = state.identities.get(entrantId);
+  return identity?.member_display_name || identity?.member_username || "";
+}
+
+// A standings or match player: their avatar and name. A side with no entrant (TBD, Bye,
+// "Winner of match 3") is its label alone.
+function entrantNameLabel(name, entrantId){
+  if(!entrantId) return element("span", { text:name });
+  const { avatar, member } = entrantAvatar(entrantId);
+  const image = element("img", { className:`results-db-avatar${member ? "" : " is-unmapped"}`, attrs:{ src:avatar, alt:"", loading:"lazy", referrerpolicy:"no-referrer" } });
+  image.addEventListener("error", () => { image.src = DEFAULT_AVATAR; }, { once:true });
+  return element("div", { className:"results-db-player" }, [
+    image,
+    element("span", { className:"results-db-player-name", text:name, attrs:{ title:name } }),
+  ]);
 }
 
 // Row names for the chip filter, newline separated and lowercased. Each name
@@ -1261,7 +1367,11 @@ function render({ extraGames = 0 } = {}){
   closePlayerMenu();
   state.filterNames = new Map();
   delete tables.dataset.layout;
-  if(!state.payload || !state.stageId){
+  renderViewTabs();
+  if(rostersView()){
+    state.model = null;
+    renderRosters();
+  }else if(!state.payload || !state.stageId){
     state.model = null;
     tables.replaceChildren(element("p", { className:"results-db-empty", text:state.payload ? "This edition has no stage with results to edit." : "Nothing to edit." }));
   }else if(state.screen === "rounds"){
@@ -1316,7 +1426,7 @@ async function saveMatches(){
     try{
       if(plan.row){
         await saveMatchDraft(plan.row, state.model, plan.edit, rpc, async () =>
-          matchStageModel(await fetchEdition(), state.stageId, { retainedColumns:state.model.columns }));
+          applyIdentityNames(matchStageModel(await fetchEdition(), state.stageId, { retainedColumns:state.model.columns }), identityName));
       }else{
         await saveResultCalls(plan.calls, plan.edit, rpc);
       }
@@ -1565,12 +1675,10 @@ function openTeamMenu(button){
 let teamPickerPlayer = null;
 
 function openTeamPicker(player){
-  const name = playerLabel(player);
   // Focus returns to the player's menu button when the picker closes.
   closePlayerMenu({ focus:true });
   teamPickerPlayer = player;
   teamTitle.textContent = player.teamId ? "Change team" : "Add to team";
-  teamCopy.textContent = `${name} · ${state.model.stage.label}. Only this stage's roster changes.`;
   teamOptions.replaceChildren(...state.model.stageTeams.map((team) => {
     const current = team.id === player.teamId;
     const presentation = teamPresentation(team.id);
@@ -1989,6 +2097,344 @@ brandForm.addEventListener("submit", (event) => {
 brandDialog.addEventListener("close", () => {
   if(brandEdit?.fileUrl) URL.revokeObjectURL(brandEdit.fileUrl);
   brandEdit = null;
+});
+
+// ---------------------------------------------------------------------------
+// World Cup rosters: each year's teams, a new team, and the next year
+// ---------------------------------------------------------------------------
+
+const WORLD_CUP_FLAG_PATH = "/assets/flag-icons/4x3/";
+const WORLD_CUP_PLAYER_LABELS = ["Player 1", "Player 2"];
+
+function rostersView(){
+  return state.route.competition === "worldcup" && state.route.view === "rosters";
+}
+
+function rosterTeams(){
+  return worldCupRosterTeams(state.rosters, { identities:state.identities, flagFor:worldCupFlagCodeForTeam });
+}
+
+function flagImage(code, className = "results-db-wc-flag"){
+  if(!/^[a-z]{2}(-[a-z]{3})?$/.test(code || "") || code === "xx") return null;
+  const image = element("img", { className, attrs:{ src:`${WORLD_CUP_FLAG_PATH}${code}.svg`, alt:"", loading:"lazy", decoding:"async" } });
+  image.addEventListener("error", () => image.remove(), { once:true });
+  return image;
+}
+
+function avatarImage(url, known = true){
+  const image = element("img", {
+    className:`results-db-avatar${known ? "" : " is-unmapped"}`,
+    attrs:{ src:url || DEFAULT_AVATAR, alt:"", loading:"lazy", referrerpolicy:"no-referrer" },
+  });
+  image.addEventListener("error", () => { image.src = DEFAULT_AVATAR; }, { once:true });
+  return image;
+}
+
+// The Results and Rosters tabs show for a World Cup year only.
+function renderViewTabs(){
+  const worldCup = state.route.competition === "worldcup";
+  viewTabs.hidden = !worldCup;
+  viewTabs.querySelectorAll("[data-view]").forEach((tab) => {
+    const selected = (tab.dataset.view || "") === (state.route.view || "");
+    tab.setAttribute("aria-selected", String(selected));
+    tab.classList.toggle("is-active", selected);
+    tab.disabled = state.busy;
+  });
+  const rosters = rostersView();
+  playerFilter.hidden = rosters;
+  stageField.hidden = rosters || editableStages(state.payload).length < 2;
+}
+
+function renderRosters(){
+  const edition = state.payload?.edition;
+  if(!edition){
+    tables.replaceChildren(element("p", { className:"results-db-empty", text:"Nothing to edit." }));
+    return;
+  }
+  const teams = rosterTeams();
+  const toolbarLabel = (icon, text) => [lucideIcon(icon, "results-db-toolbar-icon"), element("span", { text })];
+  const nextYear = nextWorldCupYear(state.editions);
+  const createButton = element("button", {
+    className:"editor-button is-add",
+    attrs:{ type:"button", title:`Create a team for ${edition.label}: its country and two players` },
+  }, toolbarLabel("users", "Create team"));
+  createButton.disabled = !canEdit() || !state.rosters;
+  createButton.addEventListener("click", () => openWorldCupTeamDialog());
+  const yearButton = element("button", {
+    className:"editor-button is-add",
+    attrs:{ type:"button", title:nextYear ? `Add ${nextYear} as a draft year to build its rosters` : "Add the next World Cup year" },
+  }, toolbarLabel("calendar-plus", "Add year"));
+  yearButton.disabled = !canEdit() || !nextYear;
+  yearButton.addEventListener("click", () => addWorldCupYear(nextYear));
+
+  const playerCount = teams.reduce((total, team) => total + team.players.length, 0);
+  const summary = element("p", {
+    className:"results-db-wc-summary",
+    text:`${teams.length} ${teams.length === 1 ? "team" : "teams"} · ${playerCount} ${playerCount === 1 ? "player" : "players"}`
+      + (edition.status === "published" ? "" : ` · ${edition.label} is a draft, not shown on the site`),
+  });
+  const list = teams.length
+    ? element("ul", { className:"results-db-wc-teams", attrs:{ "aria-label":`${edition.label} teams` } }, teams.map((team) => (
+      element("li", { className:"results-db-wc-team" }, [
+        element("div", { className:"results-db-wc-team-name" }, [
+          flagImage(team.flag),
+          element("span", { text:team.name }),
+        ]),
+        element("ul", { className:"results-db-wc-team-players" }, team.players.map((player) => (
+          element("li", { className:"results-db-player" }, [
+            avatarImage(player.avatar, player.known),
+            element("span", { className:"results-db-player-name", text:player.name, attrs:{ title:player.username ? `@${player.username}` : player.name } }),
+          ])
+        ))),
+      ])
+    )))
+    : element("p", { className:"results-db-empty", text:state.rosters ? `${edition.label} has no teams yet.` : "Unable to load the rosters." });
+  tables.replaceChildren(element("section", { className:"editor-table-section results-db-wc-rosters" }, [
+    element("div", { className:"results-db-table-toolbar" }, [createButton, yearButton]),
+    summary,
+    list,
+  ]));
+}
+
+async function selectView(view){
+  if(state.busy || (state.route.view || "") === view) return;
+  if(!confirmDiscard()) return;
+  state.busy = true;
+  updateActions();
+  state.route = { ...state.route, view };
+  clearEdits();
+  setMessage("");
+  try{
+    await loadEdition();
+  }catch(error){
+    setMessage(rpcErrorMessage(error, "Unable to load."), "error");
+  }finally{
+    state.busy = false;
+    render();
+  }
+}
+
+viewTabs.addEventListener("click", (event) => {
+  const tab = event.target.closest("[data-view]");
+  if(tab) void selectView(tab.dataset.view || "");
+});
+
+// Add year: the next World Cup year, as a draft. It opens on its Rosters tab.
+function addWorldCupYear(year){
+  if(!year || !globalThis.confirm(`Add ${year} as a draft World Cup year? It stays off the site until it is published. Adding a year cannot be undone.`)) return Promise.resolve();
+  return runAction("Adding year", async () => {
+    const saved = await rpc("results_admin_add_world_cup_year");
+    state.route = { ...state.route, edition:saved.edition_key, stage:"", view:"rosters" };
+    return `${saved.edition_key} is added as a draft, and logged. Create its teams here.`;
+  });
+}
+
+// Create team: a country (its flag and the team's name) and two server members.
+const wcTeam = { players:[null, null], searchIds:[0, 0], timers:[0, 0] };
+
+function wcTeamCountries(){
+  return sortWorldCupCountries(WORLD_CUP_COUNTRIES);
+}
+
+function wcTeamDraft(){
+  const country = wcTeamCountries().find((candidate) => candidate.name === wcTeamCountry.value);
+  return {
+    country:country?.name ?? "",
+    flag:country?.code ?? "",
+    name:country ? nextWorldCupTeamName(state.rosters, country.name) : "",
+    players:wcTeam.players,
+  };
+}
+
+function showWcTeamError(message){
+  wcTeamError.textContent = message;
+  wcTeamError.hidden = !message;
+}
+
+function renderWcTeamPreview(){
+  const draft = wcTeamDraft();
+  const flag = draft.flag ? `${WORLD_CUP_FLAG_PATH}${draft.flag}.svg` : "";
+  wcTeamFlag.hidden = !flag;
+  if(flag) wcTeamFlag.src = flag;
+  else wcTeamFlag.removeAttribute("src");
+  wcTeamName.textContent = draft.name || "Choose a country";
+  wcTeamSave.disabled = state.busy || worldCupTeamDraftErrors(draft, rosterTeams()).length > 0;
+}
+
+function renderWcTeamPlayer(index){
+  const slot = wcTeamPlayerSlots[index];
+  const chosen = wcTeam.players[index];
+  const label = WORLD_CUP_PLAYER_LABELS[index];
+  if(chosen){
+    const clear = element("button", {
+      className:"results-db-roster-icon results-db-roster-remove",
+      attrs:{ type:"button", "aria-label":`Remove ${chosen.display_name} as ${label.toLowerCase()}`, title:"Choose another player" },
+    }, [lucideIcon("x")]);
+    clear.addEventListener("click", () => {
+      wcTeam.players[index] = null;
+      renderWcTeamPlayer(index);
+      renderWcTeamPreview();
+      slot.querySelector("input")?.focus();
+    });
+    slot.replaceChildren(
+      element("span", { className:"results-db-wc-player-label", text:label }),
+      element("div", { className:"results-db-roster-row-item results-db-wc-player-chosen" }, [
+        element("div", { className:"results-db-player" }, [
+          avatarImage(chosen.server_avatar_url || chosen.avatar_url),
+          element("span", { className:"results-db-member-name" }, [
+            element("span", { text:chosen.display_name }),
+            element("span", { className:"results-db-member-username", text:`@${chosen.username}` }),
+          ]),
+        ]),
+        clear,
+      ]),
+    );
+    return;
+  }
+  const input = element("input", {
+    className:"editor-player-filter-input results-db-member-input",
+    attrs:{ type:"search", placeholder:"Search server members", autocomplete:"off", maxlength:"40", "aria-label":`${label}: search server members` },
+  });
+  const results = element("div", { className:"results-db-member-results", attrs:{ role:"listbox", "aria-label":`${label} choices` } });
+  results.hidden = true;
+  input.addEventListener("input", () => {
+    clearTimeout(wcTeam.timers[index]);
+    if(!input.value.trim()){
+      wcTeam.searchIds[index] += 1;
+      results.hidden = true;
+      results.replaceChildren();
+      return;
+    }
+    wcTeam.timers[index] = setTimeout(() => { void searchWcTeamPlayer(index, input.value, results); }, 200);
+  });
+  input.addEventListener("keydown", (event) => {
+    // Escape clears the search before it closes the dialog.
+    if(event.key === "Escape" && input.value){
+      event.preventDefault();
+      input.value = "";
+      results.hidden = true;
+      results.replaceChildren();
+    }
+  });
+  slot.replaceChildren(element("span", { className:"results-db-wc-player-label", text:label }), input, results);
+}
+
+// Server members who match, marked when they already play in this year.
+async function searchWcTeamPlayer(index, text, results){
+  const term = memberSearchTerm(text);
+  if(term.length < 2){
+    results.hidden = false;
+    results.replaceChildren(element("p", { className:"results-db-menu-note", text:"Type at least 2 letters." }));
+    return;
+  }
+  const searchId = ++wcTeam.searchIds[index];
+  const { data, error } = await findServerMembers(term);
+  if(searchId !== wcTeam.searchIds[index] || !wcTeamDialog.open) return;
+  const places = worldCupRosterPlaces(rosterTeams());
+  const other = wcTeam.players[1 - index];
+  const members = rankMemberMatches(data ?? [], term);
+  const parts = members.map((member) => {
+    const team = places.get(member.discord_user_id);
+    const isOther = other?.discord_user_id === member.discord_user_id;
+    const choice = element("button", { className:"results-db-member", attrs:{ type:"button", role:"option" } }, [
+      avatarImage(member.server_avatar_url || member.avatar_url),
+      element("span", { className:"results-db-member-name" }, [
+        element("span", { text:member.display_name }),
+        element("span", {
+          className:"results-db-member-username",
+          text:team ? `@${member.username} · on ${team}` : isOther ? `@${member.username} · ${WORLD_CUP_PLAYER_LABELS[1 - index]}` : `@${member.username}`,
+        }),
+      ]),
+    ]);
+    choice.disabled = Boolean(team) || isOther;
+    choice.addEventListener("click", () => {
+      wcTeam.players[index] = member;
+      renderWcTeamPlayer(index);
+      renderWcTeamPreview();
+      wcTeamPlayerSlots[1 - index].querySelector("input")?.focus();
+    });
+    return choice;
+  });
+  if(error) parts.push(element("p", { className:"results-db-menu-note is-error", text:rpcErrorMessage(error, "Unable to search members.") }));
+  else if(!parts.length) parts.push(element("p", { className:"results-db-menu-note", text:`No server member matches “${term}”.` }));
+  results.hidden = false;
+  results.replaceChildren(...parts);
+}
+
+function openWorldCupTeamDialog(){
+  if(!canOpenTeamDialog() || !state.rosters || !canEdit()) return;
+  const edition = state.payload.edition;
+  wcTeam.players = [null, null];
+  wcTeamCopy.textContent = `A new team in ${edition.label}. Its name is its country and the next free number.`;
+  wcTeamCountry.replaceChildren(
+    option("", "Choose a country", true),
+    ...wcTeamCountries().map((country) => option(country.name, country.name)),
+  );
+  showWcTeamError("");
+  renderWcTeamPlayer(0);
+  renderWcTeamPlayer(1);
+  renderWcTeamPreview();
+  wcTeamDialog.returnValue = "";
+  wcTeamDialog.showModal();
+  wcTeamCountry.focus();
+}
+
+wcTeamCountry.addEventListener("change", () => {
+  showWcTeamError("");
+  renderWcTeamPreview();
+});
+
+// Enter in a search does not submit the form (its first button is Cancel).
+wcTeamForm.addEventListener("keydown", (event) => {
+  if(event.key === "Enter" && event.target.matches?.("input")) event.preventDefault();
+});
+
+wcTeamForm.addEventListener("submit", (event) => {
+  if(event.submitter?.value !== "save") return;
+  event.preventDefault();
+  void createWorldCupTeam();
+});
+
+async function createWorldCupTeam(){
+  if(state.busy) return;
+  const draft = wcTeamDraft();
+  const errors = worldCupTeamDraftErrors(draft, rosterTeams());
+  if(errors.length){
+    showWcTeamError(errors.join(" "));
+    return;
+  }
+  const edition = state.payload.edition;
+  if(state.notice && !confirmChange(`Create ${draft.name} in ${edition.label}?`)) return;
+  state.busy = true;
+  updateActions();
+  wcTeamSave.disabled = true;
+  showWcTeamError("");
+  try{
+    const saved = await rpc("results_admin_add_world_cup_team", {
+      p_edition_id:edition.id,
+      p_name:draft.name,
+      p_flag:draft.flag,
+      p_discord_user_ids:draft.players.map((player) => player.discord_user_id),
+    });
+    wcTeamDialog.close();
+    await reloadAll();
+    setMessage(`${saved.name} is created in ${edition.label} with ${draft.players.map((player) => player.display_name).join(" and ")}, and logged.`, "success");
+  }catch(error){
+    showWcTeamError(rpcErrorMessage(error, "The team was not created."));
+    // Another admin's team may have taken a name or a player: show the latest rosters.
+    await reloadAll().catch(() => {});
+  }finally{
+    state.busy = false;
+    updateActions();
+    render();
+    if(wcTeamDialog.open) renderWcTeamPreview();
+  }
+}
+
+wcTeamDialog.addEventListener("close", () => {
+  wcTeam.timers.forEach((timer) => clearTimeout(timer));
+  wcTeam.searchIds = wcTeam.searchIds.map((id) => id + 1);
+  wcTeam.players = [null, null];
 });
 
 // ---------------------------------------------------------------------------
@@ -2589,6 +3035,8 @@ function setChampionshipSeed(select){
 
 tables.addEventListener("input", (event) => {
   const target = event.target;
+  // A bracket slot saves on change, apart from the match drafts.
+  if(target.dataset.slotSide) return;
   if(target.dataset.cell){
     const key = target.dataset.cell;
     const [entrantId, ...roundParts] = key.split(":");
@@ -2648,6 +3096,10 @@ tables.addEventListener("change", (event) => {
   }
   if(event.target.matches("select[data-seed]")){
     setChampionshipSeed(event.target);
+    return;
+  }
+  if(event.target.matches("select[data-slot-side]")){
+    setMatchTeam(event.target);
     return;
   }
   if(!event.target.matches("select[data-field]")) return;

@@ -239,7 +239,7 @@ test("World Cup team data takes the World Cup page layout", () => {
   assert.deepEqual(data.groups[0].games.map(game => [game.team1, game.score1, game.team2, game.score2]), [
     ["Northwind", "3", "Saltmarsh", "1"], ["Northwind", "", "Bye", ""],
   ]);
-  assert.deepEqual(data.bracket, [{ id: 7, round: "QF", team1: "Saltmarsh", score1: "F", team2: "Northwind", score2: "W" }]);
+  assert.deepEqual(data.bracket, [{ id: 7, round: "QF", team1: "Saltmarsh", score1: "F", team2: "Northwind", score2: "W", label1: "", label2: "" }]);
 });
 
 test("playerEditions selects one competition", () => {

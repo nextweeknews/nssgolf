@@ -1,0 +1,111 @@
+/* Admin Homepage: the homepage's sections as bars, dragged between the shown list (top to bottom)
+   and the not-shown list. */
+:root{ color-scheme:dark; }
+.admin-homepage .site-band{ background:var(--bg); }
+.admin-section-head{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px 16px;
+  margin:0 0 8px;
+}
+.admin-section-head .site-section-title{ margin:0; }
+.homepage-head-actions{ display:flex; align-items:center; gap:12px; }
+.homepage-head-actions a.editor-button{ text-decoration:none; }
+.homepage-note{ max-width:75ch; margin:0 0 16px; }
+.homepage-sections-band .editor-access-panel,
+.homepage-sections-band .editor-access-panel.is-loading{ min-height:120px; padding:16px; background:none; }
+
+.homepage-columns{
+  display:grid;
+  grid-template-columns:minmax(0,3fr) minmax(0,2fr);
+  align-items:stretch;
+  gap:var(--grid-gap,16px);
+  max-width:1100px;
+}
+@container (max-width:680px){
+  .homepage-columns{ grid-template-columns:minmax(0,1fr); }
+}
+/* Both panels take the taller one's height, and each list fills its panel, so a drop anywhere in a
+   column lands in its list. */
+.homepage-list-panel{ display:flex; flex-direction:column; }
+.homepage-list-hint{ color:var(--text-3); font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:none; }
+.homepage-list{
+  display:grid;
+  align-content:start;
+  gap:8px;
+  flex:1 1 auto;
+  min-height:120px;
+  margin:0;
+  padding:12px;
+  list-style:none;
+  border-radius:0 0 9px 9px;
+  transition:background-color .12s ease;
+}
+.homepage-list.is-drop-target{ background:color-mix(in srgb,#fff 3%,var(--surface)); }
+.homepage-list-panel.is-inactive .homepage-list.is-drop-target{ box-shadow:inset 0 0 0 1px var(--line-strong); }
+.homepage-list-empty{ padding:12px 4px; color:var(--text-3); font-size:12px; text-align:center; }
+
+.homepage-bar{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-height:52px;
+  padding:6px 8px 6px 6px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:var(--surface-2);
+  box-shadow:inset 3px 0 0 var(--section-color);
+  cursor:grab;
+  user-select:none;
+}
+.homepage-bar:hover{ border-color:var(--line-strong); }
+.homepage-bar:active{ cursor:grabbing; }
+.homepage-bar.is-dragging{ opacity:.4; }
+.homepage-list-panel.is-inactive .homepage-bar{ background:var(--surface); box-shadow:inset 3px 0 0 color-mix(in srgb,var(--section-color) 45%,var(--surface)); }
+.homepage-list-panel.is-inactive .homepage-bar-label{ color:var(--text-2); }
+.homepage-bar-grip{ display:grid; flex:none; place-items:center; width:20px; margin-left:4px; color:var(--text-3); }
+.homepage-bar-grip svg{ width:16px; height:16px; fill:currentColor; stroke:none; }
+.homepage-bar-position{
+  display:grid;
+  flex:none;
+  place-items:center;
+  width:24px;
+  height:24px;
+  border-radius:5px;
+  background:var(--surface);
+  color:var(--text-2);
+  font-size:12px;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+}
+.homepage-bar-text{ display:grid; flex:1 1 auto; gap:2px; min-width:0; }
+.homepage-bar-label{ overflow:hidden; color:var(--text); font-size:14px; font-weight:700; text-overflow:ellipsis; white-space:nowrap; }
+.homepage-bar-detail{ overflow:hidden; color:var(--text-3); font-size:11px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
+.homepage-bar-actions{ display:flex; flex:none; gap:4px; }
+.homepage-bar-button{
+  display:grid;
+  place-items:center;
+  width:30px;
+  height:30px;
+  padding:0;
+  border:1px solid transparent;
+  border-radius:6px;
+  background:none;
+  color:var(--text-2);
+  cursor:pointer;
+}
+.homepage-bar-button:hover:not(:disabled){ border-color:var(--line-strong); background:var(--hover); color:var(--text); }
+.homepage-bar-button:focus-visible{ outline:2px solid var(--focus,#fff); outline-offset:1px; }
+.homepage-bar-button:disabled{ opacity:.3; cursor:default; }
+.homepage-bar-button svg{ width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.homepage-drop-marker{
+  height:3px;
+  margin:-5px 2px;
+  border-radius:2px;
+  background:var(--focus,#7dd3fc);
+}
+/* While a change saves, the lists wait for it. */
+.homepage-columns.is-saving .homepage-bar{ cursor:progress; }
+.homepage-columns.is-saving .homepage-bar-button{ pointer-events:none; }

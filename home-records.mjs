@@ -155,7 +155,7 @@ function holderHtml(holder) {
     : `<li><span class="home-record-holder">${body}</span></li>`;
 }
 
-// One game's three records: each a centred score heading over its holders.
+// One game's three records: each a score heading, with its category label beside it, over its holders.
 export function recordsHtml(game, records) {
   return records.map(({ category, score, holders }) => {
     const id = `home-record-${game}-${category.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;

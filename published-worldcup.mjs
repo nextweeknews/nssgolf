@@ -3,6 +3,7 @@ import { worldCupFlagForTeam } from "./worldcup-data.js";
 
 export async function readPublishedWorldCup(year) {
   const data = await readTournamentEdition("worldcup", year);
+  if (!data) throw new Error("World Cup results have not been published.");
   const teams = new Map((data?.teams ?? []).map(team => [team.id, team.name]));
   const rosterTeamMap = new Map();
   const rosterPlayers = [];
@@ -35,11 +36,17 @@ export async function readPublishedWorldCup(year) {
     group.standings.push(standing);
     groupByTeam.set(standing.team, { group, standing });
   }
+  const states = new Map((data?.bracket_state ?? []).map(row => [row.match_id, row]));
   const bracket = [];
   for (const match of data?.matches ?? []) {
-    const team = side => match[side + "_is_bye"] ? "Bye" : teams.get(match[side + "_team_id"]) || "";
+    // A later bracket round names its teams through feeder links: the
+    // bracket state carries the team each side resolves to so far.
+    const state = states.get(match.id);
+    const team = side => match[side + "_is_bye"] || state?.[side + "_is_bye"] ? "Bye"
+      : teams.get(match[side + "_team_id"] ?? state?.[side + "_team_id"]) || "";
     const score = side => String(match["score_" + side + "_text"] ?? match["score_" + side] ?? "");
-    const sides = { team1: team("a"), score1: score("a"), team2: team("b"), score2: score("b") };
+    const label = side => String(match.details?.[side + "_label"] ?? "").trim();
+    const sides = { team1: team("a"), score1: score("a"), team2: team("b"), score2: score("b"), label1: label("a"), label2: label("b") };
     if (match.stage_id === finals?.id) {
       bracket.push({ id: match.match_number, round: match.round_code, ...sides });
     } else if (match.stage_id === groupStage?.id && groups.has(match.group_key)) {
@@ -48,5 +55,5 @@ export async function readPublishedWorldCup(year) {
       group.games.push({ id: `${group.name}-${match.week}-${pair}`, group: group.name, block: match.week, ...sides });
     }
   }
-  return { year: Number(year), rosters: [...rosterTeamMap.values()], rosterPlayers, rosterTeamMap, groups: [...groups.values()], bracket, groupByTeam };
+  return { year: Number.isFinite(Number(year)) ? Number(year) : year, rosters: [...rosterTeamMap.values()], rosterPlayers, rosterTeamMap, groups: [...groups.values()], bracket, groupByTeam };
 }

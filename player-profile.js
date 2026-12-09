@@ -32,8 +32,9 @@ import {
   getWorldCupMatchOutcome,
   worldCupMatchesForTeam,
   worldCupFlagForTeam,
+  worldCupMatchHasScore,
   worldCupTeamLabel,
-} from "/worldcup-data.js?v=20260818-no-store";
+} from "/worldcup-data.js?v=20261209-worldcup-2026";
 // Every tournament and league result below comes from the published Supabase
 // results, through the same adapters the public pages use.
 import { lightningCupPlayerResults, playerEditions, proLeagueSummaries, readPlayerResults, resolveChampionshipPlacement, worldCupTeamData, worldOpenPlayerResults } from "/player-results.mjs";
@@ -1518,7 +1519,7 @@ function getWorldCupMatchWinnerLoser(match, fallbackToSheetOrder = false){
   const second = getWorldCupMatchOutcome(match, teams[1]);
   if(first?.outcome === "win") return { winner:teams[0], loser:teams[1] };
   if(second?.outcome === "win") return { winner:teams[1], loser:teams[0] };
-  if(fallbackToSheetOrder) return { winner:teams[0], loser:teams[1] };
+  if(fallbackToSheetOrder && worldCupMatchHasScore(match)) return { winner:teams[0], loser:teams[1] };
   return { winner:"", loser:"" };
 }
 

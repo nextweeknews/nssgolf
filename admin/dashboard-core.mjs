@@ -50,6 +50,7 @@ export const RESULT_EVENTS = Object.freeze([
 ]);
 
 export const ADMIN_SECTIONS = Object.freeze([
+  { key:"homepage", label:"Homepage", path:"/admin/homepage.html" },
   { key:"event-signups", label:"Event Signups", path:"/event-signups.html" },
   { key:"build-list", label:"Build list", path:"/build.html" },
   { key:"championship-points", label:"Championship Points", path:"/championship.html" },

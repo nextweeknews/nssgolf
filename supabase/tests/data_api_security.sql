@@ -135,6 +135,9 @@ BEGIN
     OR has_table_privilege('anon', 'public.season_configuration', 'INSERT')
     OR has_table_privilege('authenticated', 'public.season_configuration', 'UPDATE')
     OR has_table_privilege('authenticated', 'public.season_configuration', 'DELETE')
+    OR has_table_privilege('anon', 'public.homepage_configuration', 'INSERT')
+    OR has_table_privilege('authenticated', 'public.homepage_configuration', 'UPDATE')
+    OR has_table_privilege('authenticated', 'public.homepage_configuration', 'DELETE')
   THEN
     RAISE EXCEPTION 'browser roles retain a process-table write grant';
   END IF;
@@ -160,6 +163,7 @@ BEGIN
     OR has_column_privilege('authenticated', 'public.tournament_admin_events', 'updated_by_user_id', 'SELECT')
     OR has_column_privilege('anon', 'public.season_configuration', 'updated_at', 'SELECT')
     OR has_column_privilege('authenticated', 'public.season_configuration', 'updated_by_user_id', 'SELECT')
+    OR has_column_privilege('anon', 'public.homepage_configuration', 'updated_by_user_id', 'SELECT')
   THEN
     RAISE EXCEPTION 'browser roles can read an unused raw/internal column';
   END IF;
@@ -167,6 +171,7 @@ BEGIN
   IF has_table_privilege('authenticated', 'public.event_required_roles', 'SELECT')
     OR has_table_privilege('authenticated', 'public.event_blocked_roles', 'SELECT')
     OR has_table_privilege('authenticated', 'private.season_configuration_action_logs', 'SELECT')
+    OR has_table_privilege('authenticated', 'private.homepage_configuration_action_logs', 'SELECT')
   THEN
     RAISE EXCEPTION 'browser roles can read service-only event eligibility configuration';
   END IF;

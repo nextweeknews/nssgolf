@@ -88,6 +88,7 @@ const RESULTS_ACTION_LABELS = Object.freeze({
   stroke_rounds:"Round scores",
   entry_withdrawal:"Withdrawal",
   entry_standings:"Standings",
+  match_team:"Bracket team",
   stage_entry_added:"Player added",
   edition_status:"Status",
   edition_completion:"Completion",
@@ -222,6 +223,10 @@ export function adminActionStatus(log){
   }
   if(log?.source === "results" && log.action_type !== "undo" && !log.can_undo){
     return { label:"Locked", className:"", title:"This edition is locked, so the change cannot be undone." };
+  }
+  // A homepage order is changed back by saving another order on the Homepage section.
+  if(log?.source === "homepage"){
+    return { label:"Saved", className:"", title:"Arrange the homepage again to change it back." };
   }
   if(log?.source === "sheet"){
     return { label:"Sheet edit", className:"", title:"Saved in the retired Google Sheet editor. Kept as history; it cannot be undone." };

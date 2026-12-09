@@ -57,12 +57,15 @@ test("leads the admin sidebar with a Dashboard link to the landing page", async 
 
 test("maps every standalone admin surface into the dashboard frame", () => {
   assert.deepEqual(ADMIN_SECTIONS.map(({ key }) => key), [
+    "homepage",
     "event-signups",
     "build-list",
     "championship-points",
     "custom-player-urls",
     "action-logs",
   ]);
+  assert.equal(parseAdminRoute("?section=homepage").frameUrl, "/admin/homepage.html?embed=1&v=20260818-season-configuration");
+  assert.equal(routeFromEmbeddedPage("/admin/homepage.html"), "/admin/?section=homepage");
   assert.equal(parseAdminRoute("?section=event-signups&event=summer").frameUrl, "/event-signups.html?event=summer&embed=1&v=20260818-season-configuration");
   assert.equal(parseAdminRoute("?section=build-list").frameUrl, "/build.html?embed=1&v=20260818-season-configuration");
   assert.equal(parseAdminRoute("?section=championship-points").frameUrl, "/championship.html?view=settings&embed=1&v=20260818-season-configuration");

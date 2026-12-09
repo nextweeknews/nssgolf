@@ -106,7 +106,7 @@ export function mountEventsSidebar({ proSeason, proStage, rankedSeason, resortSe
     ["World Championship", "JUL", "/championship.html", "#9cdb84"],
     ["World Golf Masters", "AUG", "/masters.html", "#e5bd6c"],
     ["Super League S7", "SEP", "/superleague/index.html?season=7&page=season", "#bca1f1"],
-    ["World Cup", "NOV", "/worldcup.html", "#79a7f2"],
+    ["World Cup", "NOV", "/worldcup.html?year=2026", "#79a7f2"],
   ];
   const yearSelect = sidebar.querySelector("select");
   const requestedYear = new URLSearchParams(location.search).get("year");

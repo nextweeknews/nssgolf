@@ -8,7 +8,7 @@
   <link rel="icon" href="/logos/golf.png" />
   <title>Lightning Cup 2026</title>
 
-  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
+  <link rel="stylesheet" href="/site-theme.css?v=c005dcbc9ef1" />
   <style>
     /* Lightning Cup: built on site-theme.css (data-theme="lightning").
        Banner, a slim countdown strip, the section tabs, then the bracket / leaderboard in one band. */
@@ -650,7 +650,7 @@
       transform:rotate(-45deg);
     }
     .leaderboard-row.is-expanded .leaderboard-name-button::after{ transform:rotate(45deg); }
-    .leaderboard-name-button:hover .leaderboard-name-text{ text-decoration:underline; text-underline-offset:3px; }
+    .leaderboard-name-button:hover .leaderboard-name-text{ color:#fff; }
     .leaderboard-name-static{ cursor:default; }
     .leaderboard-name-text{ min-width:0; flex:1 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .leaderboard tbody td.leaderboard-empty-cell{ height:auto; padding:0; }
@@ -926,7 +926,7 @@
       .leaderboard-detail-card{ padding:4px 10px 12px; }
     }
   </style>
-  <link rel="stylesheet" href="/site-topbar.css?v=7f1fdc0c14e4" />
+  <link rel="stylesheet" href="/site-topbar.css?v=5ef0d9925886" />
 </head>
 <body class="site-page lc-page" data-theme="lightning">
   <div class="topbar">
@@ -1001,7 +1001,7 @@
 
     <div class="lc-main-tabs" id="mainTabs"></div>
 
-    <section class="site-band lc-band">
+    <section class="site-band is-plain lc-band">
       <div class="auth-grid auth-only" id="controlsGrid">
         <label class="lc-form-field"><span class="site-field-label">Public Username</span><input class="site-input" id="usernameInput" type="text" maxlength="32" /></label>
         <label class="lc-form-field"><span class="site-field-label">Lock Status</span><input class="site-input" id="lockStatusInput" type="text" readonly /></label>
@@ -1061,9 +1061,10 @@
       shouldShowRegionLabel,
     } from "/lightningcup/match-feature.js";
 
+    import { tournamentEditionFromSearch } from "/tournament-edition-url.mjs";
     import { readLightningCup } from "/lightningcup/published-results.mjs";
 
-    const AUTH_RETURN_PATH = "/lightningcup/index.html";
+    const AUTH_RETURN_PATH = window.location.pathname + window.location.search + window.location.hash;
     const ROUND_ORDER = ["R64", "R32", "R16", "R8", "R4", "Final"];
     const ROUND_NUMBER = { R64: 1, R32: 2, R16: 3, R8: 4, R4: 5, Final: 6 };
     const REGION_TABS = ["Wii Plaza", "Wuhu Island", "Wedge Island", "Spocco Square", "Finals"];
@@ -1084,7 +1085,9 @@
     const TOTAL_BRACKET_MATCHES = 63;
     const SUPABASE_SELECT_PAGE_SIZE = 1000;
     const REGION_TAB_PICK_TOTALS = new Map(REGION_TABS.map((tab) => [tab, tab === "Finals" ? 3 : 15]));
-    const TOURNAMENT_YEAR = "2026";
+    const TOURNAMENT_YEAR = tournamentEditionFromSearch(window.location.search);
+    document.querySelector(".site-banner-headline").textContent = TOURNAMENT_YEAR;
+    document.title = "Lightning Cup " + TOURNAMENT_YEAR;
     const VIEW_QUERY_RESULTS = "results";
     const VIEW_QUERY_BRACKET_GAME = "bracket-game";
     const BRACKET_GAME_TAB_QUERY_VALUE_BY_MAIN_TAB = {
@@ -2567,11 +2570,12 @@
     }
 
     function canAccessLeaderboardTab(){
-      return true;
+      return Boolean(state.bracketEventSettings);
     }
 
     function getAvailableMainTabs(){
       const tabs = ["Actual Bracket"];
+      if(!state.bracketEventSettings) return tabs;
       if(state.session){
         tabs.push("Your Bracket", "Leaderboard");
       }else if(canAccessLeaderboardTab()){
@@ -2585,7 +2589,7 @@
       applyActiveRegionAccentTheme(state.activeTab);
       const showRegionProgress = state.mainTab === "Your Bracket";
       state.radixControls.render({
-        loggedIn,
+        loggedIn: loggedIn && Boolean(state.bracketEventSettings),
         canAccessLeaderboard: canAccessLeaderboardTab(),
         mainTab: state.mainTab,
         activeTab: state.activeTab,
@@ -2751,7 +2755,7 @@
         els.nextMatchCardOpponentName.textContent = "TBD";
       };
 
-      if(!state.session || !state.context || !(state.seedDiscordMap instanceof Map) || state.seedDiscordMap.size === 0){
+      if(TOURNAMENT_YEAR !== "2026" || !state.session || !state.context || !(state.seedDiscordMap instanceof Map) || state.seedDiscordMap.size === 0){
         hideCard();
         return;
       }
@@ -3239,13 +3243,13 @@
           .from("bracket_event_settings")
           .select("year,event_key,display_name,edit_deadline_at,picks_public_at")
           .eq("year", TOURNAMENT_YEAR)
-          .single(),
+          .maybeSingle(),
       ]);
-      if(eventSettingsResult.error) throw eventSettingsResult.error;
+      if(eventSettingsResult.error) console.warn("Bracket game settings could not be loaded.", eventSettingsResult.error);
       state.actualMatches = results.actualMatches;
       state.players = results.players;
       state.bracketEventSettings = eventSettingsResult.data;
-      state.lockFlag = Date.now() >= Date.parse(state.bracketEventSettings.edit_deadline_at) ? "yes" : "no";
+      state.lockFlag = state.bracketEventSettings && Date.now() < Date.parse(state.bracketEventSettings.edit_deadline_at) ? "no" : "yes";
       state.seedDiscordMap = results.seedDiscordMap;
       state.seedDiscordMapLower = results.seedDiscordMapLower;
       state.context = buildBracketContext(state.actualMatches);
@@ -3372,6 +3376,7 @@
     }
 
     async function loadLeaderboardData(){
+      if(!state.bracketEventSettings) return;
       const [profilesRes, bracketsRes, picksRes] = await Promise.all([
         fetchAllSupabaseRows(() => supabase
           .from("profiles")

@@ -8,7 +8,7 @@
   <link rel="icon" href="/logos/golf.png" />
   <title>Shotgun Pro League</title>
 
-  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e">
+  <link rel="stylesheet" href="/site-theme.css?v=c005dcbc9ef1">
   <style>
     /* Shotgun Pro League page, built on site-theme.css.
        Standings follow the homepage Pro League band (home-leagues.css .pro-preview-*): a plain rank,
@@ -20,26 +20,74 @@
       --tier-purple:#b59cf5;--tier-blue:#64b5f6;
     }
     .hidden{display:none !important}
+    .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 
     /* ---------- Banner ---------- */
     .pro-league-page .site-banner-brand{font-size:0}
     .pro-league-page .site-banner-actions .site-select{min-width:0}
+    /* On phones the period dropdown's own text names the season, so its label gives way to the logo. */
+    @media (max-width:760px){.pro-league-page .period-controls .site-field-label{display:none}}
 
     /* ---------- Status ---------- */
+    /* Loading skeletons: the tables' own rows, with soft sweeping bars where the values will be. */
+    .skeleton{background:linear-gradient(90deg,#ffffff0c 30%,#ffffff1f 50%,#ffffff0c 70%) 0 0/300% 100%;animation:pro-skeleton-sweep 1.4s ease-in-out infinite}
+    @keyframes pro-skeleton-sweep{from{background-position:100% 0}to{background-position:0 0}}
+    @media (prefers-reduced-motion:reduce){.skeleton{animation:none;background-position:50% 0}}
+    .bar-skeleton{display:inline-block;flex:none;width:20px;height:10px;border-radius:3px;vertical-align:middle}
+    /* Until the page script takes over, only the linked tab's view shows. */
+    html[data-proleague-tab="individual"] #teamsView,
+    html[data-proleague-tab="teams"] #playersView{display:none}
+    .team-cell.is-skeleton{background:var(--surface-2);cursor:default}
+    .roster-player .avatar-skeleton{flex:none;width:24px;height:24px;border-radius:50%}
     .status,.error{margin:0;padding:20px 16px;color:var(--text-2);font-size:13px;font-weight:500;line-height:1.6;text-align:center}
     #statusCard .error{color:var(--bad)}
     #statusCard .error b{color:var(--bad);font-weight:700}
 
-    /* ---------- Standings: team and individual rankings side by side ---------- */
-    .pro-standings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--grid-gap);align-items:start}
-    .pro-standings:has(>#teamsView.hidden){grid-template-columns:minmax(0,1fr)}
-    @container (max-width:780px){.pro-standings{grid-template-columns:minmax(0,1fr)}}
+    /* ---------- Team Rankings fills the window, as the ranked standings do ----------
+       No card or heading: team rows run edge to edge with each roster open beneath its team, and the
+       band stretches to the bottom of the window. */
+    body.pro-league-page{display:flex;flex-direction:column;min-height:100dvh}
+    body.site-page.pro-league-page>main{display:flex;flex-direction:column;flex:1 0 auto}
+    .pro-league-page :is(#content,#normalStack):not(.hidden){display:flex;flex-direction:column;flex:1 0 auto}
+    #standingsBand:has(:is(#teamsView,#playersView.is-table):not(.hidden)){flex:1 0 auto;padding:0}
+
+    /* Individual Rankings, like Team Rankings, fills the window: a search bar, then one table in the
+       roster style with every round, week total, best score and the total. Its headings sort it. */
+    #playersView.is-table{border:0;border-radius:0;background:none;box-shadow:none}
+    #playersView.is-table>.site-panel-heading{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+    .pro-individual-scroll.roster-scroll{max-height:none;overflow-x:auto;overflow-y:visible;border:0;border-radius:0;background:none}
+    .pro-individual-table .cell-rank.gold{color:var(--gold)}
+    .pro-individual-table .cell-rank.silver{color:var(--silver)}
+    .pro-individual-table .cell-rank.bronze{color:var(--bronze)}
+    .pro-individual-table th:nth-child(2){padding-left:12px;text-align:left}
+    .roster-team-logo{display:grid;flex:none;place-items:center;width:24px;height:24px;overflow:hidden;border-radius:4px;background:var(--surface-2)}
+    .roster-team-logo img{display:block;width:100%;height:100%;object-fit:cover}
+    .pro-sort{display:block;width:100%;height:100%;min-height:26px;padding:0;border:0;border-radius:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer}
+    .pro-sort:hover{color:var(--text)}
+    .pro-sort:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+    .pro-individual-table th[aria-sort]{color:#fff;box-shadow:inset 0 -2px 0 var(--theme)}
+    .pro-team-view{min-width:0}
+    /* A team's logo sits centred over its roster's player avatars (24px into the name column), with the
+       same space before it, after the rank column, as after it, before the team name. */
+    .pro-team-view .team-cell{--logo-size:calc(var(--row-h) - 1px);--logo-inset:calc(24px - var(--logo-size) / 2);gap:var(--logo-inset);padding-left:var(--logo-inset)}
+    .pro-team-view .team-logo-slot{width:var(--logo-size) !important;height:var(--logo-size);aspect-ratio:auto}
+    .roster-wrap.team-roster{padding:0;border-bottom:1px solid var(--line-strong)}
+    .team-roster .roster-scroll{max-height:none;overflow-x:auto;overflow-y:visible;border:0;border-radius:0;background:none}
+    .team-roster>.error{padding:12px 0;text-align:left}
+
+    /* ---------- Standings: one tab at a time (Team, Individual, Weekly) ---------- */
+    .pro-standings{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--grid-gap);align-items:start}
     .pro-panel .site-panel-heading{min-height:44px}
 
-    /* Player search sits in a slim toolbar under the panel title. */
-    .search{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
-    .search span{flex:none;color:var(--text-3);font-size:16px;line-height:1}
-    .search .site-input{min-height:34px}
+    /* The player search matches the ranked standings' toolbar: a slim bar with a 220px search field,
+       a magnifier inside it and a white × to clear it. */
+    .search{display:flex;align-items:center;gap:8px 16px;padding:6px var(--band-pad-x);border-bottom:1px solid var(--line);background:var(--chrome)}
+    .pro-search{position:relative;display:flex;align-items:center;min-width:0}
+    .pro-search svg{position:absolute;left:9px;color:var(--text-3);pointer-events:none}
+    .pro-search input{box-sizing:border-box;width:220px;max-width:100%;min-height:30px;padding:0 10px 0 29px;font-size:12px;font-weight:500}
+    .pro-search input::placeholder{color:var(--text-3)}
+    .pro-search input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none;width:14px;height:14px;margin:0 0 0 8px;background-color:#fff;cursor:pointer;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18'/%3E%3Cpath d='m6 6 12 12'/%3E%3C/svg%3E") center/14px 14px no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18'/%3E%3Cpath d='m6 6 12 12'/%3E%3C/svg%3E") center/14px 14px no-repeat}
+    @container (max-width:520px){.pro-search{flex:1 0 100%}.pro-search input{width:100%}}
 
     .header-row,.entry,.champ-list-row{display:grid;grid-template-columns:var(--rank-col) minmax(0,1fr) var(--score-col);align-items:center;min-width:0}
     .weekly-header-row,.weekly-entry{display:grid;grid-template-columns:var(--rank-col) minmax(0,1fr) var(--wk-round-col) var(--wk-round-col) var(--score-col);align-items:center;min-width:0}
@@ -58,6 +106,8 @@
 
     .place,.champ-seed{display:grid;place-items:center;height:100%;min-width:0;background:none;color:var(--text-2);font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
     .place.top10bg{background:none}
+    /* A team's rank reads in white, like its score. */
+    #teamsList .place{color:#fff}
     .score-col,.champ-score{display:grid;place-items:center;height:100%;min-width:0;background:none;color:var(--text);font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
     .weekly-round{display:grid;place-items:center;height:100%;min-width:0;color:var(--text-2);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
     .weekly-round.all-stars-counted{background:color-mix(in srgb,var(--good) 11%,transparent);color:var(--text);font-weight:700}
@@ -78,6 +128,22 @@
     .team-logo-slot{flex:none;display:flex;align-items:center;justify-content:center;height:100%;aspect-ratio:1}
     .team-logo{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
     .team-cell .name-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    /* Individual players read as ordinary table rows: the team's colours fill only the logo square, then
+       the player's Discord avatar and server name in the table's text style. */
+    .team-cell.player-cell{background:none;color:var(--text);font-size:13px;font-weight:500;letter-spacing:normal;text-transform:none}
+    .team-cell.player-cell.all-stars-player{background:color-mix(in srgb,#8c52ff 26%,var(--surface-2))}
+    .team-cell.player-cell:hover{filter:none}
+    .team-cell.player-cell:hover .pro-player-name{color:#fff}
+    .pro-player-avatar{display:block;flex:none;width:24px;height:24px;border-radius:50%;background:var(--surface-2);object-fit:cover}
+    .pro-player-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    /* Individual rows (Individual and Weekly rankings) are sized like the ranked tables: 36px rows,
+       13px rank, name and score, a 24px avatar and a 36px logo square. Team rows keep their name plates. */
+    #playersList{--row-h:36px}
+    #playersList :is(.place,.score-col){font-size:13px}
+    #playersList .place{font-weight:600}
+    #playersList .score-col{font-weight:700}
+    #playersList .weekly-round{font-size:13px;font-weight:500}
+    #playersList .team-cell{gap:8px}
 
     /* ---------- Expanded roster / stats under a row ---------- */
     .roster-wrap{padding:10px 12px 12px;border-bottom:1px solid var(--line);background:var(--bg)}
@@ -88,8 +154,9 @@
     .full-stats-btn:hover{background:var(--hover)}
     .roster-scroll{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface);scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
 
-    col.c-rank{width:54px} col.c-name{width:156px} col.c-stage{width:62px}
-    col.c-best{width:54px} col.c-week{width:52px} col.c-round{width:46px}
+    /* Rank and Total match the team rows' rank and score columns, so a roster's Total sits flush under
+       its team's score. Player has a set width and the round, week and best-score columns share the rest. */
+    col.c-rank{width:var(--rank-col)} col.c-name{width:320px} col.c-stage{width:var(--score-col)}
 
     /* Shared flat table treatment for rosters, bracket rosters and the player card's rounds. */
     :is(table.roster-table,table.champ-roster,table.stage-rounds){width:100%;margin:0;border-collapse:collapse;border-spacing:0;table-layout:fixed;color:var(--text);font-variant-numeric:tabular-nums}
@@ -98,6 +165,11 @@
     :is(.roster-table,.champ-roster,.stage-rounds) tbody tr:last-child td{border-bottom:0}
     :is(.roster-table,.champ-roster,.stage-rounds) .sep-right{border-right:1px solid var(--line-strong)}
     :is(.roster-table,.champ-roster,.stage-rounds) td.stageScore{background:var(--surface-2);font-weight:700}
+    :is(.team-roster,.pro-individual-scroll) .roster-table{min-width:1100px}
+    /* The Player heading and names start where the team rows' Team heading does (12px in). */
+    :is(.team-roster,.pro-individual-scroll) .roster-table :is(th:nth-child(2),td.cell-name){padding-left:12px}
+    /* Week totals carry the ranked sidebar's score-column band: a faint, light translucent wash. */
+    .roster-table td.week-total{background:rgb(160 190 255 / 9%);color:#f1f5fb;font-weight:700}
     :is(.roster-table,.champ-roster,.stage-rounds) td.counted{background:color-mix(in srgb,var(--good) 11%,var(--surface));color:#fff;font-weight:700}
 
     .cell-rank{color:var(--text-2);font-weight:600}
@@ -107,10 +179,16 @@
     .name-inline span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .captain-icon{flex:none;width:14px;height:14px;background-color:currentColor;-webkit-mask:url("logos/Captain.svg") no-repeat center/contain;mask:url("logos/Captain.svg") no-repeat center/contain}
     .clickable-player{cursor:pointer}
-    .clickable-player:hover .name-inline>span:first-child{text-decoration:underline;text-underline-offset:2px}
+    .clickable-player:hover .name-inline>span:first-child{color:#fff}
+    /* Team roster players: server avatar and name, in the table's text style, as in the ranking rows. */
+    .roster-table td.cell-name:has(.roster-player){font-weight:500;text-transform:none}
+    .team-roster .roster-table th:nth-child(2){padding-left:12px;text-align:left}
+    .roster-player{gap:8px}
+    button.roster-player{padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+    .roster-player .pro-player-name{flex:0 1 auto}
+    .clickable-player:hover .roster-player .pro-player-name{color:#fff}
 
     /* ---------- Weekly Top 5 ---------- */
-    #weeklyCards>.status{grid-column:1/-1;padding:0;text-align:left}
 
     /* ---------- Championship ---------- */
     #champView{--rank-col:52px;--score-col:64px;--row-h:40px}
@@ -243,7 +321,7 @@
       .modal-backdrop{padding:12px}
     }
   </style>
-  <link rel="stylesheet" href="/site-topbar.css?v=7f1fdc0c14e4" />
+  <link rel="stylesheet" href="/site-topbar.css?v=5ef0d9925886" />
 </head>
 
 <body class="site-page pro-league-page" data-theme="pro">
@@ -272,30 +350,56 @@
       <h1 class="site-banner-brand"><img class="site-banner-logo" data-logo="pro" src="/logos/pro-league.svg" alt="Shotgun Pro League" width="1382" height="644"></h1>
       <p id="periodHeadline" class="site-banner-headline" aria-live="polite"></p>
       <div class="site-banner-actions period-controls" aria-label="Pro League period controls">
+        <!-- One dropdown picks the season and stage together ("Season 7, Stage 3"). The hidden season and
+             stage selects below hold the choice for the rest of the page. -->
         <label class="site-field select-wrap">
           <span class="site-field-label">Season</span>
-          <select id="seasonSelect" class="site-select select" aria-label="Season"></select>
+          <select id="periodSelect" class="site-select select" aria-label="Season and stage"></select>
         </label>
-        <label id="stageWrap" class="site-field select-wrap hidden">
-          <span class="site-field-label">Stage</span>
-          <select id="stageSelect" class="site-select select" aria-label="Stage"></select>
-        </label>
+        <div hidden>
+          <select id="seasonSelect" aria-hidden="true" tabindex="-1"></select>
+          <span id="stageWrap"><select id="stageSelect" aria-hidden="true" tabindex="-1"></select></span>
+        </div>
       </div>
     </header>
-
-    <div id="statusCard" class="site-band">
-      <div class="status">Loading standings…</div>
+    <!-- Team and Individual rankings; hidden for the championship and All-Stars, which have one view. The
+         tabs are in the page so they show at once; the page script takes them over when it loads. -->
+    <div class="main-view-switch" id="proLeagueTabs">
+      <div class="superleague-tabs-root" dir="ltr" data-orientation="horizontal">
+        <div role="tablist" aria-label="Shotgun Pro League rankings" class="superleague-tabs-list" aria-orientation="horizontal">
+          <button type="button" role="tab" id="teamsViewTab" aria-controls="teamsView" aria-selected="true" data-state="active" class="superleague-tabs-trigger" data-tab="teams"><span class="superleague-tabs-trigger-label">Team Rankings</span></button>
+          <button type="button" role="tab" id="playersViewTab" aria-controls="playersView" aria-selected="false" data-state="inactive" tabindex="-1" class="superleague-tabs-trigger" data-tab="individual"><span class="superleague-tabs-trigger-label">Individual Rankings</span></button>
+        </div>
+      </div>
     </div>
+    <script>
+      // Before the page script loads: mark the tab the link asks for, and hide the tabs for the
+      // championship and the All-Stars.
+      (() => {
+        const params = new URLSearchParams(location.search);
+        const tabs = document.getElementById("proLeagueTabs");
+        const page = (params.get("page") || "").replace(/^weekly$/, "individual") === "individual" ? "individual" : "teams";
+        document.documentElement.dataset.proleagueTab = page;
+        if (/all-stars/i.test(params.get("season") || "") || (params.get("stage") || "").toLowerCase() === "championship") tabs.classList.add("hidden");
+        for (const tab of tabs.querySelectorAll("[data-tab]")) {
+          const active = tab.dataset.tab === page;
+          tab.setAttribute("aria-selected", String(active));
+          tab.dataset.state = active ? "active" : "inactive";
+          if (active) tab.removeAttribute("tabindex"); else tab.setAttribute("tabindex", "-1");
+        }
+      })();
+    </script>
 
-    <div id="content" class="hidden">
+    <!-- Shows only when the standings cannot be loaded; while they load, the tables show skeleton rows. -->
+    <div id="statusCard" class="site-band is-plain hidden"></div>
+
+    <div id="content">
       <!-- Normal (non-championship) sections -->
       <div id="normalStack">
-        <section class="site-band" aria-label="Standings">
+        <section id="standingsBand" class="site-band is-plain" aria-label="Standings" aria-busy="true">
           <div class="pro-standings">
-            <section id="teamsView" class="site-panel pro-panel">
-              <div class="site-panel-heading">
-                <h2 class="h2">Team Rankings</h2>
-              </div>
+            <section id="teamsView" class="pro-team-view" role="tabpanel" aria-labelledby="teamsViewTab">
+              <h2 class="sr-only">Team Rankings</h2>
 
               <div class="header-row">
                 <span>Rank</span>
@@ -306,16 +410,18 @@
               <div id="teamsList" class="resultsList"></div>
             </section>
 
-            <section id="playersView" class="site-panel pro-panel">
+            <section id="playersView" class="site-panel pro-panel is-table" role="tabpanel" aria-labelledby="playersViewTab">
               <div class="site-panel-heading">
-                <h2 id="playerRankingsTitle" class="h2">Player Rankings</h2>
+                <h2 id="playerRankingsTitle" class="h2">Individual Rankings</h2>
               </div>
               <div class="search">
-                <span aria-hidden="true">⌕</span>
-                <input id="playerSearch" class="site-input" type="text" placeholder="Search…" aria-label="Search players" />
+                <label class="pro-search">
+                  <svg class="lucide lucide-search" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+                  <input id="playerSearch" class="site-input" type="search" placeholder="Search players" aria-label="Search players" autocomplete="off" spellcheck="false">
+                </label>
               </div>
 
-              <div id="playersHeader" class="header-row">
+              <div id="playersHeader" class="header-row hidden">
                 <span>Rank</span>
                 <span>Player</span>
                 <span>Score</span>
@@ -325,15 +431,46 @@
             </section>
           </div>
         </section>
-
-        <section id="weeklyView" class="site-band">
-          <h2 class="site-section-title">Weekly Top 5</h2>
-          <div id="weeklyCards" class="site-grid cols-2"></div>
-        </section>
+        <script>
+          // Skeleton tables, drawn as soon as the standings markup is in place, shaped like the team and
+          // individual tables. The page script replaces them once the standings load.
+          (() => {
+            const bar = width => `<span class="skeleton bar-skeleton" style="width:${width}px"></span>`;
+            const weekCols = `<col class="c-round"><col class="c-round"><col class="c-week">`.repeat(4);
+            const weekHeads = [1,2,3,4].map(w => `<th>${w}-1</th><th>${w}-2</th><th class="sep-right">WK${w}</th>`).join("");
+            const names = [104, 86, 120, 94, 78, 112, 90, 100, 84, 116, 96, 88];
+            const table = (rows, individual) => `<table class="roster-table${individual ? " pro-individual-table" : ""}" aria-hidden="true">
+                <colgroup>
+                  <col class="c-rank"><col class="c-name">${weekCols}
+                  <col class="c-best"><col class="c-best"><col class="c-best"><col class="c-stage">
+                </colgroup>
+                <thead><tr>
+                  <th>Rank</th><th class="sep-right">Player</th>${weekHeads}
+                  <th>1st</th><th>2nd</th><th class="sep-right">3rd</th><th>Total</th>
+                </tr></thead>
+                <tbody>${Array.from({ length: rows }, (_, i) => `<tr>
+                  <td class="cell-rank">${bar(14)}</td>
+                  <td class="cell-name sep-right"><span class="name-inline roster-player"><span class="skeleton avatar-skeleton"></span>${bar(names[i % names.length])}</span></td>
+                  ${[0,1,2,3].map(() => `<td>${bar(18)}</td><td>${bar(18)}</td><td class="week-total sep-right">${bar(20)}</td>`).join("")}
+                  <td>${bar(18)}</td><td>${bar(18)}</td><td class="sep-right">${bar(18)}</td>
+                  <td class="stageScore">${bar(22)}</td>
+                </tr>`).join("")}</tbody>
+              </table>`;
+            document.getElementById("teamsList").innerHTML = `<p class="sr-only">Loading standings…</p>` + [132, 108, 150, 120].map(width => `
+              <div class="entry" aria-hidden="true">
+                <div class="place">${bar(14)}</div>
+                <div class="team-cell is-skeleton"><span class="team-logo-slot"></span>${bar(width)}</div>
+                <div class="score-col">${bar(26)}</div>
+              </div>
+              <div class="roster-wrap team-roster"><div class="roster-scroll">${table(4, false)}</div></div>`).join("");
+            document.getElementById("playersList").innerHTML = `<p class="sr-only">Loading standings…</p>
+              <div class="roster-scroll pro-individual-scroll">${table(12, true)}</div>`;
+          })();
+        </script>
       </div>
 
       <!-- Championship view -->
-      <section id="champView" class="site-band hidden" aria-label="Championship">
+      <section id="champView" class="site-band is-plain hidden" aria-label="Championship">
         <div class="champ-grid">
           <div class="champ-stack">
             <div class="site-panel bracket-card">
@@ -385,6 +522,9 @@
     import { getProLeagueTeamStyle, proLeagueTeamLogoSrc } from "./team-presentation.mjs";
 
     import { readProLeagueRange as fetchRange, readProLeagueCaptains, listedProLeagueSeasons, listedProLeagueStages, readProLeagueStageValues, readProLeagueSeasons } from "./published-results.mjs";
+    import { loadProLeaguePlayers, proLeaguePlayer, proLeaguePlayerHtml } from "./player-identities.mjs";
+    import { replaceBrokenAvatars } from "/ranked/table.mjs?v=c8e3e06aee57";
+    import { mountSuperLeagueTabs } from "/superleague-tabs.bundle.js";
     const ALL_STARS_SEASON = "2026-all-stars";
     const ALL_STARS_LABEL = "2026 All-Stars";
     const ALL_STARS_RANGE = "B3:G";
@@ -406,10 +546,6 @@
 
     // Sheet ranges
     const RANGE_PLAYER_STANDINGS_A1 = "AE4:AH101";
-    const RANGE_W1_A1 = "Z4:AC13";
-    const RANGE_W2_A1 = "Z16:AC25";
-    const RANGE_W3_A1 = "Z28:AC37";
-    const RANGE_W4_A1 = "Z40:AC49";
     const LOOKUP_RANGE_A1 = "A3:S250";
 
     // Detection ranges (must remain separate due to header rows between)
@@ -679,12 +815,61 @@
 
     const teamsList   = document.getElementById("teamsList");
     const playersList = document.getElementById("playersList");
+    replaceBrokenAvatars(playersList);
+    replaceBrokenAvatars(teamsList);
     const playersView = document.getElementById("playersView");
     const playersHeader = document.getElementById("playersHeader");
     const playerRankingsTitle = document.getElementById("playerRankingsTitle");
     const teamsView = document.getElementById("teamsView");
-    const weeklyView = document.getElementById("weeklyView");
-    const weeklyCards = document.getElementById("weeklyCards");
+    const standingsBand = document.getElementById("standingsBand");
+
+    // -------------------- Tabs: Team, Individual and Weekly rankings --------------------
+    // The open tab is kept in ?page= so a refresh or a shared link returns to it.
+    const PRO_LEAGUE_TABS = [
+      { value: "teams", label: "Team Rankings", id: "teamsViewTab", controls: "teamsView" },
+      { value: "individual", label: "Individual Rankings", id: "playersViewTab", controls: "playersView" },
+    ];
+    const proLeagueTabsEl = document.getElementById("proLeagueTabs");
+    // Week totals now sit in Individual Rankings, so old ?page=weekly links open it.
+    const requestedTab = new URLSearchParams(window.location.search).get("page")?.replace(/^weekly$/, "individual");
+    let activeProLeagueTab = PRO_LEAGUE_TABS.some(tab => tab.value === requestedTab) ? requestedTab : "teams";
+    const proLeagueTabs = mountSuperLeagueTabs(proLeagueTabsEl, {
+      tabs: PRO_LEAGUE_TABS,
+      label: "Shotgun Pro League rankings",
+      onTabChange: tab => setProLeagueTab(tab),
+    });
+    // Take over the page's own tabs at once, without waiting for the season list.
+    proLeagueTabs?.render(activeProLeagueTab);
+
+    // True until the first standings have drawn: the skeleton tables stay in view meanwhile, even for the
+    // championship, whose own view appears once its data has loaded.
+    let standingsLoading = true;
+
+    // Shows the open tab's rankings. The championship and the All-Stars have a single view, so they
+    // hide the tabs and show their own.
+    function applyProLeagueView(){
+      const season = currentSelectedSeason();
+      const allStars = isAllStarsSeason(season);
+      const champStage = currentSelectedStage() === "championship" && isStagedSeason(season);
+      const isChamp = champStage && !standingsLoading;
+      const tabbed = !allStars && !champStage;
+      const tab = tabbed ? activeProLeagueTab : (allStars ? "individual" : (isChamp ? "" : "teams"));
+      proLeagueTabsEl.classList.toggle("hidden", !tabbed);
+      normalStack.classList.toggle("hidden", isChamp);
+      champView.classList.toggle("hidden", !isChamp);
+      teamsView.classList.toggle("hidden", tab !== "teams");
+      playersView.classList.toggle("hidden", tab !== "individual");
+      if (tabbed) proLeagueTabs?.render(activeProLeagueTab);
+    }
+
+    function setProLeagueTab(tab){
+      if (!PRO_LEAGUE_TABS.some(item => item.value === tab)) return;
+      activeProLeagueTab = tab;
+      const url = new URL(window.location.href);
+      url.searchParams.set("page", tab);
+      history.replaceState(null, "", url);
+      applyProLeagueView();
+    }
     const playerSearch= document.getElementById("playerSearch");
 
     // Championship DOM
@@ -701,14 +886,16 @@
     // state
     let teamStandings = [];
     let playerStandings = [];
-    let weeklyByWeek = new Map();
+    // Each alias's Discord server name and avatar, for the players mapped to a member.
+    let proLeaguePlayers = new Map();
 
     let rosterByTeam = new Map();
     let playerStatsByName = new Map();
     let playerTeamByName = new Map();
     let captainsSet = new Set();
 
-    const expandedTeams = new Set();
+    // Every team's roster shows under it; these are the ones the visitor has closed.
+    const collapsedTeams = new Set();
     const expandedPlayers = new Set();
 
     // Championship state
@@ -768,21 +955,20 @@
       const newUrl = `${window.location.pathname}${qs ? "?" + qs : ""}${window.location.hash || ""}`;
       history.replaceState(null, "", newUrl);
       updatePeriodHeadline();
+      buildPeriodDropdown();
     }
 
-    // Banner headline mirrors the selected period ("Season 8 · Stage 3", "Season 5", "2026 All-Stars").
+    // Banner headline mirrors the selected period ("Season 8, Stage 3", "Season 5", "2026 All-Stars").
     const periodHeadline = document.getElementById("periodHeadline");
+    // The period's name, as the headline and the period dropdown show it.
+    function periodLabel(season, stage){
+      if (isAllStarsSeason(season)) return ALL_STARS_LABEL;
+      if (!isStagedSeason(season) || singleStageOf(season)) return `Season ${season}`;
+      return `Season ${season}, ${String(stage) === "championship" ? "Championship" : `Stage ${stage}`}`;
+    }
     function updatePeriodHeadline(){
       if (!periodHeadline) return;
-      const season = currentSelectedSeason();
-      let label;
-      if (isAllStarsSeason(season)) label = ALL_STARS_LABEL;
-      else if (!isStagedSeason(season) || singleStageOf(season)) label = `Season ${season}`;
-      else {
-        const stage = currentSelectedStage();
-        label = `Season ${season} · ${stage === "championship" ? "Championship" : `Stage ${stage}`}`;
-      }
-      periodHeadline.textContent = label;
+      periodHeadline.textContent = periodLabel(currentSelectedSeason(), currentSelectedStage());
     }
 
     function showPlayerLoading(){
@@ -807,17 +993,25 @@
     });
 
     // -------------------- Rendering helpers (non-championship) --------------------
+    // Week-by-week columns for roster and player stats tables: each week's two rounds, then its total.
+    // The three rounds that count are highlighted; a rule closes each week.
+    const WEEK_COLS = `<col class="c-round"><col class="c-round"><col class="c-week">`.repeat(4);
+    const WEEK_HEADS = [1,2,3,4].map(w => `<th>${w}-1</th><th>${w}-2</th><th class="sep-right">WK${w}</th>`).join("");
+    function weekCells(rounds, weekTotals){
+      const counted = pickTop3RoundIndices(rounds);
+      return [0,1,2,3].map(w => [2*w, 2*w+1]
+        .map(i => `<td${counted.has(i) ? ` class="counted"` : ""}>${escapeHtml(fmtScore(rounds[i]))}</td>`)
+        .join("") + `<td class="week-total sep-right">${escapeHtml(fmtScore(weekTotals[w]))}</td>`).join("");
+    }
+    const bestCells = best => [0,1,2].map(i => `<td class="counted${i === 2 ? " sep-right" : ""}">${escapeHtml(fmtScore(best[i]))}</td>`).join("");
+
     function renderTeamRosterTable(roster){
       const wrap = document.createElement("div");
-      wrap.className = "roster-wrap";
-
-      const titleRow = document.createElement("div");
-      titleRow.className = "roster-title-row";
-      titleRow.innerHTML = `<div class="roster-title">Roster</div>`;
-      wrap.appendChild(titleRow);
+      wrap.className = "roster-wrap team-roster";
+      wrap.setAttribute("aria-label", `${roster?.teamName || "Team"} roster`);
 
       if(!roster || !roster.players || !roster.players.length){
-        wrap.innerHTML += `<div class="error" style="padding:10px 10px 4px;">Roster not found.</div>`;
+        wrap.innerHTML = `<div class="error">Roster not found.</div>`;
         return wrap;
       }
 
@@ -831,23 +1025,17 @@
         <colgroup>
           <col class="c-rank">
           <col class="c-name">
-          <col class="c-stage">
+          ${WEEK_COLS}
           <col class="c-best"><col class="c-best"><col class="c-best">
-          <col class="c-week"><col class="c-week"><col class="c-week"><col class="c-week">
-          <col class="c-round"><col class="c-round"><col class="c-round"><col class="c-round">
-          <col class="c-round"><col class="c-round"><col class="c-round"><col class="c-round">
+          <col class="c-stage">
         </colgroup>
         <thead>
           <tr>
             <th>Rank</th>
-            <th>Player</th>
+            <th class="sep-right">Player</th>
+            ${WEEK_HEADS}
+            <th>1st</th><th>2nd</th><th class="sep-right">3rd</th>
             <th>Total</th>
-            <th>1st</th><th>2nd</th><th>3rd</th>
-            <th>WK1</th><th>WK2</th><th>WK3</th><th class="sep-right">WK4</th>
-            <th>1-1</th><th class="sep-right">1-2</th>
-            <th>2-1</th><th class="sep-right">2-2</th>
-            <th>3-1</th><th class="sep-right">3-2</th>
-            <th>4-1</th><th>4-2</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -857,7 +1045,6 @@
 
       roster.players.forEach((p)=>{
         const rounds = (p.rounds || Array(8).fill(null));
-        const highlightIdx = pickTop3RoundIndices(rounds);
 
         const weekTotals = (p.weekTotals || [null,null,null,null]);
         const best = (p.best || [null,null,null]);
@@ -868,31 +1055,16 @@
         const cells = [];
         cells.push(`<td class="cell-rank">${escapeHtml(String(p.overallRank ?? "-"))}</td>`);
         cells.push(`
-          <td class="cell-name clickable-player" data-player="${escapeHtml(p.name)}">
-            <span class="name-inline">
-              <span>${escapeHtml((p.displayName || p.name || "").toUpperCase())}</span>
+          <td class="cell-name sep-right${p.name ? " clickable-player" : ""}" data-player="${escapeHtml(p.name)}"${p.name ? ` title="${escapeHtml(proLeaguePlayer(p.name, proLeaguePlayers).name)}"` : ""}>
+            <span class="name-inline roster-player">
+              ${p.name ? proLeaguePlayerHtml(p.name, proLeaguePlayers) : `<span>-</span>`}
               ${captainMark}
             </span>
           </td>
         `);
+        cells.push(weekCells(rounds, weekTotals));
+        cells.push(bestCells(best));
         cells.push(`<td class="stageScore">${escapeHtml(fmtScore(p.stageScore))}</td>`);
-
-        for(let i=0;i<3;i++){
-          cells.push(`<td class="counted">${escapeHtml(fmtScore(best[i]))}</td>`);
-        }
-
-        for(let i=0;i<4;i++){
-          const cls = (i===3) ? "sep-right" : "";
-          cells.push(`<td class="${cls}">${escapeHtml(fmtScore(weekTotals[i]))}</td>`);
-        }
-
-        for(let i=0;i<8;i++){
-          const v = rounds[i];
-          const isHighlighted = highlightIdx.has(i);
-          const isWeekEnd = (i===1 || i===3 || i===5);
-          const cls = `${isHighlighted ? "counted" : ""} ${isWeekEnd ? "sep-right" : ""}`.trim();
-          cells.push(`<td class="${cls}">${escapeHtml(fmtScore(v))}</td>`);
-        }
 
         const tr = document.createElement("tr");
         tr.innerHTML = cells.join("");
@@ -904,6 +1076,7 @@
       return wrap;
     }
 
+    // An All-Stars player's stats, opened under their row on small screens.
     function renderPlayerStatsTable(stat, playerName){
       const wrap = document.createElement("div");
       wrap.className = "roster-wrap";
@@ -953,65 +1126,14 @@
         return wrap;
       }
 
-      const scroll = document.createElement("div");
-      scroll.className = "roster-scroll";
-
-      const table = document.createElement("table");
-      table.className = "roster-table";
-
-      table.innerHTML = `
-        <colgroup>
-          <col class="c-best"><col class="c-best"><col class="c-best">
-          <col class="c-week"><col class="c-week"><col class="c-week"><col class="c-week">
-          <col class="c-round"><col class="c-round"><col class="c-round"><col class="c-round">
-          <col class="c-round"><col class="c-round"><col class="c-round"><col class="c-round">
-        </colgroup>
-        <thead>
-          <tr>
-            <th>1st</th><th>2nd</th><th>3rd</th>
-            <th>WK1</th><th>WK2</th><th>WK3</th><th class="sep-right">WK4</th>
-            <th>1-1</th><th class="sep-right">1-2</th>
-            <th>2-1</th><th class="sep-right">2-2</th>
-            <th>3-1</th><th class="sep-right">3-2</th>
-            <th>4-1</th><th>4-2</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      `;
-
-      const tbody = table.querySelector("tbody");
-
-      const best = stat.best || [null,null,null];
-      const weekTotals = stat.weekTotals || [null,null,null,null];
-      const rounds = stat.rounds || Array(8).fill(null);
-      const highlightIdx = pickTop3RoundIndices(rounds);
-
-      const cells = [];
-
-      for(let i=0;i<3;i++){
-        cells.push(`<td class="counted">${escapeHtml(fmtScore(best[i]))}</td>`);
-      }
-
-      for(let i=0;i<4;i++){
-        const cls = (i===3) ? "sep-right" : "";
-        cells.push(`<td class="${cls}">${escapeHtml(fmtScore(weekTotals[i]))}</td>`);
-      }
-
-      for(let i=0;i<8;i++){
-        const v = rounds[i];
-        const isHighlighted = highlightIdx.has(i);
-        const isWeekEnd = (i===1 || i===3 || i===5);
-        const cls = `${isHighlighted ? "counted" : ""} ${isWeekEnd ? "sep-right" : ""}`.trim();
-        cells.push(`<td class="${cls}">${escapeHtml(fmtScore(v))}</td>`);
-      }
-
-      const tr = document.createElement("tr");
-      tr.innerHTML = cells.join("");
-      tbody.appendChild(tr);
-
-      scroll.appendChild(table);
-      wrap.appendChild(scroll);
+      // Stage players show every score in the Individual Rankings table; only All-Stars rows open stats.
       return wrap;
+    }
+
+    function finishStandingsLoading(){
+      standingsLoading = false;
+      standingsBand.removeAttribute("aria-busy");
+      applyProLeagueView();
     }
 
     function renderTeams(){
@@ -1057,28 +1179,95 @@
         row.querySelector(`#teamHost-${team.slug}`).replaceWith(btn);
         teamsList.appendChild(row);
 
-        teamsList.appendChild(expandedTeams.has(team.name)
+        btn.setAttribute("aria-expanded", String(!collapsedTeams.has(team.name)));
+        teamsList.appendChild(!collapsedTeams.has(team.name)
           ? renderTeamRosterTable(rosterByTeam.get(team.name))
           : Object.assign(document.createElement("div"), { className: "roster-wrap hidden" })
         );
       }
     }
 
+    // Individual Rankings sort: the columns a visitor can sort by, each read from a standings row and the
+    // player's stats. Scores sort lowest (best) first; a second click reverses. Missing scores stay last.
+    let playerSort = { key: "rank", direction: "ascending" };
+    const PLAYER_SORTS = {
+      rank: (p) => toNum(p.rank),
+      wk1: (p, stat) => stat?.weekTotals?.[0], wk2: (p, stat) => stat?.weekTotals?.[1],
+      wk3: (p, stat) => stat?.weekTotals?.[2], wk4: (p, stat) => stat?.weekTotals?.[3],
+      best1: (p, stat) => stat?.best?.[0], best2: (p, stat) => stat?.best?.[1], best3: (p, stat) => stat?.best?.[2],
+      total: (p) => toNum(p.score),
+    };
+
+    function sortedPlayers(players){
+      const read = PLAYER_SORTS[playerSort.key] || PLAYER_SORTS.rank;
+      const sign = playerSort.direction === "descending" ? -1 : 1;
+      const value = p => { const v = read(p, playerStatsByName.get(p.name)); return Number.isFinite(v) ? v : null; };
+      return players.map((p, index) => ({ p, v: value(p), rank: toNum(p.rank), index }))
+        .sort((a, b) => (a.v === null) - (b.v === null) || sign * ((a.v ?? 0) - (b.v ?? 0))
+          || (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.index - b.index)
+        .map(entry => entry.p);
+    }
+
+    // A stage's players in the roster tables' style: every round, week total, best score and the total.
+    function renderPlayerScoreTable(players){
+      const head = (label, key, extra = "") => {
+        const sorted = playerSort.key === key ? ` aria-sort="${playerSort.direction}"` : "";
+        return `<th scope="col"${extra}${sorted}><button type="button" class="pro-sort" data-sort="${key}">${label}</button></th>`;
+      };
+      const weeks = [1,2,3,4].map(w => `<th scope="col">${w}-1</th><th scope="col">${w}-2</th>${head(`WK${w}`, `wk${w}`, ` class="sep-right"`)}`).join("");
+      const rows = sortedPlayers(players).map(p => {
+        const stat = playerStatsByName.get(p.name);
+        const teamName = playerTeamByName.get(p.name) || "";
+        const style = teamName ? (getTeamStyle(teamName) || {}) : {};
+        const logo = teamName
+          ? `<span class="roster-team-logo" style="background:${escapeHtml(style.bg || "var(--surface-2)")}" title="${escapeHtml(teamName)}"><img src="${escapeHtml(teamLogoSrc(teamName))}" alt="${escapeHtml(teamName)}" loading="lazy" decoding="async" onerror="this.remove()"></span>`
+          : `<span class="roster-team-logo" aria-hidden="true"></span>`;
+        const captain = captainsSet.has(p.name) ? `<span class="captain-icon" aria-label="Captain" title="Captain"></span>` : "";
+        return `<tr>
+          <td class="cell-rank ${rankClass(p.rank)}">${escapeHtml(String(p.rank ?? "-"))}</td>
+          <td class="cell-name sep-right clickable-player" data-player="${escapeHtml(p.name)}" title="${escapeHtml(proLeaguePlayer(p.name, proLeaguePlayers).name)}">
+            <button type="button" class="name-inline roster-player">${logo}${proLeaguePlayerHtml(p.name, proLeaguePlayers)}${captain}</button>
+          </td>
+          ${weekCells(stat?.rounds || Array(8).fill(null), stat?.weekTotals || [null,null,null,null])}
+          ${bestCells(stat?.best || [null,null,null])}
+          <td class="stageScore">${escapeHtml(fmtScore(p.score))}</td>
+        </tr>`;
+      }).join("");
+      playersList.innerHTML = `
+        <div class="roster-scroll pro-individual-scroll">
+          <table class="roster-table pro-individual-table">
+            <colgroup>
+              <col class="c-rank"><col class="c-name">
+              ${WEEK_COLS}
+              <col class="c-best"><col class="c-best"><col class="c-best">
+              <col class="c-stage">
+            </colgroup>
+            <thead><tr>
+              ${head("Rank", "rank")}
+              <th scope="col" class="sep-right">Player</th>
+              ${weeks}
+              ${head("1st", "best1")}${head("2nd", "best2")}${head("3rd", "best3", ` class="sep-right"`)}
+              ${head("Total", "total")}
+            </tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>`;
+    }
+
     function renderPlayers(){
       const allStars = isAllStarsSeason(currentSelectedSeason());
-      const q = allStars ? "" : playerSearch.value.trim().toLowerCase();
+      const q = playerSearch.value.trim().toLowerCase();
       playersList.innerHTML = "";
 
-      playerRankingsTitle.textContent = allStars ? ALL_STARS_LABEL : "Player Rankings";
+      playerRankingsTitle.textContent = allStars ? ALL_STARS_LABEL : "Individual Rankings";
+      playersView.classList.toggle("is-table", !allStars);
       playerSearch.closest(".search").classList.toggle("hidden", allStars);
-      playersHeader.className = allStars ? "weekly-header-row all-stars-grid" : "header-row";
-      playersHeader.innerHTML = allStars
-        ? `<span>Rank</span><span>Player</span><span class="wk-hide-mobile">1-1</span><span class="wk-hide-mobile">1-2</span><span class="wk-hide-mobile">2-1</span><span class="wk-hide-mobile">2-2</span><span>Score</span>`
-        : `<span>Rank</span><span>Player</span><span>Score</span>`;
+      playersHeader.className = `weekly-header-row all-stars-grid${allStars ? "" : " hidden"}`;
+      playersHeader.innerHTML = `<span>Rank</span><span>Player</span><span class="wk-hide-mobile">1-1</span><span class="wk-hide-mobile">1-2</span><span class="wk-hide-mobile">2-1</span><span class="wk-hide-mobile">2-2</span><span>Score</span>`;
 
       const view = playerStandings.filter(p=>{
-        if(!q) return true;
-        return (p.name + " " + (p.score ?? "") + " " + p.rank).toLowerCase().includes(q);
+        if(allStars || !q) return true;
+        return (p.name + " " + proLeaguePlayer(p.name, proLeaguePlayers).name + " " + (p.score ?? "") + " " + p.rank).toLowerCase().includes(q);
       });
 
       if(!view.length){
@@ -1086,21 +1275,26 @@
         return;
       }
 
+      if(!allStars){
+        renderPlayerScoreTable(view);
+        return;
+      }
+
       view.forEach(p=>{
         const row = document.createElement("div");
-        row.className = allStars ? "weekly-entry all-stars-grid" : "entry";
+        row.className = "weekly-entry all-stars-grid";
 
         const teamName = playerTeamByName.get(p.name) || null;
         const style = teamName ? (getTeamStyle(teamName) || {}) : null;
         const bg = style?.bg || "rgba(255,255,255,0.08)";
-        const fg = style?.fg || "#ffffff";
 
+        // The player's Discord avatar and server name in the table's text style; only the logo square
+        // keeps the team's colours.
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = `team-cell${allStars ? " all-stars-player" : ""}`;
+        btn.className = `team-cell player-cell${allStars ? " all-stars-player" : ""}`;
         btn.setAttribute("data-player", p.name);
-        if (!allStars) btn.style.background = bg;
-        btn.style.color = fg;
+        btn.title = proLeaguePlayer(p.name, proLeaguePlayers).name;
 
         const logoHtml = teamName && !allStars
           ? `
@@ -1114,8 +1308,8 @@
           : "";
 
         btn.innerHTML = `
-          ${allStars ? "" : `<span class="team-logo-slot">${logoHtml}</span>`}
-          <span class="name-text">${escapeHtml(p.displayName)}</span>
+          ${allStars ? "" : `<span class="team-logo-slot" style="background:${escapeHtml(bg)}">${logoHtml}</span>`}
+          ${proLeaguePlayerHtml(p.name, proLeaguePlayers)}
         `;
 
         const top10Class = (!allStars && Number(p.rank) <= 10) ? " top10bg" : "";
@@ -1139,96 +1333,6 @@
           ? renderPlayerStatsTable(playerStatsByName.get(p.name), p.name)
           : Object.assign(document.createElement("div"), { className: "roster-wrap hidden" })
         );
-      });
-    }
-
-    function renderWeekly(){
-      weeklyCards.innerHTML = "";
-      const weeks = Array.from(weeklyByWeek.keys()).sort((a,b)=>b-a);
-
-      if(!weeks.length){
-        weeklyCards.innerHTML = `<div class="status">Weekly Top 5 has not been posted yet.</div>`;
-        return;
-      }
-
-      weeks.forEach(weekNum=>{
-        const list = weeklyByWeek.get(weekNum) || [];
-        if(!list.length) return;
-
-        const card = document.createElement("div");
-        card.className = "site-panel pro-panel";
-
-        const r1Label = `${weekNum}-1`;
-        const r2Label = `${weekNum}-2`;
-
-        card.innerHTML = `
-          <div class="site-panel-heading">
-            <h3>Week ${weekNum} Top 5</h3>
-          </div>
-
-          <div class="weekly-header-row">
-            <span>Rank</span>
-            <span>Player</span>
-            <span class="wk-hide-mobile">${r1Label}</span>
-            <span class="wk-hide-mobile">${r2Label}</span>
-            <span>Score</span>
-          </div>
-
-          <div class="resultsList" id="weekList-${weekNum}"></div>
-        `;
-
-        const holder = card.querySelector(`#weekList-${weekNum}`);
-        list.forEach(p=>{
-          const row = document.createElement("div");
-          row.className = "weekly-entry";
-
-          const stat = playerStatsByName.get(p.name);
-          const idx1 = (weekNum - 1) * 2;
-          const idx2 = idx1 + 1;
-          const round1 = stat?.rounds?.[idx1] ?? null;
-          const round2 = stat?.rounds?.[idx2] ?? null;
-
-          const teamName = playerTeamByName.get(p.name) || null;
-          const style = teamName ? (getTeamStyle(teamName) || {}) : null;
-          const bg = style?.bg || "rgba(255,255,255,0.08)";
-          const fg = style?.fg || "#ffffff";
-
-          const nameCell = document.createElement("button");
-          nameCell.type = "button";
-          nameCell.className = "team-cell";
-          nameCell.dataset.player = p.name;
-          nameCell.style.cursor = "pointer";
-          nameCell.style.background = bg;
-          nameCell.style.color = fg;
-
-          const logoHtml = teamName
-            ? `
-              <img class="team-logo"
-                   src="${escapeHtml(teamLogoSrc(teamName))}"
-                   alt="${escapeHtml(String(teamName).toUpperCase())} logo"
-                   loading="lazy"
-                   decoding="async"
-                   onerror="this.style.display='none'; this.removeAttribute('src');" />
-            `
-            : "";
-
-          nameCell.innerHTML = `
-            <span class="team-logo-slot">${logoHtml}</span>
-            <span class="name-text">${escapeHtml(p.displayName)}</span>
-          `;
-
-          row.innerHTML = `
-            <div class="place ${rankClass(p.rank)}">${p.rank}</div>
-            <div id="wkName-${weekNum}-${p.slug}"></div>
-            <div class="weekly-round wk-hide-mobile">${escapeHtml(fmtScore(round1))}</div>
-            <div class="weekly-round wk-hide-mobile">${escapeHtml(fmtScore(round2))}</div>
-            <div class="score-col">${escapeHtml(fmtScore(p.score))}</div>
-          `;
-          row.querySelector(`#wkName-${weekNum}-${p.slug}`).replaceWith(nameCell);
-          holder.appendChild(row);
-        });
-
-        weeklyCards.appendChild(card);
       });
     }
 
@@ -1650,7 +1754,7 @@
       const teamName = btn.getAttribute("data-team");
       if(!teamName) return;
 
-      expandedTeams.has(teamName) ? expandedTeams.delete(teamName) : expandedTeams.add(teamName);
+      collapsedTeams.has(teamName) ? collapsedTeams.delete(teamName) : collapsedTeams.add(teamName);
       renderTeams();
     });
 
@@ -1677,20 +1781,21 @@
       openPlayerModal(name);
     });
 
+    // Individual Rankings: a sortable heading re-sorts the table; a player's name opens their card.
     document.getElementById("playersView").addEventListener("click", (e)=>{
-      const btn = e.target.closest("button.full-stats-btn[data-player]");
-      if(!btn) return;
-      const name = btn.getAttribute("data-player") || "";
-      if(!name) return;
-      openPlayerModal(name);
-    });
-
-    document.getElementById("weeklyView").addEventListener("click", (e)=>{
-      const btn = e.target.closest("button.team-cell[data-player]");
-      if(!btn) return;
-      const name = btn.getAttribute("data-player") || "";
-      if(!name) return;
-      openPlayerModal(name);
+      const sort = e.target.closest("button.pro-sort[data-sort]");
+      if (sort){
+        const key = sort.getAttribute("data-sort");
+        playerSort = key === playerSort.key
+          ? { key, direction: playerSort.direction === "ascending" ? "descending" : "ascending" }
+          : { key, direction: "ascending" };
+        renderPlayers();
+        return;
+      }
+      // A table player's name, or an All-Stars player's "Full Player Stats" button.
+      const cell = e.target.closest("td.clickable-player[data-player], button.full-stats-btn[data-player]");
+      const name = cell?.getAttribute("data-player") || "";
+      if (name) openPlayerModal(name);
     });
 
     document.getElementById("champView").addEventListener("click", (e)=>{
@@ -1967,6 +2072,48 @@
       if (!allStarsListed) seasonSelect.appendChild(allStars);
     }
 
+    // A staged season's stages, by dropdown value, in play order: its published stages once read,
+    // otherwise every stage so far and the championship.
+    // The visible dropdown: every season with its stages, newest first, each named like the headline
+    // ("Season 7, Stage 3", "Season 7, Championship", "Season 5", "2026 All-Stars").
+    const periodSelect = document.getElementById("periodSelect");
+    const periodValue = (season, stage) => isStagedSeason(season) && !isAllStarsSeason(season) && !singleStageOf(season)
+      ? `${season}|${stage}` : String(season);
+    function buildPeriodDropdown(){
+      const options = [];
+      for (const option of seasonSelect.options){
+        const season = isAllStarsSeason(option.value) ? ALL_STARS_SEASON : Number(option.value);
+        const stages = isStagedSeason(season) && !isAllStarsSeason(season) && !singleStageOf(season)
+          ? stageValues(season).slice().reverse() : [null];
+        for (const stage of stages){
+          const opt = document.createElement("option");
+          opt.value = periodValue(season, stage);
+          opt.textContent = periodLabel(season, stage);
+          options.push(opt);
+        }
+      }
+      periodSelect.replaceChildren(...options);
+      const season = currentSelectedSeason();
+      periodSelect.value = periodValue(season, currentSelectedStage());
+    }
+
+    // Choosing a period sets the season and stage together, then loads it once.
+    periodSelect.addEventListener("change", () => {
+      const [seasonValue, stageValue] = periodSelect.value.split("|");
+      const seasonChanged = seasonSelect.value !== seasonValue;
+      seasonSelect.value = seasonValue;
+      if (seasonChanged) applyStageDropdownForSeason(currentSelectedSeason(), true);
+      if (stageValue && Array.from(stageSelect.options).some(o => o.value === stageValue)) stageSelect.value = stageValue;
+
+      collapsedTeams.clear();
+      expandedPlayers.clear();
+      expandedChampTeams.clear();
+      playerSearch.value = "";
+
+      syncUrlToSelection();
+      update(true);
+    });
+
     // A staged season with a single published stage shows like a legacy season,
     // without the stage dropdown, until it has a second stage. Its one stage (by
     // dropdown value) is kept here once the season's results are read.
@@ -2025,7 +2172,7 @@
     }
 
     seasonSelect.addEventListener("change", ()=>{
-      expandedTeams.clear();
+      collapsedTeams.clear();
       expandedPlayers.clear();
       expandedChampTeams.clear();
       playerSearch.value = "";
@@ -2036,7 +2183,7 @@
     });
 
     stageSelect.addEventListener("change", ()=>{
-      expandedTeams.clear();
+      collapsedTeams.clear();
       expandedPlayers.clear();
       expandedChampTeams.clear();
       playerSearch.value = "";
@@ -2623,11 +2770,7 @@
         const allStars = isAllStarsSeason(seasonNum);
         const isChamp = (stageVal === "championship" && isStagedSeason(seasonNum));
 
-        normalStack.classList.toggle("hidden", isChamp);
-        champView.classList.toggle("hidden", !isChamp);
-        teamsView.classList.toggle("hidden", allStars);
-        weeklyView.classList.toggle("hidden", allStars);
-        playersView.classList.toggle("hidden", isChamp);
+        applyProLeagueView();
 
         if (isChamp){
           const ch = await getChampionshipData(seasonNum).catch(()=>null);
@@ -2649,6 +2792,7 @@
 
           statusCard.classList.add("hidden");
           contentEl.classList.remove("hidden");
+          finishStandingsLoading();
           return;
         }
 
@@ -2657,10 +2801,12 @@
           playerStandings = normalizeAllStars(rows).map(p => ({ ...p, slug: slugify(p.name) }));
           playerStatsByName = new Map(playerStandings.map(p => [p.name, p]));
           playerTeamByName = new Map();
+          proLeaguePlayers = await loadProLeaguePlayers(playerStandings.map(p => p.name));
           renderPlayers();
 
           statusCard.classList.add("hidden");
           contentEl.classList.remove("hidden");
+          finishStandingsLoading();
           return;
         }
 
@@ -2675,25 +2821,17 @@
           lookup: `'${sheet}'!${LOOKUP_RANGE_A1}`,
 
           playerStandings: `'${sheet}'!${RANGE_PLAYER_STANDINGS_A1}`,
-          week1: `'${sheet}'!${RANGE_W1_A1}`,
-          week2: `'${sheet}'!${RANGE_W2_A1}`,
-          week3: `'${sheet}'!${RANGE_W3_A1}`,
-          week4: `'${sheet}'!${RANGE_W4_A1}`,
         };
 
         const [
           teamRows, rosterRows, lookupRows,
-          playerRows, wk1, wk2, wk3, wk4, captains
+          playerRows, captains
         ] = await Promise.all([
           fetchRange(ranges.teamStandings),
           fetchRange(ranges.rosters),
           fetchRange(ranges.lookup),
 
           fetchRange(ranges.playerStandings),
-          fetchRange(ranges.week1),
-          fetchRange(ranges.week2),
-          fetchRange(ranges.week3),
-          fetchRange(ranges.week4),
           readProLeagueCaptains(sheet),
         ]);
 
@@ -2711,24 +2849,15 @@
         for (const [name, stat] of lookupMap.entries()) playerStatsByName.set(name, stat);
         for (const [name, stat] of parsedTeams.byPlayer.entries()) playerStatsByName.set(name, stat);
 
-        weeklyByWeek = new Map();
-        const w1 = normalizeStandingsGeneric(wk1);
-        const w2 = normalizeStandingsGeneric(wk2);
-        const w3 = normalizeStandingsGeneric(wk3);
-        const w4 = normalizeStandingsGeneric(wk4);
-
-        if (w1.length) weeklyByWeek.set(1, w1);
-        if (w2.length) weeklyByWeek.set(2, w2);
-        if (w3.length) weeklyByWeek.set(3, w3);
-        if (w4.length) weeklyByWeek.set(4, w4);
-
+        proLeaguePlayers = await loadProLeaguePlayers([...playerStandings, ...parsedTeams.byPlayer.values()].map(p => p.name));
         renderTeams();
         renderPlayers();
-        renderWeekly();
 
         statusCard.classList.add("hidden");
         contentEl.classList.remove("hidden");
+        finishStandingsLoading();
       }catch(err){
+        finishStandingsLoading();
         statusCard.classList.remove("hidden");
         contentEl.classList.add("hidden");
         statusCard.innerHTML =
@@ -2743,6 +2872,10 @@
     // -------------------- Boot --------------------
     (async function boot(){
       showPlayerLoading();
+      // The page script now chooses the open view (the early markup script chose it until now).
+      teamsView.classList.toggle("hidden", activeProLeagueTab !== "teams");
+      playersView.classList.toggle("hidden", activeProLeagueTab !== "individual");
+      delete document.documentElement.dataset.proleagueTab;
 
       initializeCurrentPeriodFromConfig();
 
@@ -2755,6 +2888,9 @@
       if (publishedSeasons) PUBLISHED_SEASONS = new Set(publishedSeasons);
 
       buildSeasonDropdown();
+      for (const season of listedSeasons().filter(isStagedSeason)) {
+        void readSeasonStages(season).then(buildPeriodDropdown);
+      }
 
       const params = new URLSearchParams(location.search);
       const seasonParamRaw = params.get("season") || "";

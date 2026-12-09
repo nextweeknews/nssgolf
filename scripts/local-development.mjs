@@ -619,10 +619,10 @@ async function smoke() {
     });
     if (!Array.isArray(publicRows) || publicRows.length !== 3) throw new Error("Public local GPI fixture was unavailable.");
 
-    for (const [competition, edition] of Object.entries({
-      masters: "2026", championship: "2026", noptational: "2026", lightningcup: "2026",
-      worldopen: "2026", worldcup: "2025", proleague: "7", superleague: "6",
-    })) {
+    for (const [competition, edition] of [
+      ["masters", "2026"], ["championship", "2026"], ["noptational", "2026"], ["lightningcup", "2026"],
+      ["worldopen", "2026"], ["worldcup", "2025"], ["worldcup", "2026"], ["proleague", "7"], ["superleague", "6"],
+    ]) {
       const result = await requestJson(`${status.API_URL}/rest/v1/rpc/published_tournament_results`, {
         key: status.PUBLISHABLE_KEY, body: { p_competition: competition, p_edition: edition },
       });
