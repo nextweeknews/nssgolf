@@ -31,7 +31,7 @@ test("the homepage's two ranked games share one card that opens on the podiums w
     readFile(new URL("../ranked/home.mjs", import.meta.url), "utf8"),
   ]);
   assert.match(index, /<div class="ranked-preview-grid" id="rankedPreviewGrid">/);
-  assert.match(index, /<button type="button" class="ranked-expand" id="rankedExpand" aria-expanded="false" aria-controls="rankedResortBody rankedNssBody"><span class="ranked-expand-label">Expand rankings<\/span>/);
+  assert.match(index, /<button type="button" class="ranked-expand" id="rankedExpand" aria-expanded="false" aria-controls="rankedResortBody rankedNssBody"><span class="ranked-expand-label">Expand rankings<\/span><svg class="lucide lucide-chevron-down"/);
   // No gap and square inner corners, with one rule between the columns.
   assert.match(homeCss, /\.ranked-preview-grid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\);grid-template-rows:auto auto auto;gap:0;/);
   assert.match(homeCss, /\.ranked-current-card\[data-preview="resort"\]\{border-radius:var\(--panel-radius\) 0 0 0\}/);

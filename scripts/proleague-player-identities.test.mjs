@@ -128,7 +128,7 @@ test("a team's logo is centred over its roster's avatars, with equal space eithe
 
 test("the individual rankings' player search matches the ranked standings' search", async () => {
   const page = await readFile(new URL("../proleague/index.html", import.meta.url), "utf8");
-  assert.match(page, /<label class="pro-search">\s*<svg viewBox="0 0 16 16" width="14" height="14"[^>]*>[\s\S]*?<\/svg>\s*<input id="playerSearch" class="site-input" type="search" placeholder="Search players"/);
+  assert.match(page, /<label class="pro-search">\s*<svg class="lucide lucide-search" viewBox="0 0 24 24" width="14" height="14"[^>]*>[\s\S]*?<\/svg>\s*<input id="playerSearch" class="site-input" type="search" placeholder="Search players"/);
   assert.match(page, /\.search\{display:flex;align-items:center;gap:8px 16px;padding:6px var\(--band-pad-x\);border-bottom:1px solid var\(--line\);background:var\(--chrome\)\}/);
   assert.match(page, /\.pro-search input\{box-sizing:border-box;width:220px;max-width:100%;min-height:30px;padding:0 10px 0 29px;font-size:12px;font-weight:500\}/);
   assert.doesNotMatch(page, /⌕/);
