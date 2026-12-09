@@ -1,12 +1,14 @@
 // World Cup display helpers: years, flags, round names and match outcomes.
 // The results themselves come from the published Supabase results, through
 // readPublishedWorldCup in published-worldcup.mjs; nothing here reads a sheet.
-export const WORLD_CUP_YEARS = [2025, 2024];
+export const WORLD_CUP_YEARS = [2026, 2025, 2024];
 
 const TEAM_FLAG_CODES = {
   Australia: "au",
+  Belgium: "be",
   Canada: "ca",
   China: "cn",
+  Denmark: "dk",
   England: "gb-eng",
   Europe: "eu",
   France: "fr",
@@ -17,6 +19,7 @@ const TEAM_FLAG_CODES = {
   Italy: "it",
   Jamaica: "jm",
   Japan: "jp",
+  Laos: "la",
   Mexico: "mx",
   Montenegro: "me",
   Netherlands: "nl",
@@ -26,6 +29,12 @@ const TEAM_FLAG_CODES = {
   Taiwan: "tw",
   USA: "us",
 };
+
+// The countries a team can play for, each with its flag: a team's name is its
+// country and a number ("Japan 1"), and the pages draw its flag from that name.
+export const WORLD_CUP_COUNTRIES = Object.freeze(
+  Object.entries(TEAM_FLAG_CODES).map(([name, code]) => Object.freeze({ name, code }))
+);
 
 const BRACKET_ROUND_LABELS = {
   R24: "Round of 24",
@@ -48,9 +57,10 @@ export function normalizeWorldCupDiscordId(value){
   return /^\d{5,}$/.test(raw) ? raw : "";
 }
 
+// "USA A" (2024, 2025) and "USA 1" (2026) are both USA.
 export function baseWorldCupTeamName(teamName){
   const cleanName = clean(teamName).replace(/\s+/g, " ");
-  return cleanName.replace(/\s+[A-G]$/i, "");
+  return cleanName.replace(/\s+(?:[A-H]|\d{1,2})$/i, "");
 }
 
 export function worldCupFlagCodeForTeam(teamName){
@@ -88,6 +98,12 @@ export function parseWorldCupScore(value){
   const number = Number(text);
   if(Number.isFinite(number)) return { kind: "number", label: text, number };
   return { kind: "text", label: text, number: null };
+}
+
+// A match with any score entered. An unplayed final names no champion, even
+// when both of its teams are known.
+export function worldCupMatchHasScore(match){
+  return Boolean(clean(match?.score1) || clean(match?.score2));
 }
 
 function compareTeamName(left, right){

@@ -23,4 +23,18 @@ async function showPreview(league) {
 }
 
 document.querySelector("#ranked-league .teamup-credit").href = leagues[1].url;
+
+// Both games show their podium; the expand row opens (and closes) their top-25 tables together.
+const grid = document.getElementById("rankedPreviewGrid");
+const expand = document.getElementById("rankedExpand");
+expand.addEventListener("click", () => {
+  const expanded = !grid.classList.contains("is-expanded");
+  // Collapsing pulls the button up by the tables' height; scroll with it so the button stays where it
+  // was on screen (the scroll stops at the top of the page if it cannot go that far).
+  const before = expand.getBoundingClientRect().top;
+  grid.classList.toggle("is-expanded", expanded);
+  expand.setAttribute("aria-expanded", String(expanded));
+  expand.querySelector(".ranked-expand-label").textContent = expanded ? "Collapse rankings" : "Expand rankings";
+  if (!expanded) window.scrollBy({ top: expand.getBoundingClientRect().top - before, behavior: "instant" });
+});
 for (const league of leagues) void showPreview(league);

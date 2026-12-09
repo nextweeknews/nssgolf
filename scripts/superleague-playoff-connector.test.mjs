@@ -6,10 +6,9 @@ import { getDivisionRankHighlight, applyRowHighlights } from "../superleague/sta
 const pagePath = new URL("../superleague/index.html", import.meta.url);
 
 test("playoff connector stays hidden until its matchup anchors are positioned", async () => {
-  const source = await readFile(pagePath, "utf8");
-  const layoutStart = source.indexOf("function updatePlayoffBracketLayout()");
-  const layoutEnd = source.indexOf("function renderScheduleWeek()", layoutStart);
-  const layoutSource = source.slice(layoutStart, layoutEnd);
+  // The bracket's styles and its connector placement are shared by the Super League page and the homepage.
+  const source = await readFile(new URL("../superleague/playoffs.css", import.meta.url), "utf8");
+  const layoutSource = await readFile(new URL("../superleague/playoffs.mjs", import.meta.url), "utf8");
 
   assert.match(source, /\.playoff-connector\{[\s\S]*?visibility:hidden;/);
   assert.match(source, /\.playoff-connector\.is-positioned\{ visibility:visible; \}/);

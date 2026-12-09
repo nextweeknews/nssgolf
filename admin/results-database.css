@@ -137,6 +137,11 @@
 }
 .results-db-avatar.is-unmapped{ opacity:.35; filter:grayscale(1); }
 .results-db-player-name{ flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* Standings and match players (Super League and other round robins) read like the Pro League rows: the
+   member's avatar, then their server name in table text. Side B mirrors, its avatar at the outer edge. */
+:is(.results-db-standings,.results-db-matches) .results-db-player{ display:inline-flex; max-width:100%; vertical-align:middle; }
+.results-db-matches .results-db-side-b .results-db-player{ flex-direction:row-reverse; }
+:is(.results-db-standings,.results-db-matches) .results-db-player-name{ font-size:13px; font-weight:500; letter-spacing:normal; text-transform:none; }
 .results-db-menu-button{
   flex:0 0 auto;
   display:inline-flex;
@@ -544,3 +549,54 @@
   white-space:nowrap;
 }
 .results-db-rounds.is-championship .editor-score-input:disabled{ opacity:.35; }
+
+/* World Cup: the Results and Rosters tabs of a year. */
+.results-db-view-tabs{ margin:0 0 12px; }
+.results-db-view-tabs[hidden]{ display:none; }
+.editor-player-filter[hidden]{ display:none; }
+
+/* Rosters: each team's flag and name over its two players. */
+.results-db-wc-summary{ margin:0 0 10px; color:var(--text-3); font-size:12px; font-weight:650; }
+.results-db-wc-teams{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
+  gap:10px;
+  margin:0;
+  padding:0;
+  list-style:none;
+}
+.results-db-wc-team{
+  display:grid;
+  gap:8px;
+  padding:12px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:var(--surface);
+}
+.results-db-wc-team-name{ display:flex; align-items:center; gap:8px; min-width:0; font-weight:800; }
+.results-db-wc-team-name > span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.results-db-wc-flag{ flex:none; width:24px; height:18px; border-radius:2px; object-fit:cover; }
+.results-db-wc-team-players{ display:grid; gap:6px; margin:0; padding:0; list-style:none; font-size:13px; }
+
+/* Create team: the country, the name it gives, and the two players. */
+.results-db-wc-team-dialog{ width:min(440px,calc(100vw - 32px)); }
+.results-db-wc-team-preview{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-height:44px;
+  padding:0 12px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:var(--surface-2);
+  font-weight:800;
+}
+.results-db-wc-team-preview .results-db-wc-flag[hidden]{ display:none; }
+.results-db-wc-players{ display:grid; gap:10px; }
+.results-db-wc-player{ display:grid; gap:6px; }
+.results-db-wc-player-label{ color:var(--text-3); font-size:12px; font-weight:700; }
+.results-db-wc-player .results-db-member-results{ padding:2px; border:1px solid var(--line); border-radius:8px; }
+.results-db-wc-player .results-db-member-results[hidden]{ display:none; }
+.results-db-wc-player-chosen{ display:flex; align-items:center; gap:10px; min-height:36px; }
+.results-db-wc-player-chosen .results-db-player{ flex:1 1 auto; }
+.results-db-wc-player-chosen .results-db-member-name{ font-size:12px; font-weight:700; }

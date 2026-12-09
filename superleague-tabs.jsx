@@ -2,10 +2,11 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import * as Tabs from "@radix-ui/react-tabs";
 
-function SuperLeagueTabs({ tabs, activeTab, onTabChange }){
+// The league pages' section tabs (Super League, Shotgun Pro League).
+function SuperLeagueTabs({ tabs, activeTab, onTabChange, label }){
   return (
     <Tabs.Root className="superleague-tabs-root" value={activeTab} onValueChange={onTabChange}>
-      <Tabs.List className="superleague-tabs-list" aria-label="Super League sections">
+      <Tabs.List className="superleague-tabs-list" aria-label={label}>
         {tabs.map((tab) => (
           <Tabs.Trigger
             key={tab.value}
@@ -35,6 +36,7 @@ export function mountSuperLeagueTabs(target, options = {}){
           tabs={tabs}
           activeTab={activeTab || tabs[0]?.value || ""}
           onTabChange={options.onTabChange}
+          label={options.label || "Super League sections"}
         />
       );
     },

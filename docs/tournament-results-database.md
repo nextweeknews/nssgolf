@@ -137,6 +137,10 @@ Created by `supabase/migrations/20261207053744_add_results_row_versions_and_admi
 | `results_admin_add_stroke_player` | A player entered in a stroke stage, without a team, after the last listed player | Pro League solo players |
 | `results_admin_set_entry_withdrawn` | Withdrawal of a round-robin player; their matches become void | Super League |
 | `results_admin_set_entry_standings` | Typed points, difference and record of a group entry | World Cup groups (`standings` = `typed`) |
+| `results_admin_set_match_team` | The team in an open side of a bracket match (empty, or labelled as a slot) | World Cup 2026 wildcard places in the Round of 16 |
+| `results_admin_world_cup_rosters` | A World Cup year's teams, each with its stored flag and its players (read) | The editor's World Cup Rosters tab |
+| `results_admin_add_world_cup_team` | A new two-player team in a World Cup year: name, flag and both players by Discord user ID, made whole in one logged action | World Cup Rosters tab, Create team |
+| `results_admin_add_world_cup_year` | The next World Cup year as a draft with no stages, so its rosters can be built before it is played (cannot be undone) | World Cup Rosters tab, Add year |
 | `results_admin_set_edition_status`, `results_admin_set_edition_complete` | Draft or published; the complete mark of a stroke-play event | Every competition |
 | `results_admin_undo` | The rows of one logged action, back to their values before it | Every save |
 
@@ -379,9 +383,22 @@ snapshots are private data: they are never committed, and the tests use only the
 | The Noptational | `noptational` | One edition per year in the tab name: `rounds` (stroke; rounds grouped by level) |
 | World Open | `worldopen` | `2026`: `bracket`, seven rounds. Round-one pairings come from the helper tab's draw numbers and are stored as plain sides; later rounds are feeder links. The per-round "first to N" is in the stage rules |
 | Lightning Cup | `lightningcup` | `2026`: `bracket`, sets as games; sign-up answers on entrants; `global_rating_scale` in edition settings; seeds and regions as stage entries |
-| World Cup | `worldcup`, `ranked` | One edition per `World Cup YYYY` tab: `groups` (typed standings, matches between teams) and `finals`. `Ranked Seasons 1-6` becomes archived rows under `ranked` |
+| World Cup | `worldcup`, `ranked` | One edition per `World Cup YYYY` tab: `groups` (typed standings, matches between teams) and `finals`. `Ranked Seasons 1-6` becomes archived rows under `ranked`. 2026 has no workbook: see below |
 | Super League | `superleague` | One edition per `Season N` tab: `regular` (round robin scored by games), `playoffs`; where the workbook has them, `promotions`, `qualifier-winners`, `qualifier-losers` and `divisions` (entries filled from qualifier results) |
 | Pro League | `proleague` | One edition per season: `season` or `stage-N` (stroke), `championship`; All-Stars as its own edition `all-stars-<year>` |
+
+World Cup 2026 was run on Challonge, not in the workbook. Migration `20261209012810_add_world_cup_2026.sql`
+loads it in the same layout as the imported years: 24 two-player teams linked by Discord user ID, `groups` with
+six groups of four and typed standings, and a 16-team `finals` bracket whose later rounds are feeder links. Four
+Round of 16 sides are open slots labelled `Wildcard 1` to `Wildcard 4` (`details.a_label` / `b_label`); an
+admin fills each with `results_admin_set_match_team` once the groups finish. Results after the migration are
+entered in the Results Editor.
+
+Each 2026 team keeps its flag code in `details.flag`. The Results Editor's World Cup **Rosters** tab lists a
+year's teams from these rows and creates new ones (a country, which gives the flag and the name `Country N`, and
+two Discord server members); **Add year** adds the next year as a draft so its rosters can be built ahead of
+time. There is no player swap: a team is created whole, and undone from the action logs. Migration
+`20261209014142_add_world_cup_rosters.sql` adds the functions.
 
 Tabs not imported, each reported by the importer with its reason: `Help`, `Checklist`, templates, helper tabs,
 Lightning Cup `Sheet6` / `Sheet7`, and empty tabs.

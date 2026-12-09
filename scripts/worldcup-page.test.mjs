@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { registerHooks } from "node:module";
+import test from "node:test";
+
+import { worldCupTeamData } from "../player-results.mjs";
+
+// worldcup-data.js is a browser module with a .js name in a CommonJS
+// package; load it as the module it is.
+registerHooks({
+  load(url, context, nextLoad){
+    if(url.endsWith("/worldcup-data.js")) return { ...nextLoad(url, { ...context, format:"module" }), format:"module" };
+    return nextLoad(url, context);
+  },
+});
+const { readPublishedWorldCup } = await import("../published-worldcup.mjs");
+const {
+  WORLD_CUP_YEARS,
+  baseWorldCupTeamName,
+  worldCupFlagCodeForTeam,
+  worldCupMatchHasScore,
+  worldCupMatchesForTeam,
+} = await import("../worldcup-data.js");
+
+const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
+
+// A 2026-shaped edition, invented: one group of two teams, a bracket whose
+// first round has an open wildcard slot and whose final is fed by winners.
+function edition2026(){
+  const teams = [
+    { id:1, name:"USA 1", sort_order:1 }, { id:2, name:"Laos 1", sort_order:2 },
+    { id:3, name:"Belgium 1", sort_order:3 }, { id:4, name:"Denmark 1", sort_order:4 },
+  ];
+  return {
+    edition:{ competition_key:"worldcup", edition_key:"2026", label:"2026", status:"published" },
+    stages:[
+      { id:10, stage_key:"groups", label:"Group stage", format:"round_robin", rules:{ record_format:"W-L-T" } },
+      { id:11, stage_key:"finals", label:"Final stage", format:"bracket", rules:{} },
+    ],
+    teams,
+    entrants:[
+      { id:21, team_id:1, display_name:"player-one", discord_user_id:"900000000000002601", sort_order:1 },
+      { id:22, team_id:1, display_name:"player-two", discord_user_id:"900000000000002602", sort_order:2 },
+    ],
+    stage_entries:[
+      { id:31, stage_id:10, team_id:1, group_key:"A", slot:1, typed_points:3, typed_diff:1, typed_record:"1-0-0", details:{} },
+      { id:32, stage_id:10, team_id:2, group_key:"A", slot:2, typed_points:0, typed_diff:-1, typed_record:"0-1-0", details:{} },
+    ],
+    matches:[
+      { id:41, stage_id:10, match_key:"a-md1-1", group_key:"A", week:1, round_code:"MD1", a_team_id:1, b_team_id:2, score_a:2, score_b:1, details:{} },
+      { id:42, stage_id:11, match_key:"1", match_number:1, round_code:"SF", a_team_id:1, b_team_id:null, details:{ b_label:"Wildcard 1" } },
+      { id:43, stage_id:11, match_key:"2", match_number:2, round_code:"SF", a_team_id:3, b_team_id:4, score_a:0, score_b:2, details:{} },
+      { id:44, stage_id:11, match_key:"3", match_number:3, round_code:"F", a_team_id:null, b_team_id:null,
+        a_from_match_id:42, a_from_outcome:"winner", b_from_match_id:43, b_from_outcome:"winner", details:{} },
+    ],
+    bracket_state:[
+      { match_id:42, a_team_id:1, b_team_id:null, status:"pending" },
+      { match_id:43, a_team_id:3, b_team_id:4, status:"played", winner_side:"b" },
+      { match_id:44, a_team_id:null, b_team_id:4, a_pending_match_id:42, status:"pending" },
+    ],
+  };
+}
+
+test("2026 is the World Cup page's first year, before 2025 and 2024", () => {
+  assert.deepEqual(WORLD_CUP_YEARS, [2026, 2025, 2024]);
+});
+
+test("every 2026 team shows its country's flag", () => {
+  const flags = {
+    "Australia 1":"au", "Belgium 1":"be", "Canada 2":"ca", "China 3":"cn", "Denmark 1":"dk", "England 3":"gb-eng",
+    "Europe 1":"eu", "France 1":"fr", "Germany 1":"de", "Ireland 1":"ie", "India 1":"in", "Italy 1":"it",
+    "Laos 1":"la", "Mexico 1":"mx", "Netherlands 1":"nl", "Taiwan 1":"tw", "USA 3":"us",
+  };
+  for(const [team, code] of Object.entries(flags)) assert.equal(worldCupFlagCodeForTeam(team), code, team);
+  // Earlier years' lettered teams keep their flags.
+  assert.equal(baseWorldCupTeamName("USA A"), "USA");
+  assert.equal(worldCupFlagCodeForTeam("Taiwan B"), "tw");
+  assert.equal(worldCupFlagCodeForTeam("Bye"), "");
+});
+
+test("the published reader resolves later rounds through feeders and keeps open slot labels", async () => {
+  const originalFetch = globalThis.fetch;
+  const bodies = [];
+  globalThis.fetch = async (url, options) => {
+    bodies.push(JSON.parse(options.body));
+    return new Response(JSON.stringify(edition2026()), { status:200, headers:{ "Content-Type":"application/json" } });
+  };
+  try{
+    const data = await readPublishedWorldCup(2026);
+    assert.deepEqual(bodies, [{ p_competition:"worldcup", p_edition:"2026" }]);
+    assert.equal(data.groups.length, 1);
+    assert.deepEqual(data.groups[0].standings.map((row) => [row.team, row.points, row.record]), [["USA 1", "3", "1-0-0"], ["Laos 1", "0", "0-1-0"]]);
+    assert.equal(data.rosterTeamMap.get("USA 1").players.length, 2);
+    const [semi, other, final] = data.bracket;
+    assert.deepEqual([semi.team1, semi.team2, semi.label2], ["USA 1", "", "Wildcard 1"]);
+    assert.deepEqual([other.team2, other.score2], ["Denmark 1", "2"]);
+    // The final names Denmark 1, who won their semifinal; the other side waits.
+    assert.deepEqual([final.round, final.team1, final.team2], ["F", "", "Denmark 1"]);
+    assert.equal(worldCupMatchHasScore(final), false, "an unplayed final names no champion");
+    assert.equal(worldCupMatchHasScore(other), true);
+    assert.deepEqual(worldCupMatchesForTeam(data, "Denmark 1").bracketMatches.map((match) => match.id), [2, 3]);
+  }finally{
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("a player's profile reads the same feeder-resolved bracket", () => {
+  const data = worldCupTeamData(edition2026());
+  assert.equal(data.year, 2026);
+  assert.deepEqual(data.bracket.map((match) => [match.id, match.team1, match.team2]), [[1, "USA 1", ""], [2, "Belgium 1", "Denmark 1"], [3, "", "Denmark 1"]]);
+  assert.equal(data.bracket[0].label2, "Wildcard 1");
+});
+
+test("the page shows open slots and a lone final, and names a champion only after a score", async () => {
+  const page = await read("worldcup.html");
+  assert.match(page, /const slotLabel = \(side === "team1" \? match\.label1 : match\.label2\) \|\| "TBD";/);
+  assert.match(page, /hasThirdPlace \? "Medal Matches" : "Final"/);
+  assert.match(page, /if\(fallbackToSheetOrder && worldCupMatchHasScore\(match\)\)/);
+  const home = await read("index.html");
+  assert.match(home, /return fallbackToSheetOrder && worldCupMatchHasScore\(match\) \? teams\[0\] : "";/);
+  const profile = await read("player-profile.js");
+  assert.match(profile, /if\(fallbackToSheetOrder && worldCupMatchHasScore\(match\)\)/);
+});
+
+test("navigation and the 2026 calendar point to the 2026 World Cup", async () => {
+  const home = await read("index.html");
+  const row = /<div class="calendar-row" id="calendar-event-2026-10-world-cup"[^>]*>[\s\S]*?<\/a>/.exec(home)?.[0] ?? "";
+  assert.match(row, /data-winner-loader="worldCup2026"/);
+  assert.match(row, /href="\/worldcup\.html\?year=2026"/);
+  assert.match(home, /worldCup2026:\(\) => loadWorldCupWinner\(2026\)/);
+  // Earlier years keep their own links.
+  assert.match(home, /href="\/worldcup\.html\?year=2025"/);
+  const events = await read("site-events.js");
+  assert.match(events, /\["World Cup", "NOV", "\/worldcup\.html\?year=2026", "#79a7f2"\]/);
+});

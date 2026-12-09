@@ -6,6 +6,8 @@ import {
   COMPETITIONS,
   actionLabel,
   aliasIdentities,
+  applyIdentityNames,
+  entrantIdentities,
   chunk,
   defaultEditionKey,
   defaultStage,
@@ -53,7 +55,15 @@ import {
   nextSeasonNumber,
   stageAddOptions,
   teamImportSummary,
+  teamSlotLocked,
+  teamSlotOptions,
   teamStageKind,
+  worldCupRosterTeams,
+  worldCupRosterPlaces,
+  worldCupTeamDraftErrors,
+  nextWorldCupTeamName,
+  nextWorldCupYear,
+  sortWorldCupCountries,
   championshipBracket,
   championshipTeamChoices,
   isChampionshipStage,
@@ -226,10 +236,15 @@ test("edits every competition the admin dashboard lists", () => {
 });
 
 test("keeps the editor route to known competitions and safe keys", () => {
-  assert.deepEqual(parseEditorRoute("?competition=proleague&edition=8&stage=stage-2"), { competition:"proleague", edition:"8", stage:"stage-2" });
-  assert.deepEqual(parseEditorRoute("?competition=masters&edition=../x&stage=<b>"), { competition:"masters", edition:"", stage:"" });
-  assert.deepEqual(parseEditorRoute("?competition=constructor&edition=all-stars-2026"), { competition:"proleague", edition:"all-stars-2026", stage:"" });
+  assert.deepEqual(parseEditorRoute("?competition=proleague&edition=8&stage=stage-2"), { competition:"proleague", edition:"8", stage:"stage-2", view:"" });
+  assert.deepEqual(parseEditorRoute("?competition=masters&edition=../x&stage=<b>"), { competition:"masters", edition:"", stage:"", view:"" });
+  assert.deepEqual(parseEditorRoute("?competition=constructor&edition=all-stars-2026"), { competition:"proleague", edition:"all-stars-2026", stage:"", view:"" });
   assert.equal(editorSearch({ competition:"superleague", edition:"7", stage:"" }), "?competition=superleague&edition=7");
+  // Only a World Cup year has a Rosters tab.
+  assert.equal(parseEditorRoute("?competition=worldcup&edition=2026&view=rosters").view, "rosters");
+  assert.equal(parseEditorRoute("?competition=proleague&view=rosters").view, "");
+  assert.equal(parseEditorRoute("?competition=worldcup&view=<b>").view, "");
+  assert.equal(editorSearch({ competition:"worldcup", edition:"2026", stage:"", view:"rosters" }), "?competition=worldcup&edition=2026&view=rosters");
 });
 
 test("offers every stage that holds results, in order, and opens on the right one", () => {
@@ -827,6 +842,59 @@ test("explains a concurrent change instead of showing the raw database error", (
   assert.equal(rpcErrorMessage(null, "Fallback"), "Fallback");
 });
 
+// The 2026 World Cup draws its Round of 16 with four wildcard slots open.
+function wildcardPayload(){
+  return {
+    edition:{ id:4, competition_key:"worldcup", status:"published", can_edit:true },
+    stages:[{ id:52, stage_key:"finals", label:"Final stage", format:"bracket", sort_order:2, rules:{ score_required:"both" } }],
+    teams:[{ id:1, name:"USA 1", sort_order:1 }, { id:2, name:"Laos 1", sort_order:2 }, { id:3, name:"China 2", sort_order:3 },
+      { id:4, name:"Canada 1", sort_order:4 }, { id:5, name:"England 2", sort_order:5 }],
+    entrants:[],
+    stage_entries:[],
+    matches:[
+      { id:401, stage_id:52, match_key:"1", sort_order:1, match_number:1, round_code:"R16", a_team_id:1, b_team_id:null, b_label:"Wildcard 4", outcome:"normal", row_version:901 },
+      { id:402, stage_id:52, match_key:"2", sort_order:2, match_number:2, round_code:"R16", a_team_id:2, b_team_id:3, b_label:"Wildcard 1", outcome:"normal", row_version:902 },
+      { id:403, stage_id:52, match_key:"3", sort_order:3, match_number:3, round_code:"QF", a_from_match_id:401, a_from_outcome:"winner", b_from_match_id:402, b_from_outcome:"winner", outcome:"normal", row_version:903 },
+      { id:404, stage_id:52, match_key:"4", sort_order:4, match_number:4, round_code:"R16", a_team_id:4, b_team_id:null, b_label:"Wildcard 2", score_a:2, outcome:"normal", row_version:904 },
+    ],
+    match_games:[],
+    match_game_results:[],
+    round_robin_standings:[],
+    bracket_state:[
+      { match_id:401, stage_id:52, status:"pending", a_team_id:1, display_number:1 },
+      { match_id:402, stage_id:52, status:"pending", a_team_id:2, b_team_id:3, display_number:2 },
+      { match_id:403, stage_id:52, status:"pending", a_pending_match_id:401, b_pending_match_id:402, display_number:3 },
+      { match_id:404, stage_id:52, status:"pending", a_team_id:4, display_number:4 },
+    ],
+  };
+}
+
+test("an open bracket slot names its wildcard and offers the teams without a place", () => {
+  const payload = wildcardPayload();
+  const model = matchStageModel(payload, 52);
+  // Rows come by round: the Round of 16, then the quarterfinal.
+  const [first, second, scored, quarter] = matchRows(model);
+  assert.equal(first.bName, "Wildcard 4", "an empty slot shows its label");
+  assert.deepEqual(first.slots, { a:null, b:{ teamId:null, label:"Wildcard 4" } }, "a seeded team stays fixed");
+  assert.deepEqual(second.slots.b, { teamId:3, label:"Wildcard 1" }, "a filled wildcard can still change");
+  assert.deepEqual(quarter.slots, { a:null, b:null }, "a side fed by an earlier match is not a slot");
+  assert.equal(quarter.aName, "Winner of match 1");
+
+  // Teams already in the bracket are not offered again; the slot's own team is.
+  assert.deepEqual(teamSlotOptions(payload, model, first, "b").map((team) => team.name), ["England 2"]);
+  assert.deepEqual(teamSlotOptions(payload, model, second, "b").map((team) => team.name), ["China 2", "England 2"]);
+  assert.deepEqual(teamSlotOptions(payload, model, first, "a"), []);
+
+  assert.equal(teamSlotLocked(first), false);
+  assert.equal(teamSlotLocked(scored), true, "a match with a saved score keeps its teams");
+
+  // Editions without teams (player brackets) have no slots.
+  const players = { ...wildcardPayload(), teams:[] };
+  assert.deepEqual(matchRows(matchStageModel(players, 52))[0].slots, { a:null, b:null });
+  // Nor does a group stage.
+  assert.deepEqual(matchRows(matchStageModel(eventPayload(), 51))[0].slots, { a:null, b:null });
+});
+
 test("the editor writes results only through the admin functions", async () => {
   const script = await readFile(new URL("./results-database.js", import.meta.url), "utf8");
   // Tables are read directly only for public Discord names: the member search, and
@@ -869,6 +937,7 @@ test("the editor writes results only through the admin functions", async () => {
     "results_admin_add_stage_members",
     "results_admin_delete_stage",
     "results_admin_delete_season",
+    "results_admin_set_match_team",
   ]){
     assert.match(script, new RegExp(`rpc\\("${name}"`), name);
   }
@@ -1211,7 +1280,7 @@ test("Delete deletes the stage on screen while the season has another, else the 
 
   assert.deepEqual(deleteTarget(payload([one]), one), { kind:"season", name:"Season 9", button:"Delete season", moves:[] });
   assert.deepEqual(deleteTarget(payload([two, one, three, championship]), two), {
-    kind:"stage", name:"Season 9 · Stage 2", button:"Delete stage", openStageKey:"stage-1", moves:["Stage 3 becomes Stage 2"],
+    kind:"stage", name:"Season 9, Stage 2", button:"Delete stage", openStageKey:"stage-1", moves:["Stage 3 becomes Stage 2"],
   });
   // Deleting the first stage shows the stage that takes its number.
   assert.equal(deleteTarget(payload([one, two, three]), one).openStageKey, "stage-1");
@@ -1297,4 +1366,116 @@ test("the player filter adds server members, and new rows are saved with the oth
   assert.ok(save.indexOf('rpc("results_admin_add_stage_members"') < save.indexOf('rpc("results_admin_set_stroke_rounds"'));
   // The old Add player field for server members is gone.
   assert.doesNotMatch(script, /resultsAddPlayerField|addMemberField|data-add-member/);
+});
+
+test("the Rosters tab shows each World Cup team with its flag and its players' Discord names", () => {
+  const rosters = [
+    { id:1, name:"USA 1", flag:"us", players:[
+      { entrant_id:11, display_name:"user-one", discord_user_id:"990000000000000011" },
+      { entrant_id:12, display_name:"user-two", discord_user_id:"990000000000000012" },
+    ] },
+    // A year imported before flags were stored takes its flag from the name.
+    { id:2, name:"England A", flag:null, players:[] },
+  ];
+  const identities = new Map([[11, { member_display_name:"Ace Archer", member_username:"user-one", avatar_url:"https://cdn.example/a.png" }]]);
+  const teams = worldCupRosterTeams(rosters, { identities, flagFor:(name) => name.startsWith("England") ? "gb-eng" : "xx" });
+  assert.deepEqual(teams[0], {
+    id:1, name:"USA 1", flag:"us",
+    players:[
+      { entrantId:11, discordUserId:"990000000000000011", name:"Ace Archer", username:"user-one", avatar:"https://cdn.example/a.png", known:true },
+      { entrantId:12, discordUserId:"990000000000000012", name:"user-two", username:"", avatar:"", known:false },
+    ],
+  });
+  assert.equal(teams[1].flag, "gb-eng");
+  assert.deepEqual([...worldCupRosterPlaces(teams)], [["990000000000000011", "USA 1"], ["990000000000000012", "USA 1"]]);
+  assert.deepEqual(worldCupRosterTeams(null), []);
+});
+
+test("a new World Cup team takes its country's next number, and needs two free players", () => {
+  const rosters = [{ name:"USA 1" }, { name:"USA 3" }, { name:"usa 10x" }, { name:"South Korea 1" }];
+  assert.equal(nextWorldCupTeamName(rosters, "USA"), "USA 4");
+  assert.equal(nextWorldCupTeamName(rosters, "South Korea"), "South Korea 2");
+  assert.equal(nextWorldCupTeamName(rosters, "Japan"), "Japan 1");
+  assert.equal(nextWorldCupTeamName(rosters, ""), "");
+
+  const ace = { discord_user_id:"990000000000000011", display_name:"Ace Archer" };
+  const birdie = { discord_user_id:"990000000000000012", display_name:"Birdie Brook" };
+  const draft = (players, country = "Japan", flag = "jp") => ({ country, flag, players });
+  assert.deepEqual(worldCupTeamDraftErrors(draft([ace, birdie])), []);
+  assert.deepEqual(worldCupTeamDraftErrors(draft([ace, birdie], "", "")), ["Choose the team's country."]);
+  assert.deepEqual(worldCupTeamDraftErrors(draft([ace, null])), ["Choose both players."]);
+  assert.deepEqual(worldCupTeamDraftErrors(draft([ace, ace])), ["Choose two different players."]);
+  const teams = [{ name:"USA 1", players:[{ discordUserId:"990000000000000012" }] }];
+  assert.deepEqual(worldCupTeamDraftErrors(draft([ace, birdie]), teams), ["Birdie Brook is already on USA 1."]);
+});
+
+test("the next World Cup year follows the latest, and countries are listed by name", () => {
+  assert.equal(nextWorldCupYear([{ edition_key:"2024" }, { edition_key:"2026" }, { edition_key:"2025" }]), 2027);
+  assert.equal(nextWorldCupYear([]), null);
+  assert.deepEqual(sortWorldCupCountries([{ name:"USA" }, { name:"Belgium" }, { name:"australia" }]).map((country) => country.name), ["australia", "Belgium", "USA"]);
+});
+
+test("the World Cup Rosters tab reads and creates through admin functions, with no player swap", async () => {
+  const script = await readFile(new URL("./results-database.js", import.meta.url), "utf8");
+  const page = await readFile(new URL("./results-database.html", import.meta.url), "utf8");
+  for(const name of ["results_admin_world_cup_rosters", "results_admin_add_world_cup_team"]){
+    assert.match(script, new RegExp(`rpc\\("${name}"`), name);
+  }
+  assert.match(script, /rpc\("results_admin_add_world_cup_year"\)/);
+  // Rosters save through the admin functions only, never a table write.
+  assert.doesNotMatch(script, /from\("results_(teams|entrants)"\)/);
+  assert.doesNotMatch(script, /from\("[a-z_]+"\)\s*\.(insert|update|upsert|delete)\(/);
+  for(const id of ["resultsViewTabs", "resultsViewRosters", "resultsWcTeamDialog", "resultsWcTeamCountry", "resultsWcTeamSave"]){
+    assert.match(page, new RegExp(`id="${id}"`), id);
+  }
+  // A team is created whole; nothing moves a player between World Cup teams.
+  assert.doesNotMatch(script, /Swap|swap player|results_admin_set_world_cup/);
+});
+
+test("mapped entrants show their member's name in standings and on both sides of a match", () => {
+  const model = { groups:[{
+    players:[{ entrantId:1, name:"Duke" }, { entrantId:2, name:"Torchic" }],
+    sections:[{ matches:[
+      { aName:"Duke", bName:"Torchic", aPlayerEntrantId:1, bPlayerEntrantId:2 },
+      // A bracket side not yet filled keeps its label.
+      { aName:"Winner of match 3", bName:"Duke", aPlayerEntrantId:null, bPlayerEntrantId:1 },
+    ] }],
+  }] };
+  const names = new Map([[1, "Duke07"]]);
+  applyIdentityNames(model, (id) => names.get(id) ?? "");
+  assert.deepEqual(model.groups[0].players.map((player) => player.name), ["Duke07", "Torchic"]);
+  assert.deepEqual(model.groups[0].sections[0].matches.map((row) => [row.aName, row.bName]), [["Duke07", "Torchic"], ["Winner of match 3", "Duke07"]]);
+  assert.equal(applyIdentityNames(null, () => ""), null);
+});
+
+test("public entrant identities give a mapped entrant its member's name and avatar", () => {
+  const identities = entrantIdentities(
+    [{ id:1, display_name:"Duke" }, { id:2, display_name:"Torchic" }],
+    new Map([[1, "900000000000000001"]]),
+    [{ discord_user_id:"900000000000000001", display_name:"Duke07", username:"duke", server_avatar_url:"", avatar_url:"https://cdn.example/a.png", is_current_member:true }],
+  );
+  assert.deepEqual(identities.get(1), {
+    entrant_id:1, row_version:null, discord_user_id:"900000000000000001", resolved_discord_user_id:"900000000000000001",
+    mapped_by:"entrant", member_display_name:"Duke07", member_username:"duke", avatar_url:"https://cdn.example/a.png",
+  });
+  assert.equal(identities.get(2).mapped_by, null);
+  assert.equal(identities.get(2).member_display_name, null);
+});
+
+test("the team picker shows only its title, the teams and Cancel", async () => {
+  const [page, script] = await Promise.all([
+    readFile(new URL("./results-database.html", import.meta.url), "utf8"),
+    readFile(new URL("./results-database.js", import.meta.url), "utf8"),
+  ]);
+  assert.doesNotMatch(page, /resultsTeamCopy/);
+  assert.doesNotMatch(script, /teamCopy|Only this stage's roster changes/);
+  assert.match(page, /<h2 id="resultsTeamTitle">Add to team<\/h2>\s*<div class="results-db-team-options" id="resultsTeamOptions"><\/div>/);
+});
+
+test("reloading temporarily makes the results table inert and preserves each control's edit conditions", async () => {
+  const script = await readFile(new URL("./results-database.js", import.meta.url), "utf8");
+  assert.match(script, /tables\.inert = state\.busy;/);
+  assert.match(script, /select\.disabled = teamSlotLocked\(row\) \|\| !canEdit\(\);/);
+  assert.match(script, /createButton\.disabled = !canEdit\(\) \|\| !state\.rosters;/);
+  assert.match(script, /yearButton\.disabled = !canEdit\(\) \|\| !nextYear;/);
 });

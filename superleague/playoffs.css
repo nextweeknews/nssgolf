@@ -1,0 +1,79 @@
+/* Super League match cards and the playoff bracket, shared by the Super League page and the homepage. */
+
+/* Match cards: the shared bracket match treatment. */
+.match-labeled{display:grid;gap:4px;min-width:0}
+.match-label{margin:0;color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.08em;line-height:12px;text-align:center;text-transform:uppercase}
+.match-card{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.match-row{display:flex;align-items:stretch;min-height:32px;color:var(--text-2);font-variant-numeric:tabular-nums}
+.match-row+.match-row{border-top:1px solid var(--line)}
+.match-row.winner{background:color-mix(in srgb,var(--theme) 8%,var(--surface));color:#fff}
+.match-row.highlight-gold{--medal:var(--gold)}
+.match-row.highlight-silver{--medal:var(--silver)}
+.match-row.highlight-bronze{--medal:var(--bronze)}
+.match-row:is(.highlight-gold,.highlight-silver,.highlight-bronze){background:color-mix(in srgb,var(--medal) 12%,var(--surface));box-shadow:inset 3px 0 0 var(--medal);color:#fff}
+.match-seed{display:grid;flex:0 0 30px;place-items:center;color:var(--text-3);font-size:12px;font-weight:600}
+.match-player{display:flex;flex:1 1 auto;align-items:center;min-width:0;padding:6px 8px;overflow:hidden;font-size:13px;font-weight:500;white-space:nowrap}
+.match-seed+.match-player{padding-left:0}
+.match-stats{display:grid;grid-template-columns:30px repeat(3,26px);gap:4px;align-items:center;justify-items:center;padding:0 8px 0 4px;font-size:12px;font-variant-numeric:tabular-nums}
+.stat.games{display:grid;place-items:center;width:26px;height:22px;border-radius:4px;background:var(--surface-2);color:var(--text);font-size:13px;font-weight:700}
+.match-row.winner .stat.games{background:#fff;color:var(--bg)}
+.round-score{color:var(--text-2);font-weight:500}
+.match-row.winner .round-score{color:var(--text)}
+.round-score.losing-score,
+.match-row.winner .round-score.losing-score{color:var(--text-3)}
+.match-player.qf-player{color:var(--text-3)}
+.player-placeholder{font-style:italic;font-weight:500;letter-spacing:0;text-transform:none}
+.player-placeholder-qualifier{color:var(--text-3)}
+.player-placeholder-promotion{color:var(--good)}
+
+/* ---------- Division 1 playoff bracket ---------- */
+/* The Division 1 bracket takes a wider left column; the Division 1/2 and 2/3 matchups stack in a
+   narrower right column, behind a faint rule. */
+.playoffs-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:stretch}
+.playoffs-main{display:grid;align-content:start;gap:12px;min-width:0;padding-right:32px}
+.playoffs-title{margin:0;color:var(--text);font-size:13px;font-weight:800;letter-spacing:.08em;line-height:1.2;text-transform:uppercase}
+.playoff-bracket-row{
+  --playoff-finals-offset: 0px;
+  --semi-top-center: 58px;
+  --semi-bottom-center: 186px;
+  --champ-center: 122px;
+  --connector-merge-x: 56%;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 78px minmax(0,1fr);
+  align-items:start;
+  column-gap:0;
+}
+.playoff-semifinals{display:grid;gap:12px}
+.playoff-finals{display:grid;align-self:start;gap:12px;padding-top:var(--playoff-finals-offset)}
+.playoff-championship-slot{align-self:center}
+.playoff-connector{
+  position:relative;
+  align-self:start;
+  height:100%;
+  min-height:170px;
+  visibility:hidden;
+}
+.playoff-connector.is-positioned{ visibility:visible; }
+.playoff-connector-line{position:absolute;background:var(--line-strong)}
+.playoff-connector-line.top,
+.playoff-connector-line.bottom{left:0;width:var(--connector-merge-x);height:2px}
+.playoff-connector-line.top{top:var(--semi-top-center);transform:translateY(-1px)}
+.playoff-connector-line.bottom{top:var(--semi-bottom-center);transform:translateY(-1px)}
+.playoff-connector-line.vertical{left:var(--connector-merge-x);top:var(--semi-top-center);width:2px;height:calc(var(--semi-bottom-center) - var(--semi-top-center));transform:translateX(-1px)}
+.playoff-connector-line.to-final{left:var(--connector-merge-x);right:0;top:var(--champ-center);height:2px;transform:translateY(-1px)}
+.playoff-oneoffs{display:grid;align-content:center;gap:16px;min-width:0;padding-left:32px;border-left:1px solid var(--line)}
+@container (max-width:900px){
+  /* The matchups move under the bracket, side by side, below a faint rule. */
+  .playoffs-layout{grid-template-columns:minmax(0,1fr)}
+  .playoffs-main{padding-right:0}
+  .playoff-oneoffs{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:20px;padding:20px 0 0;border-top:1px solid var(--line);border-left:0}
+}
+@container (max-width:680px){
+  .playoff-bracket-row{grid-template-columns:minmax(0,1fr)}
+  .playoff-connector{display:none}
+  .playoff-finals{grid-template-columns:minmax(0,1fr);padding-top:12px}
+  .playoff-oneoffs{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:760px){
+  .match-stats{grid-template-columns:28px repeat(3,24px);padding-right:6px}
+}

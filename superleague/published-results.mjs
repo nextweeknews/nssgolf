@@ -85,10 +85,13 @@ export function superLeagueSeasonView(data) {
       identities.push([entrant.discord_user_id, entry.display_name]);
     }
   }
+  // Every name a player appears under, so pages can tell players from placeholders such as "Winner of 3".
+  const playerNames = [...new Set([...data.entrants.map(row => row.display_name),
+    ...data.stage_entries.filter(entry => entry.entrant_id != null).map(entry => entry.display_name)].filter(Boolean))];
   return {
     divisions: ["1", "2", "3"].map(division => standings("regular", division)),
     schedule: matchesFor("regular").filter(match => match.round_code !== "tiebreak").map(matchup),
-    playoffs, identities, seeds, placements, winnerBracket, loserBracket,
+    playoffs, identities, playerNames, seeds, placements, winnerBracket, loserBracket,
     winnerThirdPlace: winnerBracket.filter(row => /^3rd place$/i.test(row[1])),
     loserPlacement: loserBracket.filter(row => /^(?:L 3rd place|LL1)$/i.test(row[1])),
     promotionStandings: standings("promotions"),

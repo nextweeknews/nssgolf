@@ -8,7 +8,8 @@
   <link rel="icon" href="/logos/golf.png" />
   <title>Super League</title>
 
-  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e">
+  <link rel="stylesheet" href="/site-theme.css?v=c005dcbc9ef1">
+  <link rel="stylesheet" href="/superleague/playoffs.css?v=48aa40b67679">
   <style>
     /* Super League page, built on site-theme.css: the league banner, the Radix tab strip, then
        full-width bands. Division standings follow the homepage Super League band (division panels
@@ -35,7 +36,6 @@
     .qualifier-seeds,
     .qualifier-qualifications,
     .qualifier-bracket,
-    .playoffs-layout,
     .format-table-wrap{
       min-width:0;
       overflow:hidden;
@@ -61,8 +61,7 @@
       text-align:center;
       text-transform:uppercase;
     }
-    .qualifier-title,
-    .playoffs-title{
+    .qualifier-title{
       margin:0;
       padding:12px 16px;
       border-bottom:1px solid var(--line);
@@ -123,7 +122,8 @@
     .rankings .col-diff{width:56px;padding-right:12px}
     .rankings .col-player{padding-left:8px;text-align:left}
     .rankings td.col-rank{color:var(--text-2);font-weight:600}
-    .rankings tbody .col-player{overflow:hidden;font-weight:700;text-transform:uppercase;text-overflow:ellipsis}
+    /* Player names read as they do in the site's other tables: regular weight, in the player's own capitals. */
+    .rankings tbody .col-player{overflow:hidden;font-weight:500;text-overflow:ellipsis}
     /* Withdrawn players stay listed below the ranked players, unranked and greyed out. */
     .rankings tr.is-withdrawn td{color:var(--text-3)}
     .rankings tr.is-withdrawn td.col-rank{font-style:italic}
@@ -154,7 +154,17 @@
       cursor:pointer;
     }
     .rankings .player-btn{display:block;width:100%;overflow:hidden;text-align:left;text-overflow:ellipsis;white-space:nowrap}
-    .player-btn:hover{color:#fff;text-decoration:underline;text-underline-offset:3px}
+    /* Mapped players show their Discord avatar and server name, as the ranked tables do; aliases and
+       placeholders (TBD, BYE) keep the table's uppercase. */
+    .player-btn:has(.super-player-avatar){display:inline-flex;align-items:center;gap:7px;max-width:100%;min-width:0;text-transform:none;vertical-align:middle}
+    .rankings .player-btn:has(.super-player-avatar){display:flex}
+    .player-btn:has(.super-player-avatar):hover{text-decoration:none}
+    .player-btn:has(.super-player-avatar):hover .super-player-name{color:#fff}
+    .super-player-avatar{display:block;flex:none;width:24px;height:24px;border-radius:50%;background:var(--surface-2);object-fit:cover}
+    .super-player-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .player-weekly .super-player-avatar{width:20px;height:20px}
+    .rankings tr.is-withdrawn .super-player-avatar{opacity:.5}
+    .player-btn:hover{color:#fff}
     .rankings tbody .col-player.qf-player,
     .match-player.qf-player,
     .player-weekly .opponent-name.qf-player{color:var(--text-3)}
@@ -199,68 +209,14 @@
     .match-grid{display:grid;gap:8px;padding:12px}
     #promotionScheduleGrid .match-grid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 
-    /* Match cards: the shared bracket match treatment. */
-    .match-labeled{display:grid;gap:4px;min-width:0}
-    .match-label{margin:0;color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.08em;line-height:12px;text-align:center;text-transform:uppercase}
-    .match-card{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
-    .match-row{display:flex;align-items:stretch;min-height:32px;color:var(--text-2);font-variant-numeric:tabular-nums}
-    .match-row+.match-row{border-top:1px solid var(--line)}
-    .match-row.winner{background:color-mix(in srgb,var(--theme) 8%,var(--surface));color:#fff}
-    .match-row.highlight-gold{--medal:var(--gold)}
-    .match-row.highlight-silver{--medal:var(--silver)}
-    .match-row.highlight-bronze{--medal:var(--bronze)}
-    .match-row:is(.highlight-gold,.highlight-silver,.highlight-bronze){background:color-mix(in srgb,var(--medal) 12%,var(--surface));box-shadow:inset 3px 0 0 var(--medal);color:#fff}
-    .match-seed{display:grid;flex:0 0 30px;place-items:center;color:var(--text-3);font-size:12px;font-weight:600}
-    .match-player{display:flex;flex:1 1 auto;align-items:center;min-width:0;padding:6px 8px;font-size:13px;font-weight:600;text-transform:uppercase;overflow-wrap:anywhere}
-    .match-row.winner .match-player,
-    .match-row:is(.highlight-gold,.highlight-silver,.highlight-bronze) .match-player{font-weight:700}
-    .match-seed+.match-player{padding-left:0}
-    .match-player .player-btn{white-space:normal;overflow-wrap:anywhere}
-    .match-stats{display:grid;grid-template-columns:30px repeat(3,26px);gap:4px;align-items:center;justify-items:center;padding:0 8px 0 4px;font-size:12px;font-variant-numeric:tabular-nums}
-    .stat.games{display:grid;place-items:center;width:26px;height:22px;border-radius:4px;background:var(--surface-2);color:var(--text);font-size:13px;font-weight:700}
-    .match-row.winner .stat.games{background:#fff;color:var(--bg)}
-    .round-score{color:var(--text-2);font-weight:500}
-    .match-row.winner .round-score{color:var(--text)}
-    .round-score.losing-score,
-    .match-row.winner .round-score.losing-score{color:var(--text-3)}
+    /* Match cards and the playoff bracket are styled by /superleague/playoffs.css, shared with the homepage. */
+    /* A long name ends in an ellipsis rather than wrapping the bracket row onto a second line. */
+    .match-player .player-btn{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
     /* ---------- Division 1 playoff bracket ---------- */
+    /* The Season tab's sections run on without rules between them: standings, playoffs, then the week. */
+    #seasonPage .site-band+.site-band{border-top:0;padding-top:0}
     .playoffs-band:has(#playoffSemifinals:empty){display:none}
-    .playoffs-band:has(#playoffSemifinals:empty)+.site-band{border-top:0}
-    .playoffs-layout{--playoff-cell-width:clamp(290px,28vw,360px)}
-    .playoffs-body{display:grid;gap:16px;padding:16px}
-    .playoff-bracket-row{
-      --playoff-finals-offset: 0px;
-      --semi-top-center: 58px;
-      --semi-bottom-center: 186px;
-      --champ-center: 122px;
-      --connector-merge-x: 56%;
-      display:grid;
-      grid-template-columns:minmax(0,var(--playoff-cell-width)) 78px minmax(0,var(--playoff-cell-width));
-      align-items:start;
-      justify-content:center;
-      column-gap:0;
-    }
-    .playoff-semifinals{display:grid;gap:12px}
-    .playoff-finals{display:grid;align-self:start;gap:12px;padding-top:var(--playoff-finals-offset)}
-    .playoff-championship-slot{align-self:center}
-    .playoff-connector{
-      position:relative;
-      align-self:start;
-      height:100%;
-      min-height:170px;
-      visibility:hidden;
-    }
-    .playoff-connector.is-positioned{ visibility:visible; }
-    .playoff-connector-line{position:absolute;background:var(--line-strong)}
-    .playoff-connector-line.top,
-    .playoff-connector-line.bottom{left:0;width:var(--connector-merge-x);height:2px}
-    .playoff-connector-line.top{top:var(--semi-top-center);transform:translateY(-1px)}
-    .playoff-connector-line.bottom{top:var(--semi-bottom-center);transform:translateY(-1px)}
-    .playoff-connector-line.vertical{left:var(--connector-merge-x);top:var(--semi-top-center);width:2px;height:calc(var(--semi-bottom-center) - var(--semi-top-center));transform:translateX(-1px)}
-    .playoff-connector-line.to-final{left:var(--connector-merge-x);right:0;top:var(--champ-center);height:2px;transform:translateY(-1px)}
-    .playoff-divider{width:100%;border-top:1px solid var(--line)}
-    .playoff-oneoffs{display:grid;grid-template-columns:repeat(2,minmax(0,var(--playoff-cell-width)));justify-content:center;gap:16px}
 
     /* ---------- Qualifiers ---------- */
     .qualifiers-layout{display:grid;grid-template-columns:minmax(200px,260px) minmax(0,1fr);gap:var(--grid-gap);align-items:start}
@@ -279,7 +235,7 @@
     .qualifier-seed-row:last-child{border-bottom:0}
     .qualifier-seed-row:hover{background:var(--hover)}
     .qualifier-seed-number{color:var(--text-2);font-size:13px;font-weight:600;text-align:center}
-    .qualifier-seed-player{padding-right:12px;font-size:13px;font-weight:700;text-transform:uppercase;overflow-wrap:anywhere}
+    .qualifier-seed-player{padding-right:12px;font-size:13px;font-weight:500;overflow-wrap:anywhere}
 
     .qualification-table-wrap{overflow-x:auto}
     table.qualification-table{width:100%;margin:0;border-collapse:collapse;border-spacing:0;table-layout:fixed;color:var(--text);font-variant-numeric:tabular-nums}
@@ -291,7 +247,7 @@
     .qualification-table :is(th,td):last-child{padding-right:16px}
     .qualification-col-division{width:88px}
     .qualification-col-player{width:32%}
-    .qualification-player{font-weight:700;text-transform:uppercase}
+    .qualification-player{font-weight:500}
     .qualification-player,
     .qualification-description{white-space:normal;overflow-wrap:anywhere}
     .qualification-description{color:var(--text-2)}
@@ -314,8 +270,8 @@
     .qualifier-player-seed{color:var(--text-3)}
     .qualifier-player-score{color:var(--text-2)}
     .qualifier-match-row.winner .qualifier-player-score{color:#fff;font-weight:700}
-    .qualifier-player-name{min-width:0;overflow:hidden;color:var(--text);font-weight:600;text-overflow:ellipsis;text-transform:uppercase;white-space:nowrap}
-    .qualifier-match-row.winner .qualifier-player-name{color:#fff;font-weight:700}
+    .qualifier-player-name{min-width:0;overflow:hidden;color:var(--text);font-weight:500;text-overflow:ellipsis;white-space:nowrap}
+    .qualifier-match-row.winner .qualifier-player-name{color:#fff}
     .qualifier-player-name.is-bye{color:var(--text-3)}
     .qualifier-player-name.is-loser-placeholder{color:var(--text-3);font-style:italic;font-weight:500;letter-spacing:0;text-transform:none}
     .qualifier-bracket-empty{margin:0;padding:20px 0;color:var(--text-2);font-size:13px;line-height:1.6}
@@ -397,7 +353,10 @@
     .weekly-round-group{text-align:center}
     .round-pair{display:inline-flex;align-items:center;justify-content:center;gap:4px}
     .round-sep{color:var(--text-3)}
-    .player-weekly .opponent-name{font-weight:700;text-transform:uppercase;white-space:normal;overflow-wrap:anywhere}
+    .player-weekly .opponent-name{font-weight:500;white-space:normal;overflow-wrap:anywhere}
+    .player-weekly .opponent-name:has(.super-player-avatar){text-transform:none}
+    /* A Discord name keeps its own capitals. */
+    .player-modal-name.is-member{text-transform:none;letter-spacing:.01em}
     .score-win{color:var(--good)}
     .score-loss{color:var(--bad)}
     .score-dash{color:var(--text-3)}
@@ -419,12 +378,6 @@
       .division-grid,
       .schedule-grid{grid-template-columns:minmax(0,1fr)}
     }
-    @container (max-width:680px){
-      .playoff-bracket-row{grid-template-columns:minmax(0,1fr)}
-      .playoff-connector{display:none}
-      .playoff-finals{grid-template-columns:minmax(0,1fr);padding-top:12px}
-      .playoff-oneoffs{grid-template-columns:minmax(0,1fr)}
-    }
     @container (max-width:820px){
       .qualifiers-layout,
       .qualifier-third-place-grid{grid-template-columns:minmax(0,1fr)}
@@ -436,8 +389,6 @@
     @media (max-width:760px){
       .season-switch .select{min-width:0}
       .schedule-head{margin-bottom:10px}
-      .playoffs-body{padding:12px}
-      .match-stats{grid-template-columns:28px repeat(3,24px);padding-right:6px}
       .qualifier-third-place-match.is-play-in{grid-template-columns:minmax(0,1fr)}
       .qualifier-bracket-scroll{scroll-snap-type:x mandatory;scroll-padding-inline:12px;overscroll-behavior-x:contain;padding:12px}
       .qualifier-bracket-grid{grid-auto-columns:minmax(220px,calc(100vw - 80px));gap:14px}
@@ -467,7 +418,7 @@
       .player-weekly .opponent-name{font-size:11px}
     }
   </style>
-  <link rel="stylesheet" href="/site-topbar.css?v=7f1fdc0c14e4" />
+  <link rel="stylesheet" href="/site-topbar.css?v=5ef0d9925886" />
 </head>
 
 <body class="site-page superleague-page" data-theme="super">
@@ -505,36 +456,35 @@
         <p class="status" id="status"></p>
         <p class="error" id="error"></p>
 
-        <div class="site-band playoffs-band playoffs-wrap">
-          <section class="playoffs-layout" aria-label="Playoff matchups">
-            <h3 class="playoffs-title">Division 1 Playoffs</h3>
-            <div class="playoffs-body">
-            <div class="playoff-bracket-row">
-              <div class="playoff-semifinals" id="playoffSemifinals"></div>
-              <div class="playoff-connector" aria-hidden="true">
-                <span class="playoff-connector-line top"></span>
-                <span class="playoff-connector-line bottom"></span>
-                <span class="playoff-connector-line vertical"></span>
-                <span class="playoff-connector-line to-final"></span>
-              </div>
-              <div class="playoff-finals">
-                <div class="playoff-championship-slot" id="playoffChampionship"></div>
-                <div id="playoffThirdPlace"></div>
-              </div>
-            </div>
-            <div class="playoff-divider" aria-hidden="true"></div>
-            <div class="playoff-oneoffs" id="playoffOneOffs"></div>
-            </div>
-          </section>
-        </div>
-
-        <div class="site-band standings-band">
+        <div class="site-band is-plain standings-band">
         <div class="division-grid" id="divisionGrid"></div>
 
         <div class="standings-legend" id="standingsLegend" aria-label="Standings legend"></div>
         </div>
 
-        <section class="site-band schedule-wrap" id="scheduleWrap" hidden>
+        <div class="site-band is-plain playoffs-band">
+          <section class="playoffs-layout" aria-label="Playoff matchups">
+            <div class="playoffs-main">
+              <h3 class="playoffs-title">Division 1 Playoffs</h3>
+              <div class="playoff-bracket-row">
+                <div class="playoff-semifinals" id="playoffSemifinals"></div>
+                <div class="playoff-connector" aria-hidden="true">
+                  <span class="playoff-connector-line top"></span>
+                  <span class="playoff-connector-line bottom"></span>
+                  <span class="playoff-connector-line vertical"></span>
+                  <span class="playoff-connector-line to-final"></span>
+                </div>
+                <div class="playoff-finals">
+                  <div class="playoff-championship-slot" id="playoffChampionship"></div>
+                  <div id="playoffThirdPlace"></div>
+                </div>
+              </div>
+            </div>
+            <div class="playoff-oneoffs" id="playoffOneOffs"></div>
+          </section>
+        </div>
+
+        <section class="site-band is-plain schedule-wrap" id="scheduleWrap" hidden>
           <div class="schedule-head">
             <button class="nav-btn nav-left" id="weekPrev" type="button" aria-label="Previous week">←</button>
             <h2 class="schedule-title" id="scheduleTitle">Week</h2>
@@ -547,7 +497,7 @@
       <section id="qualifiersPage" role="tabpanel" aria-labelledby="qualifiersViewTab" hidden>
         <h2 class="sr-only" data-superleague-season-title="Qualifiers">Qualifiers</h2>
 
-        <div class="site-band">
+        <div class="site-band is-plain">
         <div class="qualifiers-layout">
           <aside class="qualifier-seeds" aria-label="Qualifier seeds">
             <h2 class="qualifier-title">Open Signups</h2>
@@ -593,11 +543,11 @@
       <section id="promotionsPage" role="tabpanel" aria-labelledby="promotionsViewTab" hidden>
         <h2 class="sr-only" data-superleague-season-title="Promotions">Promotions</h2>
 
-        <div class="site-band">
+        <div class="site-band is-plain">
         <div class="division-grid" id="promotionStandingsGrid"></div>
         </div>
 
-        <section class="site-band schedule-wrap" id="promotionScheduleWrap">
+        <section class="site-band is-plain schedule-wrap" id="promotionScheduleWrap">
           <div class="schedule-head">
             <h2 class="schedule-title">Promotion Matches</h2>
           </div>
@@ -606,7 +556,7 @@
       </section>
 
       <section id="formatPage" role="tabpanel" aria-labelledby="formatViewTab" hidden>
-        <div class="site-band">
+        <div class="site-band is-plain">
         <div class="format-wrap">
           <h2 class="site-section-title">Super League Format</h2>
           <p class="format-copy"><strong>Super League is an exclusive, twice-yearly, round-robin 1v1 tournament.</strong></p>
@@ -690,6 +640,9 @@
     import { mountSuperLeagueTabs } from "/superleague-tabs.bundle.js";
 
     import { readSuperLeagueSeason } from "/superleague/published-results.mjs";
+    import { parsePlayoffRows, matchupCardHtml, labeledMatchHtml, positionPlayoffConnector } from "/superleague/playoffs.mjs";
+    import { loadSuperLeaguePlayers, superLeaguePlayerHtml, superLeaguePlayerName } from "/superleague/player-identities.mjs";
+    import { replaceBrokenAvatars } from "/ranked/table.mjs?v=c8e3e06aee57";
 
     const SUPER_LEAGUE_SEASONS = [...new Set([SUPER_LEAGUE_SEASON, "Season 7", "Season 6", "Season 5", "Season 4"])]
       .sort((left, right) => Number(right.match(/\d+/)?.[0]) - Number(left.match(/\d+/)?.[0]));
@@ -712,6 +665,9 @@
     const withdrawnPlayerKeys = new Set();
     const playerStatsLookup = new Map();
     const playerDiscordIdLookup = new Map();
+    // Each alias's Discord server name and avatar, for the players mapped to a member.
+    let superLeaguePlayers = new Map();
+    replaceBrokenAvatars(document.body);
 
     function getActiveSeasonNumber(){
       return Number(String(activeSuperLeagueSeason).match(/\d+/)?.[0] || 0);
@@ -1136,7 +1092,7 @@
         }
         tr.innerHTML = `
           <td class="col-rank"><span class="zone-badge">${escapeHtml(row.rank)}</span></td>
-          <td class="col-player${qfPlayerClass}${placeholderPlayerClass}"><button class="player-btn${placeholderPlayerClass}" type="button" data-player="${escapeHtml(row.player)}">${escapeHtml(row.player)}</button></td>
+          <td class="col-player${qfPlayerClass}${placeholderPlayerClass}"><button class="player-btn${placeholderPlayerClass}" type="button" data-player="${escapeHtml(row.player)}" title="${escapeHtml(superLeaguePlayerName(row.player, superLeaguePlayers))}">${superLeaguePlayerHtml(row.player, superLeaguePlayers)}</button></td>
           <td class="col-matches">${escapeHtml(row.matches)}</td>
           <td class="col-games">${escapeHtml(row.games)}</td>
           <td class="col-diff">${escapeHtml(row.diffText)}</td>
@@ -1163,7 +1119,7 @@
       const value = String(name ?? "").trim();
       if(!value) return "TBD";
       const placeholderPlayerClass = getPlaceholderPlayerClass(value);
-      return `<button class="player-btn${placeholderPlayerClass}" type="button" data-player="${escapeHtml(value)}">${escapeHtml(value)}</button>`;
+      return `<button class="player-btn${placeholderPlayerClass}" type="button" data-player="${escapeHtml(value)}">${superLeaguePlayerHtml(value, superLeaguePlayers)}</button>`;
     }
 
     function isQfPlayerName(name){
@@ -1256,13 +1212,15 @@
       const stats = playerStatsLookup.get(playerNameKey(playerName));
       const playerUrl = buildPlayerPageUrl(playerName);
 
-      nameEl.textContent = playerName;
+      const shownName = superLeaguePlayerName(playerName, superLeaguePlayers);
+      nameEl.textContent = shownName;
+      nameEl.classList.toggle("is-member", shownName !== playerName);
       divisionEl.className = "player-modal-division";
       divisionEl.textContent = lookup?.divisionTitle || "Division unavailable";
       if(lookup?.divisionClass) divisionEl.classList.add(lookup.divisionClass);
 
       playerLink.href = playerUrl || "#";
-      playerLink.setAttribute("aria-label", playerUrl ? `View ${playerName}'s player page` : "Player page unavailable");
+      playerLink.setAttribute("aria-label", playerUrl ? `View ${shownName}'s player page` : "Player page unavailable");
       playerLink.setAttribute("aria-disabled", playerUrl ? "false" : "true");
 
       document.getElementById("playerMetaRank").textContent = stats?.rank || "—";
@@ -1296,7 +1254,7 @@
         const opponentQfClass = isQfPlayerName(result.opponent) ? " qf-player" : "";
         row.innerHTML = `
           <td class="weekly-col-week">${escapeHtml(label)}</td>
-          <td class="weekly-col-opponent"><button class="player-btn opponent-name${opponentQfClass}" type="button" data-player="${escapeHtml(result.opponent)}">${escapeHtml(result.opponent)}</button></td>
+          <td class="weekly-col-opponent"><button class="player-btn opponent-name${opponentQfClass}" type="button" data-player="${escapeHtml(result.opponent)}">${superLeaguePlayerHtml(result.opponent, superLeaguePlayers)}</button></td>
           <td class="weekly-col-result">${result.resultHtml}</td>
           <td class="weekly-col-round">${formatRoundPair(result.roundCells[0])}</td>
           <td class="weekly-col-round">${formatRoundPair(result.roundCells[1])}</td>
@@ -1428,95 +1386,18 @@
       return renderMatchupCard(matchup);
     }
 
+    // Match cards share their markup with the homepage (/superleague/playoffs.mjs); here a player's name
+    // is a button that opens their stats.
     function renderMatchupCard(matchup, options = {}){
-      const showSeeds = options.showSeeds === true;
-      const winnerHighlight = options.winnerHighlight || "";
-      const loserHighlight = options.loserHighlight || "";
-      const card = document.createElement("article");
-      card.className = "match-card";
-
-      const roundWinners = [
-        isRoundWinner(matchup.p1.rounds[0], matchup.p2.rounds[0]),
-        isRoundWinner(matchup.p1.rounds[1], matchup.p2.rounds[1]),
-        isRoundWinner(matchup.p1.rounds[2], matchup.p2.rounds[2]),
-      ];
-
-      const p1Winner = matchup.p1.result === "W";
-      const p2Winner = matchup.p2.result === "W";
-      const p1QfClass = isQfPlayerName(matchup.p1.name) ? " qf-player" : "";
-      const p2QfClass = isQfPlayerName(matchup.p2.name) ? " qf-player" : "";
-      const p1PlaceholderClass = getPlaceholderPlayerClass(matchup.p1.name);
-      const p2PlaceholderClass = getPlaceholderPlayerClass(matchup.p2.name);
-
-      const p1Row = document.createElement("div");
-      const p1HighlightClass = p1Winner ? winnerHighlight : (p2Winner ? loserHighlight : "");
-      p1Row.className = `match-row${p1Winner ? " winner" : ""}${p1HighlightClass ? ` ${p1HighlightClass}` : ""}`;
-      p1Row.innerHTML = `
-        ${showSeeds ? `<div class="match-seed">${formatStatValue(matchup.p1.seed, "—")}</div>` : ""}
-        <div class="match-player${p1QfClass}${p1PlaceholderClass}">${formatPlayerLabel(matchup.p1.name)}</div>
-        <div class="match-stats">
-          <div class="stat games">${formatStatValue(matchup.p1.gamesWon, "–")}</div>
-          <span class="round-score${(!roundWinners[0].a && roundWinners[0].b) ? " losing-score" : ""}">${formatStatValue(matchup.p1.rounds[0], "–")}</span>
-          <span class="round-score${(!roundWinners[1].a && roundWinners[1].b) ? " losing-score" : ""}">${formatStatValue(matchup.p1.rounds[1], "–")}</span>
-          <span class="round-score${(!roundWinners[2].a && roundWinners[2].b) ? " losing-score" : ""}">${formatStatValue(matchup.p1.rounds[2], "–")}</span>
-        </div>
-      `;
-
-      const p2Row = document.createElement("div");
-      const p2HighlightClass = p2Winner ? winnerHighlight : (p1Winner ? loserHighlight : "");
-      p2Row.className = `match-row${p2Winner ? " winner" : ""}${p2HighlightClass ? ` ${p2HighlightClass}` : ""}`;
-      p2Row.innerHTML = `
-        ${showSeeds ? `<div class="match-seed">${formatStatValue(matchup.p2.seed, "—")}</div>` : ""}
-        <div class="match-player${p2QfClass}${p2PlaceholderClass}">${formatPlayerLabel(matchup.p2.name)}</div>
-        <div class="match-stats">
-          <div class="stat games">${formatStatValue(matchup.p2.gamesWon, "–")}</div>
-          <span class="round-score${(!roundWinners[0].b && roundWinners[0].a) ? " losing-score" : ""}">${formatStatValue(matchup.p2.rounds[0], "–")}</span>
-          <span class="round-score${(!roundWinners[1].b && roundWinners[1].a) ? " losing-score" : ""}">${formatStatValue(matchup.p2.rounds[1], "–")}</span>
-          <span class="round-score${(!roundWinners[2].b && roundWinners[2].a) ? " losing-score" : ""}">${formatStatValue(matchup.p2.rounds[2], "–")}</span>
-        </div>
-      `;
-
-      card.appendChild(p1Row);
-      card.appendChild(p2Row);
-      if(matchup.isVoid){
-        const status = document.createElement("p");
-        status.className = "match-label";
-        status.textContent = "Void · player withdrawn";
-        card.appendChild(status);
-      }
-      return card;
+      const template = document.createElement("template");
+      template.innerHTML = matchupCardHtml(matchup, { ...options, playerLabel: formatPlayerLabel });
+      return template.content.firstElementChild;
     }
 
     function renderLabeledMatch(matchup, labelText, options = {}){
-      const wrap = document.createElement("section");
-      wrap.className = "match-labeled";
-
-      const label = document.createElement("p");
-      label.className = "match-label";
-      label.textContent = labelText;
-
-      wrap.appendChild(label);
-      wrap.appendChild(renderMatchupCard(matchup, { showSeeds: true, ...options }));
-      return wrap;
-    }
-
-    function parsePlayoffRows(values){
-      return values.map((row = []) => ({
-        p1: {
-          seed: String(row[2] ?? "").trim(),
-          name: String(row[3] ?? "").trim(),
-          rounds: [row[4], row[5], row[6]],
-          gamesWon: row[7],
-          result: String(row[10] ?? "").trim().toUpperCase(),
-        },
-        p2: {
-          seed: String(row[11] ?? "").trim(),
-          name: String(row[12] ?? "").trim(),
-          rounds: [row[13], row[14], row[15]],
-          gamesWon: row[16],
-          result: String(row[19] ?? "").trim().toUpperCase(),
-        },
-      }));
+      const template = document.createElement("template");
+      template.innerHTML = labeledMatchHtml(matchup, labelText, { ...options, playerLabel: formatPlayerLabel });
+      return template.content.firstElementChild;
     }
 
     function renderPlayoffs(){
@@ -1544,41 +1425,7 @@
     }
 
     function updatePlayoffBracketLayout(){
-      const bracketRow = document.querySelector(".playoff-bracket-row");
-      const semifinalsEl = document.getElementById("playoffSemifinals");
-      const championshipEl = document.getElementById("playoffChampionship");
-      const connectorEl = document.querySelector(".playoff-connector");
-      if(!bracketRow || !semifinalsEl || !championshipEl || !connectorEl) return;
-
-      connectorEl.classList.remove("is-positioned");
-      bracketRow.style.setProperty("--playoff-finals-offset", "0px");
-
-      if(getComputedStyle(connectorEl).display === "none") return;
-
-      const semifinalMatches = semifinalsEl.querySelectorAll(".match-labeled");
-      const championshipMatch = championshipEl.querySelector(".match-labeled");
-      if(semifinalMatches.length < 2 || !championshipMatch) return;
-
-      const topSemiRect = semifinalMatches[0].getBoundingClientRect();
-      const bottomSemiRect = semifinalMatches[1].getBoundingClientRect();
-      const champRect = championshipMatch.getBoundingClientRect();
-
-      if(!topSemiRect.height || !bottomSemiRect.height || !champRect.height) return;
-
-      const targetChampCenter = (topSemiRect.top + topSemiRect.height / 2 + bottomSemiRect.top + bottomSemiRect.height / 2) / 2;
-      const currentChampCenter = champRect.top + champRect.height / 2;
-      bracketRow.style.setProperty("--playoff-finals-offset", `${targetChampCenter - currentChampCenter}px`);
-
-      const rowRect = bracketRow.getBoundingClientRect();
-      const topSemiRectShifted = semifinalMatches[0].getBoundingClientRect();
-      const bottomSemiRectShifted = semifinalMatches[1].getBoundingClientRect();
-      const champRectShifted = championshipMatch.getBoundingClientRect();
-
-      const connectorYOffset = 8;
-      bracketRow.style.setProperty("--semi-top-center", `${topSemiRectShifted.top + topSemiRectShifted.height / 2 - rowRect.top + connectorYOffset}px`);
-      bracketRow.style.setProperty("--semi-bottom-center", `${bottomSemiRectShifted.top + bottomSemiRectShifted.height / 2 - rowRect.top + connectorYOffset}px`);
-      bracketRow.style.setProperty("--champ-center", `${champRectShifted.top + champRectShifted.height / 2 - rowRect.top + connectorYOffset}px`);
-      connectorEl.classList.add("is-positioned");
+      positionPlayoffConnector(document.querySelector(".playoff-bracket-row"));
     }
 
     function renderScheduleWeek(){
@@ -2188,6 +2035,7 @@
         playerStatsLookup.clear();
         gridEl.innerHTML = "";
         playerDiscordIdLookup.clear();
+        superLeaguePlayers = new Map();
         renderSeasonQualifiers(null);
         renderPromotionsFromCache();
         renderScheduleWeek();
@@ -2198,6 +2046,8 @@
         if(request !== rankingsRequest) return;
         const { schedule: scheduleRows, playoffs: playoffRows } = data;
         populatePlayerDiscordIdLookup(data.identities);
+        superLeaguePlayers = await loadSuperLeaguePlayers(data.identities, data.playerNames);
+        if(request !== rankingsRequest) return;
         renderSeasonQualifiers(data);
         promotionStandingsRowsCache = data.promotionStandings;
         promotionScheduleRowsCache = data.promotionSchedule;
@@ -2213,7 +2063,7 @@
         });
 
         Array.from(gridEl.querySelectorAll(".rankings tbody tr")).forEach((tr) => {
-          const playerName = tr.querySelector(".col-player .player-btn")?.textContent?.trim();
+          const playerName = tr.querySelector(".col-player .player-btn")?.dataset.player?.trim();
           if(!playerName) return;
           playerStatsLookup.set(playerName.toUpperCase(), {
             rank: tr.querySelector(".col-rank")?.textContent?.trim() || "—",

@@ -66,7 +66,7 @@
 }
 .ranking-table .is-qualified td { background: transparent; }
 .ranking-player { display: flex; align-items: center; gap: var(--player-gap); color: inherit; text-decoration: none; min-width: 0; }
-.ranking-player:any-link:hover span, .podium-player:any-link:hover .podium-name { text-decoration: underline; }
+.ranking-player:any-link:hover span, .podium-player:any-link:hover .podium-name { color: #fff; }
 .ranking-player img { width: var(--player-avatar-size); height: var(--player-avatar-size); border-radius: 50%; object-fit: cover; flex: none; }
 .ranking-player span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The qualification note under the cutoff rule: an info icon in the avatar column, then gray text
@@ -165,15 +165,16 @@
 .season-table .ranking-table { --player-avatar-size: 24px; --player-gap: 8px; border-collapse: collapse; border-spacing: 0; color: var(--text); }
 .season-table .ranking-table th { height: 36px; padding: 0 6px; background: none; border-bottom: 1px solid var(--line-strong); border-radius: 0; color: var(--text-3); font-size: 10px; font-weight: 600; letter-spacing: .03em; line-height: 1.2; }
 .season-table .ranking-table td { height: 36px; padding: 0 6px; background: none; border-bottom: 1px solid var(--line); border-radius: 0; font-size: 13px; font-weight: 500; }
-.season-table .ranking-table :is(th, td):first-child { width: calc(44px + var(--band-pad-x)); padding-left: var(--band-pad-x); border-radius: 0; }
+/* The edge columns are only as wide as their own content: no page-margin padding inside the rank or
+   last stat column, so their hover, sort and highlight areas match the other columns. */
+.season-table .ranking-table :is(th, td):first-child { width: 44px; border-radius: 0; }
 /* Stat columns are narrow and fixed so the player column takes the remaining width for full names. */
 .season-table .ranking-table :is(th, td):nth-child(n+3) { padding-inline: 4px; }
-.season-table .ranking-table :is(th, td):last-child { padding-right: var(--band-pad-x); border-radius: 0; }
+.season-table .ranking-table :is(th, td):last-child { border-radius: 0; }
 .season-table .ranking-table :is(th, td):nth-child(2) { padding-inline: 8px; }
 .season-table .ranking-table td:first-child { color: var(--text-2); font-size: 13px; font-weight: 600; }
 .season-table .ranking-table td:nth-child(3) { font-weight: 700; }
 .season-table .ranking-table th:nth-child(n+3) { width: 64px; }
-.season-table .ranking-table th:nth-child(n+3):last-child { width: calc(64px + var(--band-pad-x)); }
 .season-table .ranking-table tbody tr:hover td { background: var(--hover); }
 .season-table .ranking-table tr.is-qualified { background: none; }
 .season-table .ranking-table tr.is-qualified td { background: color-mix(in srgb, var(--qualifier) 5%, var(--surface)); }
@@ -210,10 +211,11 @@
   .season-table .ranking-table :is(th, td):not(:last-child), .season-table .ranking-table :is(th, td):nth-child(n+3):not(:last-child) { padding-right: 2px; }
   .season-table .ranking-table :is(th, td):nth-child(2) { padding-inline: 4px; }
   .season-table .ranking-table th { font-size: 8px; }
-  .season-table .ranking-table :is(th, td):first-child { width: calc(26px + var(--band-pad-x)); }
+  .season-table .ranking-table :is(th, td):first-child { width: 26px; }
   .season-table .ranking-table th:nth-child(n+3) { width: 41px; }
   .season-table .ranking-table td, .season-table .ranking-table td:first-child { font-size: 10px; }
-  .season-table .ranking-table th:nth-child(n+3):last-child { width: calc(41px + var(--band-pad-x)); }
+  /* Wide enough for its "Matches" heading, which no longer borrows the page margin. */
+  .season-table .ranking-table th:nth-child(n+3):last-child { width: 50px; }
 }
 
 /* Below this width the Resort table scrolls sideways rather than squeezing the player column. */
@@ -526,7 +528,7 @@ body.site-page.ranking-page > main.ranked-standings { display: flex; flex-direct
 .recent-match-player { display: flex; align-items: center; gap: 6px; min-width: 0; color: inherit; text-decoration: none; font-weight: 600; }
 .recent-match-player img { flex: none; width: 18px; height: 18px; border-radius: 50%; object-fit: cover; background: var(--surface-2); }
 .recent-match-player span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.recent-match-player:any-link:hover span { text-decoration: underline; }
+.recent-match-player:any-link:hover span { color: #fff; }
 /* A round that matched or beat the player's best on that course: a small gold tag at the end of the name
    cell, beside the score. */
 .recent-match-player span.pb-badge, .match-result-rows li > .match-result-player span.pb-badge { flex: none; margin-left: auto; padding: 0 4px; border-radius: 3px; background: var(--gold); color: #10151f; font-size: 9px; font-weight: 800; letter-spacing: .04em; line-height: 14px; text-decoration: none; }

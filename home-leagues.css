@@ -17,8 +17,9 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 
 .league-dashboard{--band-pad-y:28px;--band-pad-x:28px;--grid-gap:16px;display:grid;gap:0;margin-bottom:0;min-width:0}
 
-/* ---------- League bands ---------- */
-.league-preview{--theme:var(--line-strong);min-width:0;scroll-margin-top:69px;container-type:inline-size;padding:var(--band-pad-y) var(--band-pad-x);background:color-mix(in srgb,var(--theme) 4%,var(--bg));border-top:0}
+/* ---------- League bands ----------
+   Each band's body sits on the site's plain background; only its banner carries the league colour. */
+.league-preview{--theme:var(--line-strong);min-width:0;scroll-margin-top:69px;container-type:inline-size;padding:var(--band-pad-y) var(--band-pad-x);background:var(--bg);border-top:0}
 /* Panels inside a band pick up the same faint league tint in their header rows. */
 .league-preview{--head-bg:color-mix(in srgb,var(--theme) 9%,var(--surface))}
 #ranked-league{--theme:var(--c-ranked)}
@@ -53,13 +54,13 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 .teamup-credit img{width:16px;height:16px;object-fit:contain}
 .league-more:hover,.teamup-credit:hover,.league-dashboard .view-rankings:hover{color:#fff;text-decoration:underline;text-underline-offset:3px;background:none}
 
-.ranked-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto;gap:0 var(--grid-gap);align-items:start}
+.ranked-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto;gap:0;align-items:stretch}
 .shotgun-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--grid-gap);align-items:start}
 .super-preview-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--grid-gap);align-items:start}
 .league-player-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 
 /* ---------- Panels ---------- */
-.league-dashboard .league-panel{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:none}
+.league-dashboard .league-panel{--panel-radius:10px;--bottom-row-radius:calc(var(--panel-radius) - 1px);min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:var(--panel-radius);background:var(--surface);box-shadow:none}
 .league-panel-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--head-bg,none)}
 .league-panel-heading h3{margin:0;font-size:14px;font-weight:700;color:var(--text)}
 .league-panel-heading span{color:var(--text-3);font-size:12px;font-weight:500}
@@ -79,22 +80,49 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 .league-dashboard :is(.ranking-table,.super-table) td{height:36px;padding:0 6px;background:none;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;color:var(--text);font-size:13px;font-weight:500;text-align:center}
 .league-dashboard :is(.ranking-table,.super-table) tbody tr:last-child td{border-bottom:0}
 .league-dashboard :is(.ranking-table,.super-table) tbody tr:hover td{background:var(--hover)}
+/* Rows run edge to edge inside the card, so a hovered row is square, as the row itself is, except where
+   the card rounds it: the bottom row's outer corners follow the card's inner curve. (The ranked pages'
+   own stylesheet rounds every row as a pill, which does not apply here.) */
+.league-dashboard :is(.ranking-table,.super-table) :is(th,td):is(:first-child,:last-child){border-radius:0}
+.league-dashboard :is(.ranking-table,.super-table) tbody tr{border-radius:0}
+.league-dashboard .league-panel :is(.ranking-table,.super-table) tbody tr:last-child>td:first-child{border-bottom-left-radius:var(--bottom-row-radius)}
+.league-dashboard .league-panel :is(.ranking-table,.super-table) tbody tr:last-child>td:last-child{border-bottom-right-radius:var(--bottom-row-radius)}
 .league-dashboard :is(.ranking-table,.super-table) :is(th,td):last-child{padding-right:14px}
 
 /* ---------- Ranked League ---------- */
 .league-dashboard .ranked-current-card{--accent:var(--c-resort);container-type:inline-size;display:grid;grid-row:span 2;grid-template-rows:subgrid;row-gap:0;background:var(--surface)}
 .league-dashboard .ranked-current-card[data-preview="resort"]{--accent:var(--c-resort);--accent-from:var(--resort-from);--accent-to:var(--resort-to)}
 .league-dashboard .ranked-current-card[data-preview="nss"]{--accent:var(--c-nss);--accent-from:var(--nss-from);--accent-to:var(--nss-to)}
+/* The two games share one card: their columns meet with no gap and square inner corners, divided by a
+   single rule, and the expand row closes the card beneath both. */
+.league-dashboard .ranked-current-card{--bottom-row-radius:0px;border-bottom:0}
+.league-dashboard .ranked-current-card[data-preview="resort"]{border-radius:var(--panel-radius) 0 0 0}
+.league-dashboard .ranked-current-card[data-preview="nss"]{border-left:0;border-radius:0 var(--panel-radius) 0 0}
+.ranked-expand-row{grid-column:1/-1;display:flex;justify-content:center;border:1px solid var(--line);border-radius:0 0 10px 10px;background:var(--surface)}
+.ranked-preview-grid.is-expanded .ranked-expand-row{border-top-color:var(--line-strong)}
+.ranked-expand{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;height:40px;padding:0 16px;border:0;border-radius:0 0 9px 9px;background:none;color:var(--text-2);font:inherit;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.ranked-expand:hover{background:var(--hover);color:var(--text)}
+.ranked-expand:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.ranked-expand svg{flex:none;transition:transform .15s ease}
+.ranked-preview-grid.is-expanded .ranked-expand svg{transform:rotate(180deg)}
+/* Collapsed, each game shows only its podium; the podium's own rule gives way to the expand row's. */
+.ranked-preview-grid:not(.is-expanded) .ranking-preview-body .ranking-table{display:none}
+.ranked-preview-grid:not(.is-expanded) .ranked-podium{border-bottom:0}
+/* While loading, the collapsed card holds the podium's height so nothing jumps when it arrives. */
+.ranked-preview-grid:not(.is-expanded) .rank-loading{height:197px;background:none}
 /* Each game's card opens with its own colour gradient (Resort red to coral, NSS blue to teal),
    blended into the dark surface so it sits at the page's brightness, with a full-colour rule beneath. */
 .league-dashboard .ranking-card-heading{align-items:center;gap:12px;min-height:72px;padding:14px 16px;background:linear-gradient(90deg,color-mix(in srgb,var(--accent-from,var(--accent)) 38%,var(--surface)),color-mix(in srgb,var(--accent-to,var(--accent)) 24%,var(--surface)));border-bottom:2px solid var(--accent);color:#fff}
+/* The game's circular mark sits left of the season label and title. */
+.league-dashboard .ranking-card-title{display:flex;align-items:center;gap:12px;min-width:0}
+.league-dashboard .ranking-card-mark{display:block;flex:none;width:40px;height:40px}
 .ranking-eyebrow{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-height:16px}
 .league-dashboard .ranking-season{color:#fff;font-size:11px;font-weight:800;letter-spacing:.08em}
 .league-dashboard .ranking-card-heading .view-rankings{color:#fff;font-weight:700}
 .league-dashboard .ranking-card-heading h3{margin:4px 0 0;font-size:16px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;color:#fff}
 .league-dashboard .view-rankings{flex:none;margin-left:0}
 @container (max-width:520px){
-  .ranking-card-heading>div{display:flex;flex-direction:column;align-items:flex-start}
+  .ranking-card-title>div{display:flex;flex-direction:column;align-items:flex-start}
   .ranking-eyebrow{display:contents}
   .ranking-card-heading .ranking-season{order:1}
   .ranking-card-heading h3{order:2}
@@ -128,9 +156,11 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 .league-dashboard .ranking-table td:first-child{color:var(--text-2);font-weight:600}
 .league-dashboard .ranking-table td:nth-child(3){font-weight:700}
 .league-dashboard .ranking-table tr.is-qualified td{background:color-mix(in srgb,var(--qualifier) 5%,var(--surface))}
-/* Qualification cutoff: a rule under the last qualifying place, as on a playoff line. */
-.league-dashboard .ranking-table tr.is-qualified+tr:not(.is-qualified) td{border-top:2px solid var(--qualifier)}
-.league-dashboard .ranking-table tr.qualifier-cutoff td,.league-dashboard .ranking-table tbody tr.qualifier-cutoff:hover td{height:28px;background:none}
+/* Qualification cutoff: a rule under the last qualifying place, as on a playoff line. The homepage drops the
+   "Top 16 qualify" note row (the full ranked page keeps it), so the rule passes to the first row after it. */
+.league-dashboard .ranking-table tr.qualifier-cutoff{display:none}
+.league-dashboard .ranking-table tr.is-qualified+tr:not(.is-qualified,.qualifier-cutoff) td,
+.league-dashboard .ranking-table tr.is-qualified+tr.qualifier-cutoff+tr td{border-top:2px solid var(--qualifier)}
 
 /* Live results strip. */
 
@@ -151,6 +181,21 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 .pro-preview-name:not(:has(img)){padding-left:12px}
 .pro-preview-name:hover{filter:brightness(1.08)}
 .pro-preview-logo{width:44px;height:44px;object-fit:cover;flex-shrink:0}
+/* Individual players read as ordinary table rows: the team's colours fill only the logo square, then the
+   player's Discord avatar and server name in the table's text style. */
+.pro-preview-name.is-player{gap:10px;background:none;color:var(--text);font-size:13px;font-weight:500;letter-spacing:normal;text-transform:none}
+.pro-preview-name.is-player:hover{filter:none}
+.pro-preview-name.is-player:hover .pro-player-name{color:#fff}
+.pro-preview-logo-slot{display:grid;flex:none;place-items:center;width:44px;height:100%;background:var(--surface-2)}
+.pro-preview-logo-slot .pro-preview-logo{width:100%;height:100%}
+.pro-player-avatar{display:block;flex:none;width:24px;height:24px;border-radius:50%;background:var(--surface-2);object-fit:cover}
+.pro-player-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Individual rows are sized like the ranked tables beside them: 36px rows, 13px rank, name and score. */
+#proPlayerPreview .pro-preview-row{height:36px}
+#proPlayerPreview .pro-preview-rank{font-size:13px;font-weight:600}
+#proPlayerPreview .pro-preview-score{font-size:13px;font-weight:700}
+#proPlayerPreview .pro-preview-name.is-player{gap:8px}
+#proPlayerPreview .pro-preview-logo-slot{width:36px}
 .pro-preview-score{display:grid;place-items:center;height:100%;background:none;color:var(--text);font-size:18px;font-weight:800;font-style:normal;font-variant-numeric:tabular-nums}
 #proTeamPreview>.league-loading{min-height:560px}
 #proPlayerPreview>.league-loading{min-height:472px}
@@ -165,13 +210,20 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 .league-dashboard .super-table .super-rank{width:52px}.league-dashboard .super-table .super-matches{width:52px}.league-dashboard .super-table .super-rounds{width:66px}.league-dashboard .super-table .super-diff{width:56px}
 .league-dashboard .super-table :is(th,td){padding:0 4px;white-space:nowrap}
 .league-dashboard .super-table :is(th,td):last-child{padding-right:12px}
-.league-dashboard .super-table td.super-player{padding-left:8px;text-align:left;text-transform:uppercase;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.league-dashboard .super-table td.super-player{padding-left:8px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Players show their Discord avatar and server name, sized as in the ranked tables. */
+.league-dashboard .super-table a.super-player-link{display:flex;align-items:center;gap:7px;min-width:0}
+.league-dashboard .super-table a.super-player-link:hover{text-decoration:none}
+.league-dashboard .super-table a.super-player-link:hover .super-player-name{color:#fff}
+.league-dashboard .super-player-avatar{display:block;flex:none;width:24px;height:24px;border-radius:50%;background:var(--surface-2);object-fit:cover}
+.league-dashboard .super-player-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.league-dashboard .super-table tr.is-withdrawn .super-player-avatar{opacity:.5}
 .league-dashboard .super-table th.super-player{text-align:left;padding-left:8px}
 .league-dashboard .super-table td.super-rank{color:var(--text-2);font-weight:600}
 /* Withdrawn players stay listed below the ranked players, unranked and greyed out. */
 .league-dashboard .super-table tr.is-withdrawn td{color:var(--text-3)}
 .league-dashboard .super-table tr.is-withdrawn td.super-rank{font-style:italic}
-.super-table a{display:block;overflow:hidden;text-overflow:ellipsis;color:inherit;text-decoration:none}.super-table a:hover{color:#fff;text-decoration:underline}
+.super-table a{display:block;overflow:hidden;text-overflow:ellipsis;color:inherit;text-decoration:none}.super-table a:hover{color:#fff;text-decoration:none}
 /* Standings zones: a solid rank badge per zone, explained by the legend under the divisions. */
 .league-dashboard{--zone-gold:var(--gold);--zone-green:#2fb36b;--zone-blue:#3b8fe0;--zone-orange:#e08a2f;--zone-red:#d94a4a}
 .super-table .zone-badge{display:inline-grid;place-items:center;min-width:24px;height:22px;padding:0 4px;border-radius:4px}
@@ -197,6 +249,35 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 #super-league .legend-swatch.orange{background:var(--zone-orange)}
 #super-league .legend-swatch.red{background:var(--zone-red)}
 #super-league .legend-swatch.none{background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line-strong)}
+/* ---------- Tournaments ----------
+   A tournament the admin shows on the homepage (home-sections.mjs) gets its own band in the event's
+   colour: the last rounds of its bracket, its groups, or the top of its leaderboard. */
+.tournament-preview .tournament-title{color:#fff;font-size:26px;font-weight:900;letter-spacing:.04em;line-height:1.05;text-transform:uppercase}
+.tournament-loading{height:180px;border-radius:10px}
+.tournament-champion{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 20px;padding:10px 16px;border:1px solid color-mix(in srgb,var(--gold) 40%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--gold) 10%,var(--surface))}
+.tournament-champion-label{padding:2px 7px;border-radius:4px;background:var(--gold);color:#10151f;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.tournament-champion-name{min-width:0;overflow:hidden;color:#fff;font-size:16px;font-weight:800;text-overflow:ellipsis;white-space:nowrap}
+.tournament-bracket{display:grid;grid-template-columns:repeat(var(--round-count),minmax(0,1fr));gap:16px 24px}
+.tournament-round{display:grid;grid-template-rows:auto 1fr;gap:8px;min-width:0}
+.tournament-round>.match-label{margin:0}
+.tournament-round-matches{display:grid;align-content:space-around;gap:10px;min-width:0}
+.tournament-round-matches>.match-label{margin-top:6px}
+.tournament-bracket .match-stats{grid-template-columns:30px;padding-right:6px}
+.tournament-bracket .match-player.is-tbd{color:var(--text-3)}
+.tournament-player-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tournament-group{--div:var(--theme)}
+.tournament-groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--grid-gap)}
+.tournament-leaderboard{max-width:720px;margin:0 auto}
+.tournament-leaderboard .tournament-total{color:#fff;font-weight:700}
+@container (max-width:680px){
+  .tournament-bracket{grid-template-columns:minmax(0,1fr)}
+}
+
+/* The playoffs under the standings, laid out as on the Super League page (/superleague/playoffs.css). */
+.super-preview-playoffs{margin-top:var(--band-pad-y)}
+.super-preview-playoffs .match-player a.super-player-link{display:flex;align-items:center;gap:7px;min-width:0;max-width:100%;color:inherit;text-decoration:none}
+.super-preview-playoffs .match-player a.super-player-link:hover .super-player-name{color:#fff}
+.super-preview-playoffs .match-player .super-player-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .super-preview-grid>.league-panel>.league-loading{min-height:400px}
 /* The same breakpoints as the Super League page: compact columns while three divisions sit side by side,
    then one division per row. */
@@ -205,13 +286,13 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 .league-panel-footer{padding:11px 16px;font-size:11px;color:var(--text-3);border-top:1px solid var(--line);line-height:1.5}
 
 /* ---------- Records & Data (homepage rail and mobile tab) ----------
-   Built like a league band: a coloured banner, then the player search, then panels with centred,
+   Built like a league band: a plain banner with a grey rule, then the player search, then panels with centred,
    all-caps headers and the same table rhythm as the standings. */
 .home-dashboard-page .home-rail{--theme:var(--c-records);--rail-pad-x:20px;border:0;border-radius:0;box-shadow:none;background:var(--bg)}
 .home-dashboard-page .rail-banner{
   display:flex;align-items:center;min-height:87px;margin:0 calc(var(--rail-pad-x) * -1) 20px;padding:16px var(--rail-pad-x);
-  background:linear-gradient(90deg,color-mix(in srgb,var(--theme) 30%,#070b14),color-mix(in srgb,var(--theme) 12%,#070b14) 70%);
-  border-bottom:3px solid var(--theme)
+  background:none;
+  border-bottom:3px solid var(--line)
 }
 .home-dashboard-page .rail-banner .rail-heading{margin:0;padding:0;border:0;background:none;color:#fff;font-size:24px;font-weight:900;letter-spacing:.04em;line-height:1;text-transform:uppercase}
 
@@ -230,25 +311,34 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 
 .home-dashboard-page .rail-block{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
 .home-dashboard-page .rail-block+.rail-block{margin-top:16px}
+/* Each game's records band wears its ranked card's heading: the same gradient and full-colour rule, led by the
+   game's mark. */
 .home-dashboard-page .rail-band{
-  --band:var(--c-records);position:relative;justify-content:center;min-height:44px;padding:12px 36px;
-  border:0;border-bottom:1px solid var(--line);border-radius:0;background:color-mix(in srgb,var(--band) 12%,var(--surface));
-  color:var(--text);font-size:13px;font-weight:800;letter-spacing:.08em;line-height:1.1;text-align:center;text-transform:uppercase
+  --accent:var(--c-nss);--accent-from:var(--nss-from);--accent-to:var(--nss-to);position:relative;justify-content:flex-start;gap:9px;min-height:44px;padding:10px 16px 10px 18px;
+  border:0;border-bottom:2px solid var(--accent);border-radius:0;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--accent-from) 38%,var(--surface)),color-mix(in srgb,var(--accent-to) 24%,var(--surface)));
+  color:#fff;font-size:13px;font-weight:800;letter-spacing:.08em;line-height:1.1;text-align:left;text-transform:uppercase
 }
-.home-dashboard-page .rail-band.is-resort{--band:var(--resort-to)}
-.home-dashboard-page .rail-band::after{content:"›";position:absolute;right:16px;top:50%;transform:translateY(-52%);color:var(--text-3);font-size:20px;font-weight:500;line-height:1}
-.home-dashboard-page .rail-band:hover,.home-dashboard-page .rail-band:focus-visible{background:color-mix(in srgb,var(--band) 20%,var(--surface));color:#fff}
-.home-dashboard-page .rail-band:hover::after{color:#fff}
+.home-dashboard-page .rail-band.is-resort{--accent:var(--c-resort);--accent-from:var(--resort-from);--accent-to:var(--resort-to)}
+.home-dashboard-page .rail-band-mark{display:block;flex:none;width:24px;height:24px}
+/* The ranked cards' "View all" arrow, white, pushed to the right edge and centred by the band's flex row. */
+.home-dashboard-page .rail-band::after{content:"→";flex:none;margin-left:auto;color:#fff;font-size:13px;font-weight:700;letter-spacing:0;line-height:1}
+.home-dashboard-page .rail-band:hover,.home-dashboard-page .rail-band:focus-visible{background:linear-gradient(90deg,color-mix(in srgb,var(--accent-from) 48%,var(--surface)),color-mix(in srgb,var(--accent-to) 32%,var(--surface)));color:#fff}
 
-/* Each record: its category and best score centred as a heading, then the players who hold it. */
-.home-dashboard-page .home-record{padding:14px 10px 10px;border-bottom:1px solid var(--line)}
+/* Each record: its best score, then its category as a small tag in the game's colour (tying it to the band
+   above), then the players who hold it. The score is sized between the band title and the player names, and the
+   points unit stays lowercase so it reads as part of the number rather than as a second label. */
+.home-dashboard-page .home-records[data-home-records="resort"]{--accent:var(--c-resort)}
+.home-dashboard-page .home-records[data-home-records="nss"]{--accent:var(--c-nss)}
+.home-dashboard-page .home-record{padding:10px 10px 8px;border-bottom:1px solid var(--line)}
 .home-dashboard-page .home-record:last-child{border-bottom:0}
-.home-dashboard-page .home-record-category{color:var(--text-3);font-size:11px;font-weight:600;letter-spacing:.04em}
-.home-dashboard-page .home-record-score{color:var(--text);font-size:24px;font-weight:800;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
-.home-dashboard-page .home-record-unit{color:var(--text-2);font-size:.5em;font-weight:700;letter-spacing:.04em}
+.home-dashboard-page .home-record-heading{align-items:center;gap:7px;margin-bottom:4px}
+.home-dashboard-page .home-record-category{padding:3px 6px;border-radius:4px;background:color-mix(in srgb,var(--accent) 16%,var(--surface));color:color-mix(in srgb,var(--accent) 45%,#fff);font-size:10px;font-weight:700;letter-spacing:.06em;line-height:1}
+.home-dashboard-page .home-record-score{min-height:0;color:var(--text);font-size:16px;font-weight:800;letter-spacing:-.01em;line-height:1.1;font-variant-numeric:tabular-nums}
+.home-dashboard-page .home-record-unit{margin-left:3px;color:var(--text-2);font-size:11px;font-weight:600;letter-spacing:0;text-transform:none}
 .home-dashboard-page a.home-record-holder:hover,.home-dashboard-page a.home-record-holder:focus-visible{background:var(--hover)}
 .home-dashboard-page .home-record-avatar{border:0;background:var(--surface-2)}
-.home-dashboard-page .home-record-name{color:var(--text);font-size:13px;font-weight:600}
+.home-dashboard-page .home-record-name{color:var(--text);font-size:13px;font-weight:500}
 .home-dashboard-page .home-record-empty{color:var(--text-3);font-weight:500}
 
 /* ---------- Calendar and Discord bar (shown below the dashboard on tablet and mobile) ---------- */
@@ -297,6 +387,7 @@ html:has(body.home-dashboard-page){background:var(--bg)}
   .league-season{font-size:20px}
 }
 @media(max-width:760px){
+  .tournament-preview .tournament-title{font-size:20px}
   /* The Records & Data tab already names the panel, so the banner gives way to the search. */
   .home-dashboard-page .rail-banner{display:none}
   .home-dashboard-page .home-rail{padding:16px 12px 28px}
@@ -315,9 +406,15 @@ html:has(body.home-dashboard-page){background:var(--bg)}
   #shotgun-pro-league .league-header-logo{height:70px;margin:-13px -8px -13px -1px}
   .league-more,.teamup-credit{font-size:12px}
   .ranked-preview-grid,.shotgun-preview-grid,.super-preview-grid{grid-template-columns:minmax(0,1fr)}
-  .ranked-preview-grid{grid-template-rows:none;row-gap:var(--grid-gap)}
+  .ranked-preview-grid{grid-template-rows:none;row-gap:0}
   .league-dashboard .ranked-current-card{display:block;grid-row:auto}
+  /* Stacked, the games still share one card: NSSR above NSS, divided by a single rule. */
+  .league-dashboard .ranked-current-card[data-preview="resort"]{border-bottom:1px solid var(--line);border-radius:var(--panel-radius) var(--panel-radius) 0 0}
+  .league-dashboard .ranked-current-card[data-preview="nss"]{border-top:0;border-left:1px solid var(--line);border-radius:0}
+  .ranked-preview-grid:not(.is-expanded) .rank-loading{height:193px}
   .league-dashboard .ranking-card-heading{min-height:0;padding:12px 14px}
+  .league-dashboard .ranking-card-title{gap:10px}
+  .league-dashboard .ranking-card-mark{width:34px;height:34px}
   .league-dashboard .ranked-podium{gap:4px;padding:14px 10px 0}
   .league-dashboard .podium-step,.league-dashboard .podium-player[data-rank] .podium-step{padding:8px 4px 10px}
   .league-dashboard .ranking-table th:nth-child(n+3){width:60px}

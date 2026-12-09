@@ -409,9 +409,10 @@
       --rail-accent-rgb:255,108,83;
     }
 
-    /* Each record: its category and best score centred as a heading, then the players who hold it. */
+    /* Each record: its best score with the category label beside it, left-aligned, then the players who hold it. Rows are
+       kept compact so both games' records fit the rail without scrolling. */
     .home-record{
-      padding: 14px 8px 10px;
+      padding: 8px 8px 6px;
       border-bottom: 1px solid rgba(148,163,184,0.12);
     }
 
@@ -419,13 +420,16 @@
       border-bottom: 0;
     }
 
+    /* Left-aligned with the holders' avatars below. */
     .home-record-heading{
       display:flex;
-      flex-direction:column;
-      align-items:center;
-      gap: 5px;
-      margin: 0 0 8px;
-      text-align:center;
+      flex-wrap:wrap;
+      align-items:baseline;
+      justify-content:flex-start;
+      gap: 2px 5px;
+      margin: 0 0 4px;
+      padding: 0 8px;
+      text-align:left;
     }
 
     .home-record-category{
@@ -437,10 +441,12 @@
       text-transform: uppercase;
     }
 
+    /* The score reads first; the heading keeps its category-then-score order for screen readers. */
     .home-record-score{
-      min-height: 26px;
+      order: -1;
+      min-height: 18px;
       color: rgba(255,255,255,0.96);
-      font-size: 26px;
+      font-size: 18px;
       font-weight: 950;
       letter-spacing: .01em;
       line-height: 1;
@@ -448,25 +454,26 @@
 
     .home-record-unit{
       margin-left: 2px;
-      font-size: 0.5em;
+      font-size: 0.6em;
       letter-spacing: .04em;
       text-transform: uppercase;
     }
 
     .home-record-holders{
       display:grid;
-      gap: 1px;
+      gap: 0;
       margin: 0;
       padding: 0;
       list-style: none;
     }
 
+    /* Player rows match the ranked tables: a 24px avatar and 13px name. */
     .home-record-holder{
-      min-height: 34px;
+      min-height: 30px;
       display:flex;
       align-items:center;
-      gap: 8px;
-      padding: 5px 8px;
+      gap: 7px;
+      padding: 3px 8px;
       border-radius: 6px;
       color: inherit;
       text-decoration: none;
@@ -497,8 +504,8 @@
       flex: 1 1 auto;
       overflow: hidden;
       color: rgba(255,255,255,0.94);
-      font-size: 12px;
-      font-weight: 900;
+      font-size: 13px;
+      font-weight: 500;
       line-height: 1.1;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -506,17 +513,17 @@
 
     .home-record-empty{
       margin: 0;
-      padding: 4px 8px 6px;
+      padding: 2px 8px 4px;
       color: rgba(156,163,199,0.84);
       font-size: 12px;
       font-weight: 750;
-      text-align: center;
+      text-align: left;
     }
 
     .home-record-bar{
       display:block;
-      width: 52px;
-      height: 22px;
+      width: 40px;
+      height: 16px;
       border-radius: 4px;
       background: rgba(148,163,184,0.12);
     }
@@ -1306,9 +1313,10 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/site-topbar.css?v=7f1fdc0c14e4" />
-  <link rel="stylesheet" href="/home-leagues.css?v=77ce6fcef38b" />
-  <link rel="stylesheet" href="/ranked/rankings.css?v=12ba1b03287d">
+  <link rel="stylesheet" href="/site-topbar.css?v=5ef0d9925886" />
+  <link rel="stylesheet" href="/superleague/playoffs.css?v=48aa40b67679" />
+  <link rel="stylesheet" href="/home-leagues.css?v=0ca16f685c95" />
+  <link rel="stylesheet" href="/ranked/rankings.css?v=6f2b3cfb0e5f">
 </head>
 
 <body class="home-dashboard-page">
@@ -1341,29 +1349,52 @@
 
 	    <main class="home-main-column card leagues-card" id="homeLeaguesPanel" aria-labelledby="home-tab-leagues">
 	      <div class="league-dashboard">
-          <section class="league-preview" id="ranked-league" aria-labelledby="rankedPreviewTitle">
+          <section class="league-preview" id="ranked-league" data-homepage-section="ranked" aria-labelledby="rankedPreviewTitle">
             <header class="league-preview-header"><div class="league-preview-title"><h2 id="rankedPreviewTitle"><img class="league-header-logo" src="/logos/ranked-league.svg" alt="Ranked League" width="1382" height="660"></h2></div><a class="teamup-credit" href="https://teamupgg.com/l/1069003073311211601/season-14" target="_blank" rel="noopener noreferrer"><img src="/logos/teamup.png" alt="" width="19" height="19">Powered by Team Up</a></header>
-            <div class="ranked-preview-grid">
+            <div class="ranked-preview-grid" id="rankedPreviewGrid">
               <article class="league-panel ranked-current-card" data-preview="resort">
-                <header class="ranking-card-heading"><div><div class="ranking-eyebrow"><span class="ranking-season">Season 1</span></div><h3>Nintendo Switch Sports Resort Golf</h3></div><a class="view-rankings" href="/ranked/resort/" aria-label="View all NSSR Golf rankings">View all <span aria-hidden="true">→</span></a></header>
-                <div class="ranking-preview-body" aria-label="NSSR Golf top 25"><div class="rank-loading" aria-label="Loading standings"></div></div>
+                <header class="ranking-card-heading"><div class="ranking-card-title"><img class="ranking-card-mark" src="/logos/nssr-golf-circle.svg" alt="" width="40" height="40"><div><div class="ranking-eyebrow"><span class="ranking-season">Season 1</span></div><h3>Nintendo Switch Sports Resort Golf</h3></div></div><a class="view-rankings" href="/ranked/resort/" aria-label="View all NSSR Golf rankings">View all <span aria-hidden="true">→</span></a></header>
+                <div class="ranking-preview-body" id="rankedResortBody" aria-label="NSSR Golf top 25"><div class="rank-loading" aria-label="Loading standings"></div></div>
               </article>
               <article class="league-panel ranked-current-card" data-preview="nss">
-                <header class="ranking-card-heading"><div><div class="ranking-eyebrow"><span class="ranking-season">Season 14</span></div><h3>Nintendo Switch Sports Golf</h3></div><a class="view-rankings" href="/ranked/" aria-label="View all NSS Golf rankings">View all <span aria-hidden="true">→</span></a></header>
-                <div class="ranking-preview-body" aria-label="NSS Golf top 25"><div class="rank-loading" aria-label="Loading standings"></div></div>
+                <header class="ranking-card-heading"><div class="ranking-card-title"><img class="ranking-card-mark" src="/logos/nss-golf-circle.svg" alt="" width="40" height="40"><div><div class="ranking-eyebrow"><span class="ranking-season">Season 14</span></div><h3>Nintendo Switch Sports Golf</h3></div></div><a class="view-rankings" href="/ranked/" aria-label="View all NSS Golf rankings">View all <span aria-hidden="true">→</span></a></header>
+                <div class="ranking-preview-body" id="rankedNssBody" aria-label="NSS Golf top 25"><div class="rank-loading" aria-label="Loading standings"></div></div>
               </article>
+              <!-- Both games show their podium; this row opens the top-25 tables beneath them. -->
+              <div class="ranked-expand-row"><button type="button" class="ranked-expand" id="rankedExpand" aria-expanded="false" aria-controls="rankedResortBody rankedNssBody"><span class="ranked-expand-label">Expand rankings</span><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
             </div>
           </section>
-          <section class="league-preview" id="shotgun-pro-league" aria-labelledby="proPreviewTitle">
+          <section class="league-preview" id="shotgun-pro-league" data-homepage-section="proleague" aria-labelledby="proPreviewTitle">
             <header class="league-preview-header"><div class="league-preview-title"><h2 id="proPreviewTitle"><img class="league-header-logo" src="/logos/pro-league.svg" alt="Shotgun Pro League" width="1382" height="644"></h2><span class="league-season" id="proLeaguePreviewSeason">Current season</span></div><a class="league-more" href="/proleague/index.html">Full standings <span aria-hidden="true">↗</span></a></header>
             <div class="shotgun-preview-grid"><div class="league-panel"><header class="league-panel-heading"><h3>Team rankings</h3></header><div id="proTeamPreview" aria-live="polite"><div class="league-loading">Loading team standings…</div></div></div><div class="league-panel"><header class="league-panel-heading"><h3>Individual rankings</h3></header><div id="proPlayerPreview" aria-live="polite"><div class="league-loading">Loading player standings…</div></div></div></div>
           </section>
-          <section class="league-preview" id="super-league" aria-labelledby="superPreviewTitle">
+          <section class="league-preview" id="super-league" data-homepage-section="superleague" aria-labelledby="superPreviewTitle">
             <header class="league-preview-header"><div class="league-preview-title"><h2 id="superPreviewTitle"><img class="league-header-logo" src="/logos/super-league.svg" alt="Super League" width="1858" height="1040"></h2><span class="league-season" id="superPreviewSeason">Season 7</span></div><a class="league-more" href="/superleague/index.html?season=7&page=season">Full standings <span aria-hidden="true">↗</span></a></header>
             <div class="super-preview-grid" id="superLeaguePreview" aria-live="polite"><div class="league-panel super-preview-card"><div class="league-loading">Loading Division 1…</div></div><div class="league-panel super-preview-card"><div class="league-loading">Loading Division 2…</div></div><div class="league-panel super-preview-card"><div class="league-loading">Loading Division 3…</div></div></div>
             <div class="standings-legend" id="superLeagueLegend" aria-label="Standings legend" hidden></div>
+            <!-- The Division 1 playoffs and the Division 1/2 and 2/3 matchups, from the same published results as the Super League page. -->
+            <div class="super-preview-playoffs" id="superLeaguePlayoffs" hidden></div>
           </section>
         </div>
+        <script>
+          // Puts the league bands in the order last read from the homepage settings before anything is
+          // drawn, so a returning visitor's page does not rearrange itself. /home-sections.mjs reads the
+          // current order and adds any tournament bands.
+          (() => {
+            try {
+              const sections = JSON.parse(localStorage.getItem("nssgolf.homepageSections.v1") || "null")?.sections;
+              if (!Array.isArray(sections)) return;
+              const dashboard = document.querySelector(".league-dashboard");
+              for (const key of sections) {
+                const band = dashboard.querySelector(`:scope > [data-homepage-section="${key}"]`);
+                if (band) dashboard.append(band);
+              }
+              for (const band of dashboard.querySelectorAll(":scope > [data-homepage-section]")) {
+                if (!sections.includes(band.dataset.homepageSection)) band.hidden = true;
+              }
+            } catch {}
+          })();
+        </script>
 	      <div class="league-tabs" id="leagueTabs"><div class="home-league-tabs-root"><div class="home-league-tabs-list" role="tablist" aria-label="Event years"><button type="button" class="home-league-tabs-trigger" role="tab" id="year-tab-2024" data-value="2024" data-state="inactive" aria-selected="false" aria-controls="calendar-section" tabindex="-1"><span class="home-league-tabs-trigger-label">2024</span></button><button type="button" class="home-league-tabs-trigger" role="tab" id="year-tab-2025" data-value="2025" data-state="inactive" aria-selected="false" aria-controls="calendar-section" tabindex="-1"><span class="home-league-tabs-trigger-label">2025</span></button><button type="button" class="home-league-tabs-trigger" role="tab" id="year-tab-2026" data-value="2026" data-state="active" aria-selected="true" aria-controls="calendar-section" tabindex="0"><span class="home-league-tabs-trigger-label">2026</span></button></div></div></div>
 
       <div class="league-section calendar-section" id="calendar-section" role="tabpanel" aria-labelledby="year-tab-2026">
@@ -1484,15 +1515,12 @@
             </a>
           </span>
         </div>
-        <div class="calendar-row" id="calendar-event-2026-10-world-cup" data-year="2026" data-month="10" data-event-class="royal-blue" data-event-status="" data-winner-loader="">
-          <span class="event-span royal-blue is-upcoming">
+        <div class="calendar-row" id="calendar-event-2026-10-world-cup" data-year="2026" data-month="10" data-event-class="royal-blue" data-event-status="live" data-winner-loader="worldCup2026">
+          <span class="event-span royal-blue is-live">
             <span class="event-meta">NOV</span>
-            <a class="event-action" href="/worldcup.html" aria-label="Go to World Cup">
+            <a class="event-action" href="/worldcup.html?year=2026" aria-label="Go to World Cup">
               <span class="event-title-text">World Cup</span>
-        <svg class="lucide lucide-clock event-state-icon is-upcoming" viewBox="0 0 24 24" aria-hidden="true" focusable="false" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="10"></circle>
-          <polyline points="12 6 12 12 16 14"></polyline>
-        </svg>
+              <span class="event-live-dot" aria-hidden="true"></span>
             </a>
           </span>
         </div>
@@ -1519,11 +1547,11 @@
 	        </div>
 	      </div>
 	      <section class="rail-block rail-records" aria-labelledby="home-records-resort-title">
-	        <a class="rail-band is-resort" id="home-records-resort-title" href="/records.html#nssr-bests-title">NSSR Golf Records</a>
+	        <a class="rail-band is-resort" id="home-records-resort-title" href="/records.html#nssr-bests-title"><img class="rail-band-mark" src="/logos/nssr-golf-circle.svg" alt="" width="24" height="24">NSSR Golf Records</a>
 	        <div class="home-records" data-home-records="resort" aria-busy="true"><p class="events-sr-only">Loading records…</p><section class="home-record is-loading" aria-hidden="true"><p class="home-record-heading"><span class="home-record-category">18-Hole</span><span class="home-record-score"><span class="home-record-bar"></span></span></p><ul class="home-record-holders"><li><span class="home-record-holder"><span class="home-record-avatar"></span><span class="home-record-name"><span class="home-record-bar"></span></span></span></li></ul></section><section class="home-record is-loading" aria-hidden="true"><p class="home-record-heading"><span class="home-record-category">9-Hole</span><span class="home-record-score"><span class="home-record-bar"></span></span></p><ul class="home-record-holders"><li><span class="home-record-holder"><span class="home-record-avatar"></span><span class="home-record-name"><span class="home-record-bar"></span></span></span></li></ul></section><section class="home-record is-loading" aria-hidden="true"><p class="home-record-heading"><span class="home-record-category">Global</span><span class="home-record-score"><span class="home-record-bar"></span></span></p><ul class="home-record-holders"><li><span class="home-record-holder"><span class="home-record-avatar"></span><span class="home-record-name"><span class="home-record-bar"></span></span></span></li></ul></section></div>
 	      </section>
 	      <section class="rail-block rail-records" aria-labelledby="home-records-nss-title">
-	        <a class="rail-band" id="home-records-nss-title" href="/records.html">NSS Golf Records</a>
+	        <a class="rail-band is-nss" id="home-records-nss-title" href="/records.html"><img class="rail-band-mark" src="/logos/nss-golf-circle.svg" alt="" width="24" height="24">NSS Golf Records</a>
 	        <div class="home-records" data-home-records="nss" aria-busy="true"><p class="events-sr-only">Loading records…</p><section class="home-record is-loading" aria-hidden="true"><p class="home-record-heading"><span class="home-record-category">18-Hole</span><span class="home-record-score"><span class="home-record-bar"></span></span></p><ul class="home-record-holders"><li><span class="home-record-holder"><span class="home-record-avatar"></span><span class="home-record-name"><span class="home-record-bar"></span></span></span></li></ul></section><section class="home-record is-loading" aria-hidden="true"><p class="home-record-heading"><span class="home-record-category">9-Hole</span><span class="home-record-score"><span class="home-record-bar"></span></span></p><ul class="home-record-holders"><li><span class="home-record-holder"><span class="home-record-avatar"></span><span class="home-record-name"><span class="home-record-bar"></span></span></span></li></ul></section><section class="home-record is-loading" aria-hidden="true"><p class="home-record-heading"><span class="home-record-category">Global</span><span class="home-record-score"><span class="home-record-bar"></span></span></p><ul class="home-record-holders"><li><span class="home-record-holder"><span class="home-record-avatar"></span><span class="home-record-name"><span class="home-record-bar"></span></span></span></li></ul></section></div>
 	      </section>
 	    </aside>
@@ -1619,9 +1647,10 @@
     import {
       getWorldCupMatchOutcome,
       worldCupFlagForTeam,
-    } from "/worldcup-data.js?v=20260818-no-store";
-    import { readPublishedWorldCup } from "/published-worldcup.mjs";
-    import { showHomeRecords } from "/home-records.mjs?v=b7d9fe74a40a";
+      worldCupMatchHasScore,
+    } from "/worldcup-data.js?v=20261209-worldcup-2026";
+    import { readPublishedWorldCup } from "/published-worldcup.mjs?v=20261209-worldcup-2026";
+    import { showHomeRecords } from "/home-records.mjs?v=7460cbbce8b7";
 
     const publicSupabase = createPublicReadSupabaseClient();
     const calendarSection = document.getElementById("calendar-section");
@@ -1659,6 +1688,7 @@
     const WINNER_LOADERS = {
       worldCup2024:() => loadWorldCupWinner(2024),
       worldCup2025:() => loadWorldCupWinner(2025),
+      worldCup2026:() => loadWorldCupWinner(2026),
     };
     const WINNER_PROFILE_STORAGE_KEY = "nssgolf.home.winnerProfiles.v1";
     const WINNER_PROFILE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -2062,7 +2092,7 @@
       const second = getWorldCupMatchOutcome(match, teams[1]);
       if(first?.outcome === "win") return teams[0];
       if(second?.outcome === "win") return teams[1];
-      return fallbackToSheetOrder ? teams[0] : "";
+      return fallbackToSheetOrder && worldCupMatchHasScore(match) ? teams[0] : "";
     }
 
     async function loadWorldCupWinner(year){
@@ -2252,8 +2282,9 @@
     });
 
   </script>
-  <script type="module" src="/ranked/home.mjs?v=eabecd95b34e"></script>
-  <script type="module" src="/home-leagues.js?v=247977f96582"></script>
+  <script type="module" src="/ranked/home.mjs?v=b28dc0ca071c"></script>
+  <script type="module" src="/home-leagues.js?v=ec5cc05eef17"></script>
+  <script type="module" src="/home-sections.mjs?v=6e598b83f7df"></script>
   <script type="module" src="/site-topbar.js?v=b8c627700383"></script>
 </body>
 </html>

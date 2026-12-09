@@ -9,9 +9,9 @@ import {
   adminActionStatus,
   adminActionUndo,
   describeAdminAction,
-} from "/admin/action-logs-core.mjs?v=20261208-championship";
+} from "/admin/action-logs-core.mjs?v=22c426d7e7e3";
 import { forgetSavedSeasonConfiguration } from "/season-configuration-loader.mjs";
-import { RESULT_EVENTS } from "/admin/dashboard-core.mjs?v=20260818-season-configuration";
+import { RESULT_EVENTS } from "/admin/dashboard-core.mjs?v=20261209-homepage";
 
 // Every admin action is read from, and undone in, Supabase: the Results
 // Editor's log, visibility changes and season configuration.
@@ -54,6 +54,7 @@ const eventColors = new Map([
   ["gpi", "var(--c-gpi,#7dd3fc)"],
   ["global-ranks", "var(--c-ranked,#c4b5fd)"],
   ["season-configuration", "var(--text-2,#7dd3fc)"],
+  ["homepage-configuration", "var(--text-2,#7dd3fc)"],
 ]);
 
 function setStatus(element, message, tone = ""){

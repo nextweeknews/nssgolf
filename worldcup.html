@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/worldcup-flags.css?v=20260610-flag-img" />
   <title>World Cup</title>
 
-  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
+  <link rel="stylesheet" href="/site-theme.css?v=c005dcbc9ef1" />
   <style>
     /* World Cup on the shared flat theme (site-theme.css). Tabs are rendered by worldcup-tabs.bundle.js
        and styled by the theme; the panels below are rendered by this page's script. */
@@ -48,7 +48,8 @@
     .wc-match-row.is-winner{ background:color-mix(in srgb,var(--theme) 8%,var(--surface)); color:#fff; font-weight:700; }
     .wc-match-card:has(.is-winner) .wc-match-row:not(.is-winner),
     .group-game:has(.is-winner) .wc-match-row:not(.is-winner),
-    .wc-match-row.is-bye{ color:var(--text-3); }
+    .wc-match-row.is-bye,
+    .wc-match-row.is-open{ color:var(--text-3); }
     .wc-score{ min-width:18px; color:inherit; text-align:right; }
     .wc-score.is-empty{ color:var(--text-3); }
 
@@ -149,7 +150,7 @@
     }
     .roster-player:last-child{ border-bottom:0; }
     a.roster-player:hover{ background:var(--hover); }
-    a.roster-player:hover .roster-name{ text-decoration:underline; text-underline-offset:3px; }
+    a.roster-player:hover .roster-name{ color:#fff; }
     .roster-avatar{ flex:0 0 auto; width:28px; height:28px; border-radius:50%; object-fit:cover; background:var(--surface-2); }
     .roster-copy{ display:grid; gap:1px; min-width:0; }
     .roster-name{ min-width:0; overflow:hidden; color:var(--text); font-size:13px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
@@ -167,7 +168,7 @@
       .standings-table td{ font-size:12px; }
     }
   </style>
-  <link rel="stylesheet" href="/site-topbar.css?v=7f1fdc0c14e4" />
+  <link rel="stylesheet" href="/site-topbar.css?v=5ef0d9925886" />
 </head>
 
 <body class="site-page wc-page" data-theme="worldcup">
@@ -204,15 +205,15 @@
       </div>
     </header>
     <div id="worldcupTabsRoot"></div>
-    <div id="bracketPanel" class="tab-panel site-band" role="tabpanel" aria-labelledby="worldcup-tab-bracket"></div>
-    <div id="groupPanel" class="tab-panel site-band" role="tabpanel" aria-labelledby="worldcup-tab-group" hidden></div>
-    <div id="rostersPanel" class="tab-panel site-band" role="tabpanel" aria-labelledby="worldcup-tab-rosters" hidden></div>
+    <div id="bracketPanel" class="tab-panel site-band is-plain" role="tabpanel" aria-labelledby="worldcup-tab-bracket"></div>
+    <div id="groupPanel" class="tab-panel site-band is-plain" role="tabpanel" aria-labelledby="worldcup-tab-group" hidden></div>
+    <div id="rostersPanel" class="tab-panel site-band is-plain" role="tabpanel" aria-labelledby="worldcup-tab-rosters" hidden></div>
   </main>
 
   <script type="module" src="/site-topbar.js?v=b8c627700383"></script>
   <script type="module">
     import { createBrowserSupabaseClient } from "/auth/supabase-auth.js";
-    import { readPublishedWorldCup } from "/published-worldcup.mjs";
+    import { readPublishedWorldCup } from "/published-worldcup.mjs?v=20261209-worldcup-2026";
     import { mountWorldCupTabs } from "/worldcup-tabs.bundle.js?v=20260609-rosters3";
     import {
       WORLD_CUP_YEARS,
@@ -222,8 +223,9 @@
       worldCupMatchesForTeam,
       worldCupRoundLabel,
       worldCupFlagForTeam,
+      worldCupMatchHasScore,
       worldCupTeamLabel,
-    } from "/worldcup-data.js?v=20260818-no-store";
+    } from "/worldcup-data.js?v=20261209-worldcup-2026";
 
     const supabase = createBrowserSupabaseClient();
     const tabs = [
@@ -354,13 +356,14 @@
 
     function groupBracketRounds(matches, year){
       const roundGroups = new Map();
+      const hasThirdPlace = (matches || []).some(match => String(match.round || "").trim() === "3rd");
       (matches || []).forEach((match) => {
         const rawRound = String(match.round || "").trim();
         const key = rawRound === "F" || rawRound === "Final" || rawRound === "3rd" ? "Medal" : rawRound;
         if(!roundGroups.has(key)){
           roundGroups.set(key, {
             key,
-            label: key === "Medal" ? "Medal Matches" : worldCupRoundLabel(rawRound),
+            label: key === "Medal" ? (hasThirdPlace ? "Medal Matches" : "Final") : worldCupRoundLabel(rawRound),
             matches: [],
           });
         }
@@ -386,12 +389,13 @@
     function renderBracketMatchRow(match, side){
       const team = side === "team1" ? match.team1 : match.team2;
       const score = side === "team1" ? match.score1 : match.score2;
+      const slotLabel = (side === "team1" ? match.label1 : match.label2) || "TBD";
       const outcome = getWorldCupMatchOutcome(match, team);
       const isBye = outcome?.outcome === "bye" || /^bye$/i.test(team);
       const isWinner = outcome?.outcome === "win" && !isBye;
       return `
-        <div class="wc-match-row ${isWinner ? "is-winner" : ""} ${isBye ? "is-bye" : ""}">
-          <span class="wc-team-name">${renderWorldCupTeamLabel(team)}</span>
+        <div class="wc-match-row ${isWinner ? "is-winner" : ""} ${isBye ? "is-bye" : ""} ${team ? "" : "is-open"}">
+          <span class="wc-team-name">${renderWorldCupTeamLabel(team, slotLabel)}</span>
           <span class="wc-score ${score ? "" : "is-empty"}">${escapeHtml(scoreText(score))}</span>
         </div>
       `;
@@ -529,7 +533,7 @@
       const second = getWorldCupMatchOutcome(match, teams[1]);
       if(first?.outcome === "win") return { winner:teams[0], loser:teams[1] };
       if(second?.outcome === "win") return { winner:teams[1], loser:teams[0] };
-      if(fallbackToSheetOrder) return { winner:teams[0], loser:teams[1] };
+      if(fallbackToSheetOrder && worldCupMatchHasScore(match)) return { winner:teams[0], loser:teams[1] };
       return { winner:"", loser:"" };
     }
 

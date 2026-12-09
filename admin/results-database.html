@@ -9,10 +9,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;650;750;850;900;950&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/site-theme.css?v=bc545646506e" />
-  <link rel="stylesheet" href="/site-topbar.css?v=7f1fdc0c14e4" />
+  <link rel="stylesheet" href="/site-theme.css?v=c005dcbc9ef1" />
+  <link rel="stylesheet" href="/site-topbar.css?v=5ef0d9925886" />
   <link rel="stylesheet" href="/admin/tournament-results.css?v=08f8be74d0bb" />
-  <link rel="stylesheet" href="/admin/results-database.css?v=20261208-championship" />
+  <link rel="stylesheet" href="/admin/results-database.css?v=45f799b00a61" />
   <link rel="stylesheet" href="/admin/dashboard-embed.css?v=e3aa6af21f67" />
   <script src="/admin/dashboard-embed.js?v=20260817-admin-scroll"></script>
 </head>
@@ -89,6 +89,11 @@
           </div>
         </div>
 
+        <div class="site-tabs is-sub results-db-view-tabs" id="resultsViewTabs" role="tablist" aria-label="World Cup editor" hidden>
+          <button class="site-tab" type="button" role="tab" id="resultsViewResults" data-view="" aria-selected="true">Results</button>
+          <button class="site-tab" type="button" role="tab" id="resultsViewRosters" data-view="rosters" aria-selected="false">Rosters</button>
+        </div>
+
         <p class="editor-status" id="resultsMessage" role="status" hidden></p>
         <div class="editor-tables" id="resultsTables"></div>
 
@@ -99,7 +104,6 @@
   <dialog class="results-db-dialog" id="resultsTeamDialog" aria-labelledby="resultsTeamTitle">
     <form method="dialog">
       <h2 id="resultsTeamTitle">Add to team</h2>
-      <p class="results-db-dialog-copy" id="resultsTeamCopy"></p>
       <div class="results-db-team-options" id="resultsTeamOptions"></div>
       <div class="results-db-dialog-actions">
         <button class="editor-button" value="cancel" type="submit">Cancel</button>
@@ -229,7 +233,33 @@
     </form>
   </dialog>
 
+  <dialog class="results-db-dialog results-db-wc-team-dialog" id="resultsWcTeamDialog" aria-labelledby="resultsWcTeamTitle">
+    <form method="dialog" id="resultsWcTeamForm">
+      <h2 id="resultsWcTeamTitle">Create team</h2>
+      <p class="results-db-dialog-copy" id="resultsWcTeamCopy"></p>
+      <label class="results-db-brand-name">
+        <span>Country</span>
+        <select class="editor-select" id="resultsWcTeamCountry"></select>
+      </label>
+      <div class="results-db-wc-team-preview" id="resultsWcTeamPreview" aria-live="polite">
+        <img class="results-db-wc-flag" id="resultsWcTeamFlag" alt="" hidden />
+        <span id="resultsWcTeamName">Choose a country</span>
+      </div>
+      <fieldset class="results-db-brand-section results-db-wc-players">
+        <legend>Players</legend>
+        <div class="results-db-wc-player" data-wc-player="0"></div>
+        <div class="results-db-wc-player" data-wc-player="1"></div>
+      </fieldset>
+      <p class="results-db-dialog-error" id="resultsWcTeamError" role="alert" hidden></p>
+      <p class="results-db-dialog-note">The team and both players save together, and the action logs can undo it.</p>
+      <div class="results-db-dialog-actions">
+        <button class="editor-button" value="cancel" type="submit" formnovalidate>Cancel</button>
+        <button class="editor-button primary" value="save" type="submit" id="resultsWcTeamSave">Create team</button>
+      </div>
+    </form>
+  </dialog>
+
   <script type="module" src="/site-topbar.js?v=b8c627700383"></script>
-  <script type="module" src="/admin/results-database.js?v=20261208-championship"></script>
+  <script type="module" src="/admin/results-database.js?v=d8dd0057ce13"></script>
 </body>
 </html>
