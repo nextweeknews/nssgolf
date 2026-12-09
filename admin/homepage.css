@@ -57,17 +57,35 @@
   font-variant-numeric:tabular-nums;
 }
 .homepage-bar-label{ flex:1 1 auto; min-width:0; overflow:hidden; color:var(--section-color,var(--text)); font-size:13px; font-weight:650; text-overflow:ellipsis; white-space:nowrap; }
-.homepage-keyboard-action:not(:focus){
-  position:absolute;
-  width:1px;
-  height:1px;
-  padding:0;
-  border:0;
-  overflow:hidden;
-  clip-path:inset(50%);
-  white-space:nowrap;
+.homepage-visibility-action{
+  flex:none;
+  min-width:44px;
+  min-height:44px;
+  padding:0 8px;
+  border:1px solid var(--line-strong);
+  border-radius:6px;
+  background:var(--surface);
+  color:var(--text);
+  font:inherit;
+  cursor:pointer;
 }
-.homepage-keyboard-action:focus{ outline:2px solid var(--focus,#fff); outline-offset:2px; }
+.homepage-visibility-action:focus-visible{ outline:2px solid var(--focus,#fff); outline-offset:2px; }
+.homepage-list.is-inactive .homepage-bar > .homepage-visibility-action{ opacity:1; }
+/* Keep the compact drag layout on devices without a touchscreen; Tab reveals the same button. */
+@media not (any-pointer: coarse){
+  .homepage-visibility-action:not(:focus){
+    position:absolute;
+    width:1px;
+    height:1px;
+    min-width:0;
+    min-height:0;
+    padding:0;
+    border:0;
+    overflow:hidden;
+    clip-path:inset(50%);
+    white-space:nowrap;
+  }
+}
 .homepage-bar-actions{ display:flex; flex:none; gap:4px; }
 .homepage-bar-button{
   display:grid;

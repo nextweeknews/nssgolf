@@ -65,6 +65,7 @@ const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name
 function barHtml(key, index, active){
   const section = homepageSection(key);
   const label = escapeHtml(section.label);
+  const visibilityAction = active ? "Hide" : "Show";
   const playoffs = active && key === "superleague" ? `
       <label class="homepage-switch">
         <span class="homepage-switch-label">Playoffs</span>
@@ -78,7 +79,7 @@ function barHtml(key, index, active){
       <span class="homepage-bar-grip">${icon("grip")}</span>
       ${active ? `<span class="homepage-bar-position">${index + 1}</span>` : ""}
       <span class="homepage-bar-label">${label}</span>
-      ${section.required ? "" : `<button class="homepage-keyboard-action" type="button" data-action="visibility">${active ? "Hide" : "Show"} ${label} on homepage</button>`}
+      ${section.required ? "" : `<button class="homepage-visibility-action" type="button" data-action="visibility" aria-label="${visibilityAction} ${label} on homepage"${saving ? " disabled" : ""}>${visibilityAction}</button>`}
       ${playoffs}
       ${buttons ? `<span class="homepage-bar-actions">${buttons}</span>` : ""}
     </li>`;

@@ -89,6 +89,8 @@ test("opens the dashboard at the homepage layout from the old Homepage section's
   // Super League bar switches its homepage playoffs, saved with the sections.
   assert.doesNotMatch(script, /data-action="(?:show|hide)"|action === "(?:show|hide)"/);
   assert.match(script, /section\.required \? "" : `<button[^>]*data-action="visibility"/);
+  assert.match(styles, /@media not \(any-pointer: coarse\)\s*\{\s*\.homepage-visibility-action:not\(:focus\)/);
+  assert.match(styles, /\.homepage-visibility-action\{[^}]*min-width:44px;[^}]*min-height:44px;/);
   assert.match(script, /moveHomepageSection\(shown, key, index < 0 \? shown\.length : null\)/);
 
   assert.match(script, /active && key === "superleague" \? `/);
