@@ -3,6 +3,7 @@ import { worldCupFlagForTeam } from "./worldcup-data.js";
 
 export async function readPublishedWorldCup(year) {
   const data = await readTournamentEdition("worldcup", year);
+  if (!data) throw new Error("World Cup results have not been published.");
   const teams = new Map((data?.teams ?? []).map(team => [team.id, team.name]));
   const rosterTeamMap = new Map();
   const rosterPlayers = [];
@@ -54,5 +55,5 @@ export async function readPublishedWorldCup(year) {
       group.games.push({ id: `${group.name}-${match.week}-${pair}`, group: group.name, block: match.week, ...sides });
     }
   }
-  return { year: Number(year), rosters: [...rosterTeamMap.values()], rosterPlayers, rosterTeamMap, groups: [...groups.values()], bracket, groupByTeam };
+  return { year: Number.isFinite(Number(year)) ? Number(year) : year, rosters: [...rosterTeamMap.values()], rosterPlayers, rosterTeamMap, groups: [...groups.values()], bracket, groupByTeam };
 }

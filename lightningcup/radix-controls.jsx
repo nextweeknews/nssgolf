@@ -83,44 +83,46 @@ function MainNavigation({ loggedIn, canAccessLeaderboard = true, mainTab, year, 
           </NavigationMenu.Content>
         </NavigationMenu.Item>
 
-        <NavigationMenu.Item value="game" className="lc-nav-item">
-          <NavigationMenu.Trigger className="lc-nav-trigger" onClick={(event) => handleParentTriggerClick(event, "game")}>
-            <span className="lc-nav-trigger-label">Lightning Cup<br className="lc-nav-mobile-break" /> Bracket Game</span>
-          </NavigationMenu.Trigger>
-          <NavigationMenu.Content className="lc-nav-content">
-            <ul className="lc-nav-sublist">
-              <li>
-                <NavigationMenu.Link
-                  className="lc-nav-sublink"
-                  active={mainTab === "Your Bracket"}
-                  aria-disabled={canAccessYourBracket ? undefined : "true"}
-                  data-disabled={canAccessYourBracket ? undefined : ""}
-                  href="#"
-                  onClick={(event) => handleChildLinkSelect(event, "Your Bracket", "game")}
-                  tabIndex={canAccessYourBracket ? undefined : -1}
-                >
-                  Your Bracket
-                </NavigationMenu.Link>
-              </li>
-              <li>
-                <NavigationMenu.Link
-                  className="lc-nav-sublink"
-                  active={mainTab === "Leaderboard"}
-                  aria-disabled={canAccessLeaderboard ? undefined : "true"}
-                  data-disabled={canAccessLeaderboard ? undefined : ""}
-                  href="#"
-                  onClick={(event) => handleChildLinkSelect(event, "Leaderboard", "game")}
-                  tabIndex={canAccessLeaderboard ? undefined : -1}
-                >
-                  Leaderboard
-                </NavigationMenu.Link>
-              </li>
-            </ul>
-            {!loggedIn ? (
-              <span className="lc-nav-subtext">Sign in to view your bracket.</span>
-            ) : null}
-          </NavigationMenu.Content>
-        </NavigationMenu.Item>
+        {(canAccessLeaderboard || canAccessYourBracket) && (
+          <NavigationMenu.Item value="game" className="lc-nav-item">
+            <NavigationMenu.Trigger className="lc-nav-trigger" onClick={(event) => handleParentTriggerClick(event, "game")}>
+              <span className="lc-nav-trigger-label">Lightning Cup<br className="lc-nav-mobile-break" /> Bracket Game</span>
+            </NavigationMenu.Trigger>
+            <NavigationMenu.Content className="lc-nav-content">
+              <ul className="lc-nav-sublist">
+                <li>
+                  <NavigationMenu.Link
+                    className="lc-nav-sublink"
+                    active={mainTab === "Your Bracket"}
+                    aria-disabled={canAccessYourBracket ? undefined : "true"}
+                    data-disabled={canAccessYourBracket ? undefined : ""}
+                    href="#"
+                    onClick={(event) => handleChildLinkSelect(event, "Your Bracket", "game")}
+                    tabIndex={canAccessYourBracket ? undefined : -1}
+                  >
+                    Your Bracket
+                  </NavigationMenu.Link>
+                </li>
+                <li>
+                  <NavigationMenu.Link
+                    className="lc-nav-sublink"
+                    active={mainTab === "Leaderboard"}
+                    aria-disabled={canAccessLeaderboard ? undefined : "true"}
+                    data-disabled={canAccessLeaderboard ? undefined : ""}
+                    href="#"
+                    onClick={(event) => handleChildLinkSelect(event, "Leaderboard", "game")}
+                    tabIndex={canAccessLeaderboard ? undefined : -1}
+                  >
+                    Leaderboard
+                  </NavigationMenu.Link>
+                </li>
+              </ul>
+              {!loggedIn ? (
+                <span className="lc-nav-subtext">Sign in to view your bracket.</span>
+              ) : null}
+            </NavigationMenu.Content>
+          </NavigationMenu.Item>
+        )}
 
       </NavigationMenu.List>
 

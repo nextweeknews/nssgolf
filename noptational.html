@@ -167,6 +167,7 @@
   </main>
 
   <script type="module">
+    import { tournamentEditionFromSearch } from "/tournament-edition-url.mjs";
     import { readNoptationalRows } from "/noptational-results.mjs";
     import { mountNoptationalTabs } from "/noptational-tabs.bundle.js";
     import { createBrowserSupabaseClient } from "/auth/supabase-auth.js";
@@ -490,7 +491,10 @@
 
     async function loadLeaderboard(){
       try{
-        const values = await readNoptationalRows();
+        const edition = tournamentEditionFromSearch(window.location.search);
+        document.querySelector(".site-banner-headline").textContent = edition;
+        document.title = edition + " Noptational";
+        const values = await readNoptationalRows(edition);
         const players = buildPlayers(values);
         if(!players.length){
           showStatus("No leaderboard rows found yet.");

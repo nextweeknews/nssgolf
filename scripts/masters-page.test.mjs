@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { tournamentEditionFromSearch } from "../tournament-edition-url.mjs";
 import { mastersPageResults } from "../masters-results.mjs";
 
 const mastersPath = new URL("../masters.html", import.meta.url);
@@ -23,6 +24,7 @@ test("Masters keeps published results visible when member enrichment fails", asy
   assert.match(source, /from "\/auth\/supabase-auth\.js\?v=20260817-singleton"/);
 
   const ids = [
+    "mastersEdition",
     "qualifiersStatus",
     "defendingChampionMount",
     "qualifiersTableWrap",
@@ -44,12 +46,12 @@ test("Masters keeps published results visible when member enrichment fails", asy
       hash:"",
       href:"https://nssgolf.com/masters?view=bracket",
       pathname:"/masters",
-      search:"?view=bracket",
+      search:"?view=bracket&year=2027",
     },
   };
   const readTournamentEdition = async (competition, edition) => {
     assert.equal(competition, "masters");
-    assert.equal(edition, "2026");
+    assert.equal(edition, "2027");
     return {
       stages: [{ id: 1, stage_key: "bracket" }],
       entrants: [
@@ -73,9 +75,9 @@ test("Masters keeps published results visible when member enrichment fails", asy
     }),
   });
   const runnableSource = source.replace(/^\s*import[^;]+;/gm, "");
-  const run = new Function("document", "window", "readTournamentEdition", "console", "createBrowserSupabaseClient", "mastersPageResults", runnableSource);
+  const run = new Function("document", "window", "readTournamentEdition", "console", "createBrowserSupabaseClient", "mastersPageResults", "tournamentEditionFromSearch", runnableSource);
 
-  run(document, window, readTournamentEdition, testConsole, createBrowserSupabaseClient, mastersPageResults);
+  run(document, window, readTournamentEdition, testConsole, createBrowserSupabaseClient, mastersPageResults, tournamentEditionFromSearch);
   for(let attempt = 0; attempt < 10 && !elements.get("mastersBracketGrid").innerHTML.includes("Hunter"); attempt += 1){
     await new Promise(resolve => setTimeout(resolve, 0));
   }

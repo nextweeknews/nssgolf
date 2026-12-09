@@ -8,10 +8,22 @@ import {
   moveHomepageSection,
   normalizeHomepageSections,
 } from "../homepage-sections.mjs";
+import { tournamentEditionFromSearch, tournamentEditionUrl } from "../tournament-edition-url.mjs";
 import { bracketRounds, groupStandings, tournamentSummaryHtml } from "../home-sections.mjs";
 import { noptationalLeaders } from "../noptational-results.mjs";
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+
+test("Full results URLs round-trip the displayed edition for every tournament", () => {
+  for (const section of HOMEPAGE_SECTIONS.filter(section => section.kind === "tournament")) {
+    for (const edition of ["2027", "2027-winter"]) {
+      const url = new URL(tournamentEditionUrl(section.publicPath, edition), "https://example.org");
+      assert.equal(url.pathname, section.publicPath);
+      assert.equal(tournamentEditionFromSearch(url.search), edition);
+    }
+  }
+  assert.equal(tournamentEditionFromSearch("?round=2"), "2026");
+});
 
 test("the section catalogue matches the database's list of sections", () => {
   const migration = read("supabase/migrations/20261209014709_add_homepage_configuration.sql");

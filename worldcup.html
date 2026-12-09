@@ -213,7 +213,9 @@
   <script type="module" src="/site-topbar.js?v=b8c627700383"></script>
   <script type="module">
     import { createBrowserSupabaseClient } from "/auth/supabase-auth.js";
-    import { readPublishedWorldCup } from "/published-worldcup.mjs?v=20261209-worldcup-2026";
+    import { tournamentEditionFromSearch } from "/tournament-edition-url.mjs";
+    import { readPublishedEditions } from "/tournament-results.mjs";
+    import { readPublishedWorldCup } from "/published-worldcup.mjs?v=af5441cf4004";
     import { mountWorldCupTabs } from "/worldcup-tabs.bundle.js?v=20260609-rosters3";
     import {
       WORLD_CUP_YEARS,
@@ -243,7 +245,7 @@
     const memberCache = new Map();
     const dataCache = new Map();
 
-    let activeYear = getInitialYear();
+    let activeYear = tournamentEditionFromSearch(window.location.search);
     let activeTab = getInitialTab();
     let activeData = null;
 
@@ -253,12 +255,6 @@
         setActiveTab(value);
       },
     });
-
-    function getInitialYear(){
-      const params = new URLSearchParams(window.location.search);
-      const requested = Number(params.get("year"));
-      return WORLD_CUP_YEARS.includes(requested) ? requested : WORLD_CUP_YEARS[0];
-    }
 
     function getInitialTab(){
       const params = new URLSearchParams(window.location.search);
@@ -745,27 +741,37 @@
     }
 
     async function renderYear(){
-      yearHeadline.textContent = String(activeYear);
+      const year = activeYear;
+      activeData = null;
+      yearHeadline.textContent = year;
       showStatus(`Loading World Cup ${activeYear}...`);
       try{
-        activeData = await loadYearData(activeYear);
-        await loadMembersForData(activeData);
+        const data = await loadYearData(year);
+        await loadMembersForData(data);
+        if(year !== activeYear) return;
+        activeData = data;
         renderBracket(activeData);
         renderGroupStage(activeData);
         renderRosters(activeData);
       }catch(error){
+        if(year !== activeYear) return;
         console.error("Unable to load World Cup data", error);
         showStatus("Unable to load World Cup data.", true);
       }
     }
 
+    function setYearOptions(years){
+      const options = years.includes(activeYear) ? years : [activeYear, ...years];
+      yearSelect.replaceChildren(...options.map(year => new Option(year, year)));
+      yearSelect.value = activeYear;
+    }
+
     function hydrateYearSelect(){
-      yearSelect.innerHTML = WORLD_CUP_YEARS.map(year => `<option value="${year}">${year}</option>`).join("");
-      yearSelect.value = String(activeYear);
+      setYearOptions(WORLD_CUP_YEARS.map(String));
+      readPublishedEditions("worldcup").then(years => setYearOptions(years.slice().reverse()))
+        .catch(error => console.warn("World Cup edition list could not be loaded.", error));
       yearSelect.addEventListener("change", async () => {
-        const nextYear = Number(yearSelect.value);
-        if(!WORLD_CUP_YEARS.includes(nextYear)) return;
-        activeYear = nextYear;
+        activeYear = yearSelect.value;
         updateUrl();
         await renderYear();
       });

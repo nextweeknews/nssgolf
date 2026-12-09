@@ -542,6 +542,7 @@
     <header class="site-banner">
       <div class="site-banner-brand">
         <h1 class="site-banner-title" id="masters-title">World Golf Masters</h1>
+        <p class="site-banner-headline" id="mastersEdition">2026</p>
       </div>
     </header>
 
@@ -587,9 +588,13 @@
   <script type="module">
     import { createBrowserSupabaseClient } from "/auth/supabase-auth.js?v=20260817-singleton";
 
+    import { tournamentEditionFromSearch } from "/tournament-edition-url.mjs";
     import { readTournamentEdition } from "/tournament-results.mjs";
     import { mastersPageResults } from "/masters-results.mjs";
 
+    const edition = tournamentEditionFromSearch(window.location.search);
+    document.getElementById("mastersEdition").textContent = edition;
+    document.title = edition + " World Golf Masters";
     const supabase = createBrowserSupabaseClient();
     const VIEW_QUERY_PARAM = "view";
     const BRACKET_ROUNDS = [
@@ -949,7 +954,7 @@
       renderQualifiers();
       renderMastersBracket();
       try{
-        Object.assign(state, mastersPageResults(await readTournamentEdition("masters", "2026")));
+        Object.assign(state, mastersPageResults(await readTournamentEdition("masters", edition)));
         try{
           await loadMembers();
         }catch(error){

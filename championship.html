@@ -851,6 +851,7 @@
       <header class="site-banner">
         <div class="site-banner-brand">
           <h1 class="site-banner-title" id="championship-title">World Championship</h1>
+          <p class="site-banner-headline" id="championshipEdition">2026</p>
         </div>
       </header>
 
@@ -944,6 +945,7 @@
       CURRENT_RANKED_LEAGUE_SEASON,
     } from "/config.js?v=20261208-nssr-season";
     import { mountWorldCupTabs } from "/worldcup-tabs.bundle.js";
+    import { tournamentEditionFromSearch } from "/tournament-edition-url.mjs";
     import { readTournamentEdition } from "/tournament-results.mjs";
     import { publishedBracket } from "/published-bracket.mjs";
     import { tournamentStandings2026 } from "/championship-2026-qualification.mjs";
@@ -953,6 +955,9 @@
     import { setAdminVisibility } from "/admin/admin-visibility.mjs?v=20260818-audited-hide";
     import { appendHiddenTournamentRows, proLeagueRosterBlocks } from "/championship-qualifier-state.mjs?v=20261205-rosters";
 
+    const edition = tournamentEditionFromSearch(window.location.search);
+    document.getElementById("championshipEdition").textContent = edition;
+    document.title = edition + " World Championship";
     const supabase = createBrowserSupabaseClient();
     const isEmbeddedSettingsView = document.documentElement.classList.contains("admin-settings-embedded");
 
@@ -1156,7 +1161,7 @@
       state.bracketError = "";
       renderBracket();
       try{
-        const data = await readTournamentEdition("championship", "2026");
+        const data = await readTournamentEdition("championship", edition);
         for(const entrant of data?.entrants || []){
           if(entrant.discord_user_id) ensureParticipant({ name:entrant.display_name, discordId:entrant.discord_user_id });
         }
@@ -2553,6 +2558,7 @@
     }
 
     function requestedViewFromUrl(){
+      if(edition !== "2026") return "bracket";
       const view = new URLSearchParams(window.location.search).get(VIEW_QUERY_PARAM);
       return isValidView(view) ? view : "bracket";
     }
@@ -2724,6 +2730,11 @@
     async function boot(){
       state.qualifierView = requestedQualifierViewFromUrl();
       bindEvents();
+      if(edition !== "2026"){
+        document.getElementById("qualifiersTab").remove();
+        await loadChampionshipBracket();
+        return;
+      }
       if(isEmbeddedSettingsView){
         await Promise.all([
           loadChampionshipSettings(),

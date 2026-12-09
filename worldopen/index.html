@@ -246,6 +246,7 @@
   </main>
 
   <script type="module">
+    import { tournamentEditionFromSearch } from "/tournament-edition-url.mjs";
     import { readWorldOpen, WORLD_OPEN_ROUNDS as ROUNDS } from "/worldopen/published-results.mjs";
 
     // Signup closes: January 15, 2026 at 10:30 AM US Central
@@ -616,11 +617,19 @@
     }
 
     (async function boot(){
-      // countdown
-      tickCountdown();
-      setInterval(tickCountdown, 1000);
+      const edition = tournamentEditionFromSearch(window.location.search);
+      document.title = edition + " World Open";
+      document.querySelector(".site-banner-headline").textContent = edition;
+      document.querySelector(".champion-label").textContent = edition + " World Open Champion";
+      document.querySelector(".footer").textContent = document.title;
+      if(edition === "2026"){
+        tickCountdown();
+        setInterval(tickCountdown, 1000);
+      }else{
+        signupBanner.style.display = "none";
+      }
 
-      roundData = (await readWorldOpen()).rounds;
+      roundData = (await readWorldOpen(edition)).rounds;
       const roundParam = Number(new URLSearchParams(location.search).get("round"));
       currentRoundIndex = Number.isInteger(roundParam) && roundParam >= 1 && roundParam <= ROUNDS.length
         ? roundParam - 1

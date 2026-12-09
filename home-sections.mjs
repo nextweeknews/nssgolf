@@ -3,6 +3,7 @@
 // edition: the last rounds of its bracket, its groups before the bracket starts, or the top of its
 // leaderboard. The full page has everything else.
 import { escapeHtml } from "./ranked/table.mjs?v=c8e3e06aee57";
+import { tournamentEditionUrl } from "./tournament-edition-url.mjs";
 import { readPublishedEditions, readTournamentEdition } from "./tournament-results.mjs";
 import { homepageSection } from "./homepage-sections.mjs";
 import { noptationalLeaders, noptationalRows } from "./noptational-results.mjs";
@@ -137,7 +138,7 @@ function tournamentBand(key) {
   band.dataset.homepageSection = key;
   band.style.setProperty("--theme", section.color);
   band.setAttribute("aria-labelledby", `${band.id}-title`);
-  band.innerHTML = `<header class="league-preview-header"><div class="league-preview-title"><h2 class="tournament-title" id="${band.id}-title">${escapeHtml(section.label)}</h2><span class="league-season tournament-edition"></span></div><a class="league-more" href="${section.publicPath}">Full results <span aria-hidden="true">↗</span></a></header><div class="tournament-summary" aria-live="polite"><div class="tournament-loading skeleton" aria-label="Loading ${escapeHtml(section.label)}"></div></div>`;
+  band.innerHTML = `<header class="league-preview-header"><div class="league-preview-title"><h2 class="tournament-title" id="${band.id}-title">${escapeHtml(section.label)}</h2><span class="league-season tournament-edition"></span></div><a class="league-more">Full results <span aria-hidden="true">↗</span></a></header><div class="tournament-summary" aria-live="polite"><div class="tournament-loading skeleton" aria-label="Loading ${escapeHtml(section.label)}"></div></div>`;
   void fillTournamentBand(band, key);
   return band;
 }
@@ -145,16 +146,21 @@ function tournamentBand(key) {
 async function fillTournamentBand(band, key) {
   const section = homepageSection(key);
   const summary = band.querySelector(".tournament-summary");
+  const more = band.querySelector(".league-more");
+  let resultsUrl = section.publicPath;
   try {
     const edition = (await readPublishedEditions(key)).at(-1);
     // Nothing published yet: the tournament has nothing to show, so its band stays out of the page.
     if (!edition) { band.hidden = true; return; }
+    resultsUrl = tournamentEditionUrl(section.publicPath, edition);
+    more.href = resultsUrl;
+    band.querySelector(".tournament-edition").textContent = edition;
     const data = await readTournamentEdition(key, edition);
     band.querySelector(".tournament-edition").textContent = data?.edition?.label || edition;
-    band.querySelector(".league-more").href = key === "worldcup" ? `${section.publicPath}?year=${encodeURIComponent(edition)}` : section.publicPath;
     summary.innerHTML = tournamentSummaryHtml(data, section.label, key);
   } catch {
-    summary.innerHTML = `<div class="league-unavailable" role="status"><p>${escapeHtml(section.label)} results could not be loaded.</p><a href="${section.publicPath}">Open full results ↗</a></div>`;
+    more.href = resultsUrl;
+    summary.innerHTML = `<div class="league-unavailable" role="status"><p>${escapeHtml(section.label)} results could not be loaded.</p><a href="${escapeHtml(resultsUrl)}">Open full results ↗</a></div>`;
   }
 }
 
