@@ -41,8 +41,12 @@ export function bracketRounds(data) {
         : entryNames.get(entrantId) || entrants.get(entrantId)?.display_name || "";
       return { name, score: scoreText(match, key), won: state.winner_side === key };
     };
-    if (!rounds.has(match.round_code)) rounds.set(match.round_code, { code: match.round_code, title: roundTitle(match.round_code), matches: [] });
-    rounds.get(match.round_code).matches.push({ top: side("a"), bottom: side("b") });
+    if (!rounds.has(match.round_code)) rounds.set(match.round_code, { code: match.round_code, title: roundTitle(match.round_code), matches: [], hasParticipants: false });
+    const round = rounds.get(match.round_code);
+    const top = side("a");
+    const bottom = side("b");
+    if ((top.name && !state.a_is_bye) || (bottom.name && !state.b_is_bye)) round.hasParticipants = true;
+    round.matches.push({ top, bottom });
   }
   return [...rounds.values()];
 }
@@ -84,16 +88,17 @@ function matchHtml(match, highlights = {}) {
   return `<article class="match-card">${row(match.top, match.bottom)}${row(match.bottom, match.top)}</article>`;
 }
 
-// The last three rounds, as columns; the final crowns its winner in gold and the 3rd place match sits under it.
+// Show up to three populated rounds. Keep the final visible when its third-place match has teams.
 function bracketHtml(rounds) {
   const main = rounds.filter(round => !isPlacementRound(round.code));
   const placement = rounds.find(round => isPlacementRound(round.code));
-  const shown = main.slice(-3);
-  const last = shown.at(-1);
-  const champion = last?.matches.length === 1 ? [last.matches[0].top, last.matches[0].bottom].find(side => side.won)?.name : "";
+  const final = main.find(round => /^(F|Final)$/i.test(round.code) && round.matches.length === 1);
+  const populated = main.filter(round => round.hasParticipants || (round === final && placement?.hasParticipants));
+  const shown = (populated.length ? populated : main).slice(-3);
+  const champion = final && [final.matches[0].top, final.matches[0].bottom].find(side => side.won)?.name;
   return `${champion ? `<p class="tournament-champion"><span class="tournament-champion-label">Champion</span><span class="tournament-champion-name">${escapeHtml(champion)}</span></p>` : ""}
     <div class="tournament-bracket" style="--round-count:${shown.length}">${shown.map(round => {
-      const isFinal = round === last && round.matches.length === 1;
+      const isFinal = round === final;
       const cards = round.matches.map(match => matchHtml(match, isFinal ? { winner: "highlight-gold", loser: "highlight-silver" } : {})).join("");
       const third = isFinal && placement ? `<p class="match-label">3rd place</p>${placement.matches.map(match => matchHtml(match, { winner: "highlight-bronze" })).join("")}` : "";
       return `<section class="tournament-round" aria-label="${escapeHtml(round.title)}"><h3 class="match-label">${escapeHtml(round.title)}</h3><div class="tournament-round-matches">${cards}${third}</div></section>`;
@@ -112,8 +117,7 @@ function groupsHtml(groups) {
 // groups, otherwise the leaderboard.
 export function tournamentSummaryHtml(data, label, key = "") {
   const rounds = bracketRounds(data);
-  const bracketStarted = rounds.some(round => round.matches.some(match => match.top.name || match.bottom.name));
-  if (bracketStarted) return bracketHtml(rounds);
+  if (rounds.some(round => round.hasParticipants)) return bracketHtml(rounds);
   const groups = groupStandings(data);
   if (groups.length) return groupsHtml(groups);
   // The Noptational is the one stroke-play event; its leaders are ranked with its cut rules.

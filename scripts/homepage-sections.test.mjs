@@ -70,6 +70,33 @@ test("a bracket summary shows its rounds, crowns the champion and escapes names"
   assert.doesNotMatch(html, /<Par>/);
 });
 
+test("the World Cup preview follows assigned teams from the Round of 16 to the final", () => {
+  const data = {
+    stages: [{ id: 1, stage_key: "finals" }],
+    teams: [{ id: 1, name: "Japan" }, { id: 2, name: "Ireland" }],
+    matches: ["R16", "QF", "SF", "F", "3rd"].map((round, index) => ({
+      id: index + 1, stage_id: 1, sort_order: index, round_code: round,
+    })),
+    bracket_state: [
+      { match_id: 1, a_team_id: 1, b_team_id: 2, winner_side: "a" },
+      { match_id: 2, b_is_bye: true },
+    ],
+  };
+  const preview = () => tournamentSummaryHtml(data, "World Cup", "worldcup");
+  const titles = html => Array.from(html.matchAll(/class="tournament-round" aria-label="([^"]+)"/g), match => match[1]);
+
+  const opening = preview();
+  assert.deepEqual(titles(opening), ["Round of 16"]);
+  assert.match(opening, /Japan/);
+  assert.match(opening, /Ireland/);
+  assert.doesNotMatch(opening, /tournament-champion-name|highlight-gold|3rd place/);
+
+  data.bracket_state[1].a_team_id = 1;
+  assert.deepEqual(titles(preview()), ["Round of 16", "Quarter-finals"]);
+  data.bracket_state.push({ match_id: 3, b_team_id: 1 }, { match_id: 4, a_team_id: 1 });
+  assert.deepEqual(titles(preview()), ["Quarter-finals", "Semi-finals", "Final"]);
+});
+
 test("the Noptational summary follows its cut rules and a group stage shows its groups", () => {
   // Columns 1-2 Classic (cut -12), 3-4 Resort (-10), 5-7 Specials (-3), 8-9 18 Holes (-22).
   const rows = [
