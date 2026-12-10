@@ -9,7 +9,7 @@ import { createDatabase } from "./results/database.mjs";
 import { loadDocument } from "./results/load.mjs";
 import { syntheticWorkbooks } from "./results/synthetic-workbooks.mjs";
 
-import { createProductionRelay, productionViewPath } from "./production-view.mjs";
+import { createProductionRelay, ownerCallbackLocation, productionViewPath } from "./production-view.mjs";
 
 const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 // `<app|live|owner> --root <checkout>` serves another checkout of this site, such as another worktree
@@ -395,6 +395,20 @@ function createAppServer(status, { productionRelay, mode = "app" } = {}) {
     } catch {
       response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("Not found\n");
       return;
+    }
+    if (mode === "owner") {
+      // One origin only: the browser's session and sign-in state live under 127.0.0.1, which is also
+      // the address production Auth returns to.
+      const canonicalHost = `${appHost}:${modePorts.owner}`;
+      if (request.headers.host !== canonicalHost) {
+        response.writeHead(302, { "Cache-Control": "no-store", Location: `http://${canonicalHost}${request.url ?? "/"}` }).end();
+        return;
+      }
+      const callback = ownerCallbackLocation(url, request.headers.cookie);
+      if (callback) {
+        response.writeHead(302, { "Cache-Control": "no-store", Location: callback.location, "Set-Cookie": callback.clearCookie }).end();
+        return;
+      }
     }
     if (productionRelay && (pathname === productionViewPath || pathname.startsWith(`${productionViewPath}/`))) {
       void productionRelay(request, response, pathname.slice(productionViewPath.length), url.search);

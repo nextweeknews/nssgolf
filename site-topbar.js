@@ -2,7 +2,7 @@ import { buildAuthRedirectTo, createBrowserSupabaseClient } from "/auth/supabase
 import { tournamentEditorUrlForUser } from "/admin/tournament-results-core.mjs?v=20260817-all-years";
 // The loader never blocks this module, so the account menu does not wait for the season request.
 import { loadSeasonConfiguration } from "/season-configuration-loader.mjs";
-import { mountEventsSidebar, setCommunityMemberships } from "/site-events.js?v=94a25d8e45f7";
+import { mountEventsSidebar, setCommunityMemberships } from "/site-events.js?v=7fc6d86d247d";
 import { playerUrlPathForSlug } from "/settings-data.js";
 
 const supabase = createBrowserSupabaseClient();

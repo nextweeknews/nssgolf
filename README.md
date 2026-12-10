@@ -9,7 +9,7 @@ The ranked and tournament GPI refresh is automated every Monday at 00:00 UTC. Se
 - Primary sign-in method: Discord OAuth via Supabase Auth (`signInWithOAuth` with provider `discord`)
 - Canonical callback route: `/auth/callback`
 - Current visible login UI: `/lightningcup/index.html`
-- For local callback testing, run the site on localhost and add a redirect URL like `http://localhost:8080/auth/callback` in Supabase Auth settings.
+- The owner preview (`npm run dev:owner`, port `8082`) signs in with production Auth, which must allow `http://127.0.0.1:8082/auth/callback` (or `http://127.0.0.1:8082/**`) in its redirect URLs. The local stack (`npm run dev`, port `8080`) uses synthetic accounts and needs no production setting.
 - Optional runtime override for static deployments:
 
 ```html
@@ -36,19 +36,19 @@ For fixture-only public data and local season configuration, start with `NSSGOLF
 
 To preview an unreleased Resort Team Up Worker, start `npm run proxy:dev:keychain` in the `nssobssources` repository on macOS, then run `NSSGOLF_DEV_RESORT_ORIGIN=http://127.0.0.1:8791 npm run dev` here. The browser receives the local origin only. Without the override, Resort requests use the deployed authenticated Worker.
 
-Each server mode has one fixed port, so its address never changes:
+Each server mode has one fixed port and one job, and the two review ports always serve the single working branch (see "One working branch, two preview ports" in `AGENTS.md`):
 
-| Command | Port | Serves |
-| --- | --- | --- |
-| `npm run dev` | `8080` | Local stack: synthetic accounts and edits |
-| `npm run dev:live` | `8081` | Production public data, no sign-in |
-| `npm run dev:owner` | `8082` | Production data with the owner's Discord sign-in, read-only |
+| Command | Port | Serves | Use it to |
+| --- | --- | --- | --- |
+| `npm run dev` | `8080` | Local stack: synthetic data, synthetic admin/player sign-in, edits | Test migrations and admin behavior, and cosmetic changes with simulated data |
+| `npm run dev:owner` | `8082` | Production's current data, read-only, with the owner's real Discord sign-in | See exactly how the working branch will look in production |
+| `npm run dev:live` | `8081` | Production public data, no sign-in | Only when asked; not part of the review workflow |
 
-To view another worktree or branch, stop that mode's server and start it again with `-- --root /path/to/checkout`; never move a mode to another port. If a mode's port is taken, the command stops and names the checkout or program holding it (`lsof -nP -iTCP:<port> -sTCP:LISTEN` shows the process). Starting a mode that is already serving the same checkout just reports its address.
+Open the previews at `http://127.0.0.1:<port>`; the owner server redirects `localhost` there. To serve the working branch from another checkout, stop that mode's server and start it again with `-- --root /path/to/checkout`; never move a mode to another port. If a mode's port is taken, the command stops and names the checkout or program holding it (`lsof -nP -iTCP:<port> -sTCP:LISTEN` shows the process). Starting a mode that is already serving the same checkout just reports its address.
 
 To see the current branch with production's public data, run `npm run dev:live` and open `http://127.0.0.1:8081`. It needs no local stack and can run beside `npm run dev`. Pages there reach Supabase only through the local server's relay, which sends anonymous reads as GET or HEAD and refuses everything else, so the view cannot sign in or change anything. Public sheet reads use the existing local sheet relay. To view a checkout that does not have this command yet, add its path: `npm run dev:live -- --root /path/to/checkout`. Set `NSSGOLF_DEV_RESORT_ORIGIN=http://127.0.0.1:8791` to read Resort Team Up data from a locally running copy of that Worker instead of the deployed one.
 
-To check the current branch's admin pages against production as one named owner, run `NSSGOLF_DEV_OWNER_DISCORD_ID=<numeric Discord user ID> npm run dev:owner` and open `http://127.0.0.1:8082`. It works like `dev:live`, and its relay also offers production's Discord sign-in. A session reaches the page only when production reports a linked Discord identity with that ID: any other account's session is signed out and never handed to the page. The owner's reads carry that session, so admin pages show what production shows the owner. Every write, storage and realtime request, and every other Auth route, is refused before it reaches production. Function calls are sent as GET, so PostgREST runs them in a read-only transaction. Production Auth must list `http://127.0.0.1:8082/auth/callback` (or `http://127.0.0.1:8082/**`) among its redirect URLs; that is a production Auth setting, not `supabase/config.toml`. `--root /path/to/checkout` works as it does for `dev:live`. The session is a real production session held by that browser profile, so sign out from the page when you are done.
+To check the current branch's admin pages against production as one named owner, run `NSSGOLF_DEV_OWNER_DISCORD_ID=<numeric Discord user ID> npm run dev:owner` and open `http://127.0.0.1:8082`. It works like `dev:live`, and its relay also offers production's Discord sign-in. A session reaches the page only when production reports a linked Discord identity with that ID: any other account's session is signed out and never handed to the page. The owner's reads carry that session, so admin pages show what production shows the owner. Every write, storage and realtime request, and every other Auth route, is refused before it reaches production. Function calls are sent as GET, so PostgREST runs them in a read-only transaction. Production Auth must list `http://127.0.0.1:8082/auth/callback` (or `http://127.0.0.1:8082/**`) among its redirect URLs; that is a production Auth setting, not `supabase/config.toml`. Production matches those entries against the whole return address, query included, so the relay always sends it the bare callback and keeps the page to return to in a short-lived `nssgolf_owner_next` cookie, which the owner server adds back to the callback address. Keep `NSSGOLF_DEV_OWNER_DISCORD_ID` in your shell profile so the owner view starts with one command. `--root /path/to/checkout` works as it does for `dev:live`. The session is a real production session held by that browser profile, so sign out from the page when you are done.
 
 Use `npm run dev:verify`, `npm run dev:check`, and `npm run dev:smoke` for the database and authorization gates, and `npm run dev:stop` to stop only the `nssgolf` stack while preserving its data volume. Create schema changes with `supabase migration new descriptive_name`, then verify them locally. Before any approved hosted change, inspect `supabase db push --linked --dry-run`; do not run a non-dry-run push until the PR has passed the workflow in `AGENTS.md`, independent review, and explicit release approval. Supabase CLI authentication remains in the native credential store, and secrets must not be committed to this repository.
 

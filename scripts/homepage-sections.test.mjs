@@ -191,7 +191,9 @@ test("the World Cup page and the homepage share the World Cup stages' markup and
   assert.ok(css, "worldcup.html links a versioned copy of worldcup-stages.css");
   assert.match(index, new RegExp(`href="/worldcup-stages\\.css\\?v=${css}"`));
   assert.match(index, /href="\/worldcup-flags\.css\?v=20260610-flag-img"/);
-  assert.match(page, /worldCupBracketHtml\(data\)/);
+  // The page draws the shared bracket with cards sized to the window, from compact to roomy.
+  assert.match(page, /worldCupBracketHtml\(data, bracketSpacing\(bracketMatchHeight\)\)/);
+  assert.match(page, /const BRACKET_MATCH_HEIGHT = Object\.freeze\(\{ min:48, max:80 \}\);/);
   assert.doesNotMatch(page, /function groupBracketRounds|\.wc-match-row\{/);
 });
 

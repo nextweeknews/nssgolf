@@ -61,14 +61,16 @@ function showAccess(message = "", tone = "", canSignIn = false, loading = false)
 
 const ICONS = {
   grip:'<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
-  up:'<path d="m18 15-6-6-6 6"/>',
-  down:'<path d="m6 9 6 6 6-6"/>',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
-function barHtml(key, index, active){
+function barHtml(key, active){
   const section = homepageSection(key);
   const label = escapeHtml(section.label);
+  const position = active ? `
+      <select class="homepage-position" aria-label="Position of ${label}"${saving ? " disabled" : ""}>
+        ${shown.map((sectionKey, i) => `<option${sectionKey === key ? " selected" : ""}>Position ${i + 1}</option>`).join("")}
+      </select>` : "";
   const visibilityAction = active ? "Hide" : "Show";
   const playoffs = active && key === "superleague" ? `
       <label class="homepage-switch">
@@ -84,24 +86,19 @@ function barHtml(key, index, active){
   const stage = active && key === "worldcup" ? `
       <span class="homepage-segment" role="radiogroup" aria-label="World Cup stage on the homepage">${stageOption("groups", "Groups")}${stageOption("bracket", "Bracket")}
       </span>` : "";
-  const buttons = active ? `
-      <button class="homepage-bar-button" type="button" data-action="up" aria-label="Move ${label} up"${index === 0 ? " disabled" : ""}>${icon("up")}</button>
-      <button class="homepage-bar-button" type="button" data-action="down" aria-label="Move ${label} down"${index === shown.length - 1 ? " disabled" : ""}>${icon("down")}</button>` : "";
   return `<li class="homepage-bar${section.required ? " is-required" : ""}" draggable="true" data-key="${key}" style="--section-color:${section.color}">
-      <span class="homepage-bar-grip">${icon("grip")}</span>
-      ${active ? `<span class="homepage-bar-position">${index + 1}</span>` : ""}
+      <span class="homepage-bar-grip">${icon("grip")}${position}</span>
       <span class="homepage-bar-label">${label}</span>
       ${section.required ? "" : `<button class="homepage-visibility-action" type="button" data-action="visibility" aria-label="${visibilityAction} ${label} on homepage"${saving ? " disabled" : ""}>${visibilityAction}</button>`}
       ${playoffs}
       ${stage}
-      ${buttons ? `<span class="homepage-bar-actions">${buttons}</span>` : ""}
     </li>`;
 }
 
 function render(){
-  activeList.innerHTML = shown.map((key, index) => barHtml(key, index, true)).join("");
+  activeList.innerHTML = shown.map(key => barHtml(key, true)).join("");
   const hidden = inactiveHomepageSections(shown);
-  inactiveList.innerHTML = hidden.map((key, index) => barHtml(key, index, false)).join("");
+  inactiveList.innerHTML = hidden.map(key => barHtml(key, false)).join("");
   editor.classList.toggle("is-saving", saving);
 }
 
@@ -144,7 +141,7 @@ async function apply(next, nextPlayoffs = shownPlayoffs, nextStage = shownStage)
   }
 }
 
-// ----- Keyboard and button moves -----
+// ----- Show and hide -----
 editor.addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-action]");
   const key = button?.closest(".homepage-bar")?.dataset.key;
@@ -156,13 +153,21 @@ editor.addEventListener("click", async (event) => {
     if(document.activeElement === document.body){
       editor.querySelector(`[data-key="${key}"] [data-action="visibility"]`)?.focus();
     }
-    return;
   }
-  if(action === "up") void apply(moveHomepageSection(shown, key, index - 1));
-  if(action === "down") void apply(moveHomepageSection(shown, key, index + 2));
 });
 
-editor.addEventListener("change", (event) => {
+editor.addEventListener("change", async (event) => {
+  const control = event.target;
+  if(control.matches(".homepage-position")){
+    const key = control.closest(".homepage-bar").dataset.key;
+    const target = control.selectedIndex;
+    const gap = target > shown.indexOf(key) ? target + 1 : target;
+    await apply(moveHomepageSection(shown, key, gap));
+    if(document.activeElement === document.body){
+      editor.querySelector(`[data-key="${key}"] .homepage-position`)?.focus();
+    }
+    return;
+  }
   if(event.target.matches?.('input[data-setting="superLeaguePlayoffs"]')) void apply(shown, event.target.checked);
   if(event.target.matches?.('input[data-setting="worldCupStage"]:checked')) void apply(shown, shownPlayoffs, worldCupStage(event.target.value));
 });

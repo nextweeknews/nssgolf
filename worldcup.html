@@ -7,17 +7,22 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="icon" href="/logos/golf-small.png" />
   <link rel="stylesheet" href="/worldcup-flags.css?v=20260610-flag-img" />
-  <link rel="stylesheet" href="/worldcup-stages.css?v=b9b13ec2249b" />
+  <link rel="stylesheet" href="/worldcup-stages.css?v=85e49357c4ec" />
   <title>World Cup</title>
 
-  <link rel="stylesheet" href="/site-theme.css?v=c005dcbc9ef1" />
+  <link rel="stylesheet" href="/site-theme.css?v=98fef1cb865d" />
   <style>
     /* World Cup on the shared flat theme (site-theme.css). Tabs are rendered by worldcup-tabs.bundle.js
        and styled by the theme; the panels below are rendered by this page's script. */
+    /* The bracket's columns widen to fill a wide window, and its text grows with its cards (whose height
+       the script sets from the window's). */
     .wc-page{
-      --wc-round-column-width: 236px;
-      --wc-column-gap: 32px;
+      --wc-round-column-width: minmax(236px, 360px);
+      --wc-column-gap: clamp(32px, 3vw, 64px);
     }
+    /* Centred while it fits; a bracket wider than the window starts at its left edge and scrolls. */
+    .wc-page .wc-bracket-grid{ width:100%; justify-content:safe center; }
+    .wc-page .wc-bracket-grid{ --wc-row-font-size:clamp(13px, calc(var(--wc-match-height) * .19), 15px); }
 
     /* Discord link in the top bar */
     .wc-page .btn{
@@ -120,7 +125,7 @@
 
   <main aria-labelledby="worldcup-title">
     <header class="site-banner">
-      <div class="site-banner-brand"><h1 class="site-banner-title" id="worldcup-title">World Cup</h1></div>
+      <h1 class="site-banner-brand" id="worldcup-title"><img class="site-banner-logo" data-logo="worldcup" src="/logos/world-cup-2026.svg" alt="World Cup" width="1342" height="654"></h1>
       <p class="site-banner-headline" id="worldcupHeadline"></p>
       <div class="site-banner-actions">
         <label class="site-field"><span class="site-field-label">Year</span><select id="yearSelect" class="year-select site-select" aria-label="Select World Cup year"></select></label>
@@ -132,7 +137,7 @@
     <div id="rostersPanel" class="tab-panel site-band is-plain" role="tabpanel" aria-labelledby="worldcup-tab-rosters" hidden></div>
   </main>
 
-  <script type="module" src="/site-topbar.js?v=b8c627700383"></script>
+  <script type="module" src="/site-topbar.js?v=fbd4bb8d9cfc"></script>
   <script type="module">
     import { createBrowserSupabaseClient } from "/auth/supabase-auth.js";
     import { tournamentEditionFromSearch } from "/tournament-edition-url.mjs";
@@ -153,7 +158,7 @@
       worldCupGroupTableHtml,
       worldCupQualifiedTeamKeys,
       worldCupTeamLabelHtml as renderWorldCupTeamLabel,
-    } from "/worldcup-stages.mjs?v=303b542c5b33";
+    } from "/worldcup-stages.mjs?v=d480b64599ac";
 
     const supabase = createBrowserSupabaseClient();
     const tabs = [
@@ -203,6 +208,7 @@
       });
       tabRoot.render(activeTab);
       updateUrl();
+      if(activeTab === "bracket") fitBracket();
     }
 
     function showStatus(message, isError = false){
@@ -248,9 +254,43 @@
       return memberCache;
     }
 
-    function renderBracket(data){
-      panels.bracket.innerHTML = worldCupBracketHtml(data);
+    // The bracket's cards are as tall as the window allows without scrolling, between compact (a typical
+    // laptop window) and roomy (a large display); a shorter window scrolls the compact bracket.
+    const BRACKET_MATCH_HEIGHT = Object.freeze({ min:48, max:80 });
+    const bracketSpacing = matchHeight => ({ matchHeight, gap:Math.round(matchHeight / 12) });
+    let bracketMatchHeight = BRACKET_MATCH_HEIGHT.min;
+
+    // The tallest card height whose longest round, with everything else on the page, fits the window.
+    function fittingMatchHeight(){
+      const stack = panels.bracket.querySelector(".wc-round-stack");
+      if(panels.bracket.hidden || !stack) return bracketMatchHeight;
+      const rest = panels.bracket.getBoundingClientRect().bottom + window.scrollY - stack.getBoundingClientRect().height;
+      const matches = Math.max(...[...panels.bracket.querySelectorAll(".wc-round-stack")].map(round => round.children.length));
+      for(let height = BRACKET_MATCH_HEIGHT.max; height > BRACKET_MATCH_HEIGHT.min; height -= 1){
+        const { gap } = bracketSpacing(height);
+        if(rest + (matches * height) + ((matches - 1) * gap * 2) <= window.innerHeight) return height;
+      }
+      return BRACKET_MATCH_HEIGHT.min;
     }
+
+    function renderBracket(data){
+      panels.bracket.innerHTML = worldCupBracketHtml(data, bracketSpacing(bracketMatchHeight));
+      fitBracket();
+    }
+
+    function fitBracket(){
+      if(!activeData) return;
+      const height = fittingMatchHeight();
+      if(height === bracketMatchHeight) return;
+      bracketMatchHeight = height;
+      panels.bracket.innerHTML = worldCupBracketHtml(activeData, bracketSpacing(height));
+    }
+
+    let fitFrame = 0;
+    window.addEventListener("resize", () => {
+      cancelAnimationFrame(fitFrame);
+      fitFrame = requestAnimationFrame(fitBracket);
+    });
 
     function renderGroupStage(data){
       const qualified = worldCupQualifiedTeamKeys(data);

@@ -22,7 +22,7 @@ const teamKey = value => String(value || "").trim().toLowerCase();
 const scoreText = value => String(value ?? "").trim() || "-";
 const isFinalRound = round => /^(F|Final)$/i.test(String(round || "").trim());
 
-// A team's flag and name; an open slot shows the fallback (its label, such as "Wildcard 1", or TBD).
+// A team's flag and name; an open slot shows the fallback (its label, such as "Wildcard 1", or nothing).
 export function worldCupTeamLabelHtml(teamName, fallback = "TBD"){
   const rawName = String(teamName ?? "").trim();
   let label = worldCupTeamLabel(rawName) || rawName || fallback;
@@ -84,8 +84,8 @@ function medalMatchLabel(match){
 }
 
 function bracketMatchHtml(match, label = ""){
-  const slotLabel = side => String((side === "team1" ? match.label1 : match.label2) || "").trim() || "TBD";
-  return `<div class="wc-bracket-match${label ? " has-label" : ""}"><div class="wc-match-card${label ? " has-label" : ""}" title="${escapeHtml(`${worldCupRoundLabel(match.round)} ${match.id || ""}`.trim())}">${label ? `<div class="wc-match-label">${escapeHtml(label)}</div>` : ""}${matchRowHtml(match, "team1", slotLabel("team1"))}${matchRowHtml(match, "team2", slotLabel("team2"))}</div></div>`;
+  const slotLabel = side => String((side === "team1" ? match.label1 : match.label2) || "").trim();
+  return `<div class="wc-bracket-match${label ? " has-label" : ""}${isFinalRound(match.round) ? " is-final" : ""}"><div class="wc-match-card${label ? " has-label" : ""}" title="${escapeHtml(`${worldCupRoundLabel(match.round)} ${match.id || ""}`.trim())}">${label ? `<div class="wc-match-label">${escapeHtml(label)}</div>` : ""}${matchRowHtml(match, "team1", slotLabel("team1"))}${matchRowHtml(match, "team2", slotLabel("team2"))}</div></div>`;
 }
 
 // The knockout bracket, one column per round, with hairline connectors between rounds. The spacing is
@@ -116,7 +116,7 @@ export function worldCupGroupTableHtml(group, qualifiedKeys = new Set(), { table
 export function worldCupGroupGamesHtml(group){
   const roundColumn = (roundNumber) => {
     const games = (group.games || []).filter(game => Number(game.block) === roundNumber);
-    return `<div class="group-game-column"><p class="group-round-label">Round ${roundNumber}</p>${games.map(game => `<div class="group-game">${matchRowHtml(game, "team1", "TBD")}${matchRowHtml(game, "team2", "TBD")}</div>`).join("")}</div>`;
+    return `<div class="group-game-column"><p class="group-round-label">Round ${roundNumber}</p>${games.map(game => `<div class="group-game">${matchRowHtml(game, "team1", "")}${matchRowHtml(game, "team2", "")}</div>`).join("")}</div>`;
   };
   return `<div class="games-card"><div class="games-grid">${[1, 2, 3].map(roundColumn).join("")}</div></div>`;
 }
