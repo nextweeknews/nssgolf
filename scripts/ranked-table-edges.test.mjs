@@ -12,6 +12,22 @@ test("the ranked standings' edge columns carry no page-margin padding", () => {
   assert.match(css, /\.season-table \.ranking-table th:nth-child\(n\+3\):last-child \{ width: 50px; \}/);
 });
 
+test("on phones the Resort table keeps its rates on screen beside a pinned, narrow player column", () => {
+  const phone = css.slice(css.indexOf("/* On phones the Resort player column"));
+  assert.match(phone, /--player-column: clamp\(96px, 30vw, 150px\);/);
+  assert.match(phone, /min-width: calc\(var\(--rank-column\) \+ var\(--player-column\) \+ 5 \* 41px \+ 50px \+ 3 \* 48px \+ 50px\);/);
+  assert.match(phone, /\.season-table \.resort-stats-table th:nth-child\(2\) \{ width: var\(--player-column\); \}/);
+  assert.match(phone, /\.season-table \.resort-stats-table th:nth-last-child\(-n\+4\) \{ width: 48px; \}/);
+  // The pinned cells sit at the selector weight of the plain cells, so row colours still win over the page colour.
+  assert.match(phone, /:where\(tr:not\(\.qualifier-cutoff, \.player-detail\)\) > :is\(th, td\):nth-child\(-n\+2\) \{\s*position: sticky;/);
+  assert.match(phone, /\.qualifier-cutoff-note \{ position: sticky;/);
+  assert.doesNotMatch(css, /min-width: 752px/);
+});
+
+test("on phones the season's end countdown is left out of the toolbar", () => {
+  assert.match(css, /\.ranking-season-dates:has\(\.ranking-countdown\) \{ display: none; \}/);
+});
+
 test("homepage table rows hover square, with only the bottom row following the card's rounded corners", async () => {
   const css = await readFile(new URL("../home-leagues.css", import.meta.url), "utf8");
   assert.match(css, /\.league-dashboard \.league-panel\{--panel-radius:10px;[^}]*border:1px solid var\(--line\);border-radius:var\(--panel-radius\)/);

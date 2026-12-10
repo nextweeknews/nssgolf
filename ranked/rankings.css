@@ -148,6 +148,10 @@
   .ranking-search input { width: 100%; }
   .ranking-toolbar-controls { flex: 1; justify-content: space-between; margin-left: 0; }
   .ranking-toolbar .site-field-label { display: none; }
+  /* The live countdown to the season's end is left out; the search and season picker share one line. */
+  .ranking-season-dates:has(.ranking-countdown) { display: none; }
+  .ranking-toolbar:has(.ranking-countdown) .ranking-search { flex: 1 1 0; }
+  .ranking-toolbar:has(.ranking-countdown) .ranking-toolbar-controls { flex: none; }
 }
 .ranking-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* While searching, rows are filtered, so the qualification cutoff and its note step aside. */
@@ -206,12 +210,13 @@
 .season-table .ranking-table th[aria-sort] { color: #fff; box-shadow: inset 0 -2px 0 var(--accent); }
 .ranking-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (max-width: 540px) {
-  .season-table .ranking-table { --player-avatar-size: 17px; --player-gap: 4px; min-width: 327px; }
+  .season-table .ranking-table { --player-avatar-size: 17px; --player-gap: 4px; min-width: 320px; }
   .season-table .ranking-table :is(th, td), .season-table .ranking-table :is(th, td):nth-child(n+3) { padding-left: 2px; }
   .season-table .ranking-table :is(th, td):not(:last-child), .season-table .ranking-table :is(th, td):nth-child(n+3):not(:last-child) { padding-right: 2px; }
   .season-table .ranking-table :is(th, td):nth-child(2) { padding-inline: 4px; }
   .season-table .ranking-table th { font-size: 8px; }
-  .season-table .ranking-table :is(th, td):first-child { width: 26px; }
+  /* Wide enough for its "Rank" heading. */
+  .season-table .ranking-table :is(th, td):first-child { width: 29px; }
   .season-table .ranking-table th:nth-child(n+3) { width: 41px; }
   .season-table .ranking-table td, .season-table .ranking-table td:first-child { font-size: 10px; }
   /* Wide enough for its "Matches" heading, which no longer borrows the page margin. */
@@ -220,8 +225,32 @@
 
 /* Below this width the Resort table scrolls sideways rather than squeezing the player column. */
 .season-table .resort-stats-table { min-width: 900px; }
+/* On phones the Resort player column is narrow and set, not the leftover width, so the rating, win and
+   top-three rates fit on screen beside it. The rank and player columns stay in place while the other
+   columns scroll beneath them, on the page colour unless the row's own colour is showing. */
 @media (max-width: 540px) {
-  .season-table .resort-stats-table { min-width: 752px; }
+  .season-table .resort-stats-table {
+    --rank-column: 29px;
+    --player-column: clamp(96px, 30vw, 150px);
+    /* Rank, player, five rate and count columns, "Matches", three score columns and the last one. */
+    min-width: calc(var(--rank-column) + var(--player-column) + 5 * 41px + 50px + 3 * 48px + 50px);
+  }
+  .season-table .resort-stats-table th:nth-child(2) { width: var(--player-column); }
+  /* "Matches" and the two-line score headings each fit their column. */
+  .season-table .resort-stats-table th:nth-child(8) { width: 50px; }
+  .season-table .resort-stats-table th:nth-last-child(-n+4) { width: 48px; }
+  .season-table .resort-stats-table :where(tr:not(.qualifier-cutoff, .player-detail)) > :is(th, td):nth-child(-n+2) {
+    position: sticky;
+    z-index: 1;
+    left: 0;
+    background-color: var(--bg);
+  }
+  .season-table .resort-stats-table :where(tr:not(.qualifier-cutoff, .player-detail)) > :is(th, td):nth-child(2) {
+    left: var(--rank-column);
+    box-shadow: inset -1px 0 0 var(--line-strong);
+  }
+  /* The qualifier note stays readable beside the player names while the stats scroll. */
+  .season-table .resort-stats-table .qualifier-cutoff-note { position: sticky; left: calc(var(--rank-column) + 4px); width: max-content; }
 }
 .season-table .resort-stats-table th { height: 40px; }
 /* The final four columns are the 18-hole and 9-hole score statistics. */
