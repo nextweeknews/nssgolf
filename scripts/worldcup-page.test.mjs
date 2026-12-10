@@ -139,13 +139,19 @@ test("a player's profile reads the same feeder-resolved bracket", () => {
 
 test("the page shows open slots and leaves an undecided final without a champion", async () => {
   const page = await read("worldcup.html");
-  // worldcup.html draws its bracket with the shared worldcup-stages.mjs.
-  assert.match(page, /panels\.bracket\.innerHTML = worldCupBracketHtml\(data\);/);
+  // worldcup.html draws its bracket with the shared worldcup-stages.mjs, its cards sized to the window.
+  assert.match(page, /panels\.bracket\.innerHTML = worldCupBracketHtml\(data, bracketSpacing\(bracketMatchHeight\)\);/);
+  assert.match(page, /window\.addEventListener\("resize"/);
   const { worldCupBracketHtml, worldCupBracketRounds, worldCupChampion } = await import("../worldcup-stages.mjs");
   const data = worldCupTeamData(edition2026());
   const bracket = worldCupBracketHtml(data);
   assert.match(bracket, /wc-match-row is-open"><span class="wc-team-name"><span class="wc-team-label"><span class="wc-team-label-text">Wildcard 1</);
   assert.match(bracket, /--wc-match-height:64px/);
+  assert.match(worldCupBracketHtml(data, { matchHeight:48, gap:4 }), /--wc-match-height:48px/);
+  // A slot with no team and no label is left blank, and the final is marked for its connector.
+  assert.doesNotMatch(bracket, /TBD/);
+  assert.match(bracket, /wc-match-row is-open"><span class="wc-team-name"><span class="wc-team-label"><span class="wc-team-label-text"><\/span>/);
+  assert.equal(bracket.match(/class="wc-bracket-match[^"]*\bis-final\b/g)?.length, 1);
   assert.deepEqual(worldCupBracketRounds(data.bracket, data.year).map(round => round.label), ["Semifinals", "Final"]);
   assert.equal(worldCupChampion(data), "");
   const final = data.bracket.find(match => match.round === "F");
@@ -165,5 +171,5 @@ test("navigation and the 2026 calendar point to the 2026 World Cup", async () =>
   // Earlier years keep their own links.
   assert.match(home, /href="\/worldcup\.html\?year=2025"/);
   const events = await read("site-events.js");
-  assert.match(events, /\["World Cup", "NOV", "\/worldcup\.html\?year=2026", "#79a7f2"\]/);
+  assert.match(events, /\["World Cup", "NOV", "\/worldcup\.html\?year=2026", "#5cabd8"\]/);
 });

@@ -86,8 +86,10 @@ test("opens the dashboard at the homepage layout from the old Homepage section's
   const seasonStyles = await readFile(new URL("./season-configuration.css", import.meta.url), "utf8");
   for(const css of [styles, seasonStyles]) assert.doesNotMatch(css, /box-shadow:inset|border-(left|right):/);
   assert.match(landing, /<script type="module" src="\/admin\/homepage\.js\?v=[^"]+"><\/script>/);
-  // Dragging across the rule shows or hides a section: the bars have no show or hide buttons. The shown
-  // Super League bar switches its homepage playoffs, saved with the sections.
+  // The drag grip also offers a position selector for keyboard and touch users.
+  assert.match(script, /<select class="homepage-position" aria-label="Position of/);
+  assert.match(script, /await apply\(moveHomepageSection\(shown, key, gap\)\)/);
+  // Optional sections can be shown or hidden. The Super League row also switches its playoffs.
   assert.doesNotMatch(script, /data-action="(?:show|hide)"|action === "(?:show|hide)"/);
   assert.match(script, /section\.required \? "" : `<button[^>]*data-action="visibility"/);
   assert.match(styles, /@media not \(any-pointer: coarse\)\s*\{\s*\.homepage-visibility-action:not\(:focus\)/);

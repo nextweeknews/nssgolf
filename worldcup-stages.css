@@ -5,14 +5,13 @@
 /* ---------- Team labels (flags: worldcup-flags.css) ---------- */
 .wc-team-name{ min-width:0; overflow:hidden; color:inherit; white-space:nowrap; }
 
-/* ---------- Match cards: bracket and group games share one flat treatment ---------- */
-.wc-match-card,.group-game{ position:relative; min-width:0; border:1px solid var(--line); border-radius:6px; background:var(--surface); }
+/* ---------- Match cards: bracket and group games share one flat treatment ----------
+   Square corners, so each flag shows whole against the card's border. */
+.wc-match-card,.group-game{ position:relative; min-width:0; border:1px solid var(--line); border-radius:0; background:var(--surface); }
 .wc-match-row{
   display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px;
   min-height:30px; padding:0 10px; color:var(--text-2); font-size:13px; font-weight:500; font-variant-numeric:tabular-nums;
 }
-.wc-match-row:first-of-type{ border-radius:5px 5px 0 0; }
-.wc-match-row:last-child{ border-radius:0 0 5px 5px; }
 .wc-match-row + .wc-match-row{ border-top:1px solid var(--line); }
 .wc-match-row.is-winner{ background:color-mix(in srgb,var(--theme) 8%,var(--surface)); color:#fff; font-weight:700; }
 .wc-match-card:has(.is-winner) .wc-match-row:not(.is-winner),
@@ -20,6 +19,14 @@
 .wc-match-row.is-bye,
 .wc-match-row.is-open{ color:var(--text-3); }
 .wc-score{ min-width:18px; color:inherit; text-align:right; }
+/* Flags fill the row's height and sit flush against the card's left border; a row without a flag keeps
+   its text inset. The rows stretch their name cell so the flag's height can follow the row's. */
+.wc-match-row{ align-items:stretch; padding-left:0; }
+.wc-match-row > .wc-score{ align-self:center; }
+.wc-match-row .wc-team-name{ display:flex; }
+.wc-match-row .wc-team-label{ align-items:center; gap:10px; height:100%; padding-left:0; }
+.wc-match-row .wc-team-label-text:first-child{ padding-left:10px; }
+.wc-match-row .wc-flag-icon{ height:100%; width:auto; aspect-ratio:4 / 3; border-radius:0; object-fit:cover; }
 .wc-score.is-empty{ color:var(--text-3); }
 
 /* ---------- Bracket stage ---------- */
@@ -37,26 +44,28 @@
 .wc-bracket-match{ position:relative; display:grid; align-items:end; }
 /* A fixed card height keeps the computed spacing and the connectors exact. */
 .wc-bracket-match .wc-match-card{ display:flex; flex-direction:column; height:var(--wc-match-height, 64px); }
-.wc-bracket-match .wc-match-row{ flex:1 1 0; min-height:0; }
+/* A page can scale the bracket's text with its cards through --wc-row-font-size. */
+.wc-bracket-match .wc-match-row{ flex:1 1 0; min-height:0; font-size:var(--wc-row-font-size, 13px); }
 .wc-match-label{
   position:absolute; left:0; right:0; bottom:calc(100% + 6px);
   color:var(--text-3); font-size:11px; font-weight:600; letter-spacing:.08em; line-height:1; text-align:center; text-transform:uppercase;
 }
-.wc-match-label + .wc-match-row{ border-radius:5px 5px 0 0; }
 
-/* Connectors (1px hairlines) between the knockout rounds; the medal column stands apart. */
-.wc-round-column:not(:nth-last-child(-n+2)) .wc-bracket-match::after{
+/* Connectors (1px hairlines) between the knockout rounds. The semifinals join the championship match;
+   the third-place match in the medal column stands apart. */
+.wc-round-column:not(:last-child) .wc-bracket-match::after{
   content:""; position:absolute; left:100%; width:calc(var(--wc-column-gap, 32px) / 2);
   height:calc(var(--wc-match-height, 64px) / 2 + var(--wc-round-gap, 8px));
   border:0 solid var(--line-strong); border-right-width:1px; pointer-events:none;
 }
-.wc-round-column:not(:nth-last-child(-n+2)) .wc-bracket-match:nth-child(odd)::after{ top:calc(100% - var(--wc-match-height, 64px) / 2); border-top-width:1px; }
-.wc-round-column:not(:nth-last-child(-n+2)) .wc-bracket-match:nth-child(even)::after{ bottom:calc(var(--wc-match-height, 64px) / 2); border-bottom-width:1px; }
+.wc-round-column:not(:last-child) .wc-bracket-match:nth-child(odd)::after{ top:calc(100% - var(--wc-match-height, 64px) / 2); border-top-width:1px; }
+.wc-round-column:not(:last-child) .wc-bracket-match:nth-child(even)::after{ bottom:calc(var(--wc-match-height, 64px) / 2); border-bottom-width:1px; }
 /* 2024 opened with a Round of 24 that feeds the Round of 16 one match to one: straight connectors. */
 .wc-bracket-grid[data-year="2024"] .wc-round-column:first-child .wc-bracket-match::after{
   top:auto; bottom:calc(var(--wc-match-height, 64px) / 2); height:0; border-width:1px 0 0;
 }
-.wc-round-column:not(:first-child):not(:last-child) .wc-bracket-match::before{
+.wc-round-column:not(:first-child):not(:last-child) .wc-bracket-match::before,
+.wc-round-column:last-child .wc-bracket-match.is-final::before{
   content:""; position:absolute; right:100%; bottom:calc(var(--wc-match-height, 64px) / 2); width:calc(var(--wc-column-gap, 32px) / 2);
   border-top:1px solid var(--line-strong); pointer-events:none;
 }
@@ -75,6 +84,9 @@
 .games-card{ padding:12px 16px 16px; }
 .games-grid{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; }
 .group-game-column{ display:grid; gap:8px; align-content:start; min-width:0; }
+/* Like a bracket card, a game has a fixed height so its flags can fill each row. */
+.group-game{ display:flex; flex-direction:column; height:64px; }
+.group-game .wc-match-row{ flex:1 1 0; min-height:0; }
 .group-round-label{ margin:0 0 2px; color:var(--text-3); font-size:11px; font-weight:600; letter-spacing:.08em; text-align:center; text-transform:uppercase; }
 
 @media (max-width:560px){

@@ -12,7 +12,8 @@ export const HOMEPAGE_SECTIONS = Object.freeze([
   { key:"noptational", label:"The Noptational", kind:"tournament", color:"var(--c-noptational,#9b9fe8)", publicPath:"/noptational.html" },
   { key:"championship", label:"World Championship", kind:"tournament", color:"var(--c-championship,#9cdb84)", publicPath:"/championship.html" },
   { key:"masters", label:"World Golf Masters", kind:"tournament", color:"var(--c-masters,#e5bd6c)", publicPath:"/masters.html" },
-  { key:"worldcup", label:"World Cup", kind:"tournament", color:"var(--c-worldcup,#79a7f2)", publicPath:"/worldcup.html" },
+  { key:"worldcup", label:"World Cup", kind:"tournament", color:"var(--c-worldcup,#5cabd8)", publicPath:"/worldcup.html",
+    logo:{ src:"/logos/world-cup-2026.svg", width:1342, height:654 } },
 ]);
 
 // The homepage until an admin changes it.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
 
-import { createProductionRelay, isOwnerUser, productionViewPath } from "./production-view.mjs";
+import { createProductionRelay, isOwnerUser, ownerCallbackLocation, ownerNextCookie, productionViewPath } from "./production-view.mjs";
 
 const key = "sb_publishable_example-key";
 
@@ -231,7 +231,10 @@ test("Discord sign-in is sent to production and must return to this server", asy
   const challenge = "A".repeat(43);
   const response = await fetch(`${base}/auth/v1/authorize?provider=discord&redirect_to=${back}&code_challenge=${challenge}&code_challenge_method=s256`, { redirect: "manual" });
   assert.equal(response.status, 302);
-  assert.equal(response.headers.get("location"), `https://example.supabase.co/auth/v1/authorize?provider=discord&redirect_to=${back}&code_challenge=${challenge}&code_challenge_method=s256`);
+  // Production Auth matches redirect URLs with their query, so it is sent the bare callback; `next` waits in a cookie.
+  const bare = encodeURIComponent(`${origin}/auth/callback`);
+  assert.equal(response.headers.get("location"), `https://example.supabase.co/auth/v1/authorize?provider=discord&redirect_to=${bare}&code_challenge=${challenge}&code_challenge_method=s256`);
+  assert.equal(response.headers.get("set-cookie"), `${ownerNextCookie}=%2Fadmin%2F; Path=/auth/callback; Max-Age=900; HttpOnly; SameSite=Lax`);
   for (const query of [
     `provider=discord&redirect_to=${back}`,
     `provider=discord&redirect_to=${back}&code_challenge=short&code_challenge_method=s256`,
@@ -325,4 +328,21 @@ test("the owner's profile and sign-out are relayed", async (t) => {
   const logout = await fetch(`${base}/auth/v1/logout?scope=global`, { method: "POST", headers: { apikey: key, Authorization: `Bearer ${ownerToken}` } });
   assert.equal(logout.status, 204);
   assert.equal(upstreamCalls.at(-1).url, "https://example.supabase.co/auth/v1/logout?scope=global");
+});
+
+test("a returning sign-in gets its stored page back on the callback address", () => {
+  const cookie = `other=1; ${ownerNextCookie}=%2Fworldcup.html%3Fyear%3D2026`;
+  const back = ownerCallbackLocation(new URL("http://127.0.0.1:8082/auth/callback?code=abc"), cookie);
+  assert.equal(back.location, "/auth/callback?code=abc&next=%2Fworldcup.html%3Fyear%3D2026");
+  assert.match(back.clearCookie, new RegExp(`^${ownerNextCookie}=; Path=/auth/callback; Max-Age=0`));
+  assert.equal(ownerCallbackLocation(new URL("http://127.0.0.1:8082/auth/callback?error=access_denied"), cookie).location,
+    "/auth/callback?error=access_denied&next=%2Fworldcup.html%3Fyear%3D2026");
+  // Left alone: a callback that already has its page, one with no result, other paths, and unsafe stored paths.
+  assert.equal(ownerCallbackLocation(new URL("http://127.0.0.1:8082/auth/callback?code=abc&next=/admin/"), cookie), null);
+  assert.equal(ownerCallbackLocation(new URL("http://127.0.0.1:8082/auth/callback"), cookie), null);
+  assert.equal(ownerCallbackLocation(new URL("http://127.0.0.1:8082/index.html?code=abc"), cookie), null);
+  assert.equal(ownerCallbackLocation(new URL("http://127.0.0.1:8082/auth/callback?code=abc"), ""), null);
+  for (const unsafe of ["%2F%2Fevil.example", "https%3A%2F%2Fevil.example", "%2F%5Cevil.example", "%E0%A4%A"]) {
+    assert.equal(ownerCallbackLocation(new URL("http://127.0.0.1:8082/auth/callback?code=abc"), `${ownerNextCookie}=${unsafe}`), null, unsafe);
+  }
 });

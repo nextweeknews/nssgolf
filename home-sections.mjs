@@ -11,7 +11,7 @@ import { noptationalLeaders, noptationalRows } from "./noptational-results.mjs";
 import { loadHomepageConfiguration, loadHomepageSections, readSavedHomepageSections } from "./homepage-configuration.mjs?v=5a5dad953a1b";
 // The same specifier as the inline script in index.html, so the page loads one copy of the module.
 import { readPublishedWorldCup } from "./published-worldcup.mjs?v=206cbd9712d8";
-import { worldCupBracketHtml, worldCupChampion, worldCupGroupTableHtml, worldCupQualifiedTeamKeys, worldCupTeamLabelHtml } from "./worldcup-stages.mjs?v=303b542c5b33";
+import { worldCupBracketHtml, worldCupChampion, worldCupGroupTableHtml, worldCupQualifiedTeamKeys, worldCupTeamLabelHtml } from "./worldcup-stages.mjs?v=d480b64599ac";
 
 const LEAGUE_BANDS = { ranked:"ranked-league", proleague:"shotgun-pro-league", superleague:"super-league" };
 const bandId = key => LEAGUE_BANDS[key] || `tournament-${key}`;
@@ -182,7 +182,11 @@ function tournamentBand(key) {
   band.dataset.homepageSection = key;
   band.style.setProperty("--theme", section.color);
   band.setAttribute("aria-labelledby", `${band.id}-title`);
-  band.innerHTML = `<header class="league-preview-header"><div class="league-preview-title"><h2 class="tournament-title" id="${band.id}-title">${escapeHtml(section.label)}</h2><span class="league-season tournament-edition"></span></div><a class="league-more">Full results <span aria-hidden="true">↗</span></a></header><div class="tournament-summary" aria-live="polite"><div class="tournament-loading skeleton" aria-label="Loading ${escapeHtml(section.label)}"></div></div>`;
+  // A tournament with its own artwork shows it in place of the text title.
+  const title = section.logo
+    ? `<img class="league-header-logo" src="${escapeHtml(section.logo.src)}" alt="${escapeHtml(section.label)}" width="${section.logo.width}" height="${section.logo.height}">`
+    : escapeHtml(section.label);
+  band.innerHTML = `<header class="league-preview-header"><div class="league-preview-title"><h2 class="tournament-title" id="${band.id}-title">${title}</h2><span class="league-season tournament-edition"></span></div><a class="league-more">Full results <span aria-hidden="true">↗</span></a></header><div class="tournament-summary" aria-live="polite"><div class="tournament-loading skeleton" aria-label="Loading ${escapeHtml(section.label)}"></div></div>`;
   void fillTournamentBand(band, key);
   return band;
 }

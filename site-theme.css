@@ -18,7 +18,7 @@
   --c-ranked:#38b6ff;--c-resort:#ff5249;--c-nss:#0c9ec9;--c-pro:#229a4c;--c-super:#a98bf0;--c-gpi:#4ade80;--c-records:#2dd4bf;
   --resort-from:#ff3940;--resort-to:#ff6c53;--nss-from:#0281c9;--nss-to:#16bac9;
   /* Events take the colours they carry in the sidebar. */
-  --c-worldopen:#62ca9f;--c-lightning:#e2d76d;--c-noptational:#9b9fe8;--c-championship:#9cdb84;--c-masters:#e5bd6c;--c-worldcup:#79a7f2;
+  --c-worldopen:#62ca9f;--c-lightning:#e2d76d;--c-noptational:#9b9fe8;--c-championship:#9cdb84;--c-masters:#e5bd6c;--c-worldcup:#5cabd8;--c-worldcup-2:#8edfa2;
   --c-neutral:#7f93b3;
   /* Standings zones. */
   --zone-gold:var(--gold);--zone-green:#2fb36b;--zone-blue:#3b8fe0;--zone-orange:#e08a2f;--zone-red:#d94a4a;
@@ -44,7 +44,8 @@ html:has(body.site-page){background:#0d1320}
 .site-page[data-theme="noptational"]{--theme:var(--c-noptational)}
 .site-page[data-theme="championship"]{--theme:var(--c-championship)}
 .site-page[data-theme="masters"]{--theme:var(--c-masters)}
-.site-page[data-theme="worldcup"]{--theme:var(--c-worldcup)}
+/* The World Cup wears its 2026 logo: blue into green, with green marking the teams that qualified. */
+.site-page[data-theme="worldcup"]{--theme:var(--c-worldcup);--theme-2:var(--c-worldcup-2);--qualifier:var(--c-worldcup-2)}
 
 /* ---------- Page chrome ---------- */
 .site-page .topbar{position:sticky;top:0;z-index:30;background:var(--chrome);border-bottom:1px solid var(--line);-webkit-backdrop-filter:none;backdrop-filter:none}
@@ -68,6 +69,9 @@ body.site-page:has(.topbar)>main,.site-main{display:block;width:auto;max-width:n
 .site-banner-logo[data-logo="ranked"]{height:84px;margin:-16px -8px -16px -1px}
 .site-banner-logo[data-logo="pro"]{height:82px;margin:-15px -9px -15px -1px}
 .site-banner-logo[data-logo="super"]{height:102px;margin:-25px -17px -25px -1px}
+.site-banner-logo[data-logo="worldcup"]{height:60px;margin:-4px 0}
+/* A two-colour theme runs its banner from the first colour into the second. */
+.site-page[data-theme="worldcup"] .site-banner{background:var(--banner-art,none) right center/cover no-repeat,linear-gradient(90deg,color-mix(in srgb,var(--theme) 30%,#070b14),color-mix(in srgb,var(--theme-2) 12%,#070b14) 70%);border-image:linear-gradient(90deg,var(--theme),var(--theme-2)) 1}
 /* Pages without artwork use a text wordmark, lightly tinted with the page colour. */
 .site-banner-title{margin:0;color:color-mix(in srgb,var(--theme) 22%,#fff);font-size:24px;font-weight:900;letter-spacing:.04em;line-height:1.05;text-transform:uppercase}
 .site-banner-kicker{display:block;margin:0 0 4px;color:var(--theme);font-size:11px;font-weight:800;letter-spacing:.14em;line-height:1;text-transform:uppercase}
@@ -196,6 +200,7 @@ textarea.site-input{padding:10px 12px;line-height:1.5}
   .site-banner-logo[data-logo="ranked"]{height:71px;margin:-14px -7px -13px -1px}
   .site-banner-logo[data-logo="pro"]{height:70px;margin:-13px -8px -13px -1px}
   .site-banner-logo[data-logo="super"]{height:86px;margin:-21px -14px -21px -1px}
+  .site-banner-logo[data-logo="worldcup"]{height:50px;margin:-3px 0}
   .site-banner-title{font-size:19px}
   :is(.site-tabs,.superleague-tabs-list,.worldcup-tabs-list,.nopt-tabs-list){padding:0 calc(var(--band-pad-x) - 8px)}
   :is(.site-tab,.superleague-tabs-trigger,.worldcup-tabs-trigger,.nopt-tabs-trigger){min-height:42px;padding:0 10px;font-size:12px}

@@ -14,6 +14,43 @@
 
 export const productionViewPath = "/__local/production";
 
+// Production Auth matches its allowed redirect URLs against the whole address, query included, so the
+// owner view always returns to the bare callback and carries the page's `next` path in this cookie;
+// the owner server puts it back on the callback address (`ownerCallbackLocation`).
+export const ownerNextCookie = "nssgolf_owner_next";
+const ownerNextMaxAge = 15 * 60;
+
+const safeNextPath = value => typeof value === "string" && /^\/(?![\/\\])/.test(value) && value.length <= 512;
+
+function readCookie(header, name) {
+  for (const part of String(header ?? "").split(";")) {
+    const [key, ...rest] = part.trim().split("=");
+    if (key === name) {
+      try {
+        return decodeURIComponent(rest.join("="));
+      } catch {
+        return "";
+      }
+    }
+  }
+  return "";
+}
+
+// Where a returning sign-in should go instead, with the cookie that clears the stored path; null to
+// serve the callback page as it is.
+export function ownerCallbackLocation(url, cookieHeader) {
+  if (!/^\/auth\/callback\/?$/.test(url.pathname) || url.searchParams.has("next")) return null;
+  if (!url.searchParams.has("code") && !url.searchParams.has("error")) return null;
+  const next = readCookie(cookieHeader, ownerNextCookie);
+  if (!safeNextPath(next)) return null;
+  const location = new URL(url);
+  location.searchParams.set("next", next);
+  return {
+    location: `${location.pathname}${location.search}${location.hash}`,
+    clearCookie: `${ownerNextCookie}=; Path=/auth/callback; Max-Age=0; HttpOnly; SameSite=Lax`,
+  };
+}
+
 const maxBodyBytes = 64 * 1024;
 const dataPath = /^\/rest\/v1\/(?:rpc\/)?[A-Za-z_]\w*$/;
 // The public URL of an uploaded team logo: `<team id>/<uuid>.png` in the `team-logos` bucket.
@@ -126,10 +163,15 @@ export function createProductionRelay({ upstream, fetchUpstream = fetch, ownerDi
         return;
       }
       const target = new URL("/auth/v1/authorize", origin);
-      target.search = new URLSearchParams({ provider: "discord", redirect_to: back.href,
+      target.search = new URLSearchParams({ provider: "discord", redirect_to: `${back.origin}/auth/callback`,
         code_challenge: challenge, code_challenge_method: "s256" }).toString();
       if (query.has("scopes")) target.searchParams.set("scopes", query.get("scopes"));
-      response.writeHead(302, { "Cache-Control": "no-store", Location: target.toString() });
+      const next = back.searchParams.get("next");
+      const headers = { "Cache-Control": "no-store", Location: target.toString() };
+      headers["Set-Cookie"] = safeNextPath(next)
+        ? `${ownerNextCookie}=${encodeURIComponent(next)}; Path=/auth/callback; Max-Age=${ownerNextMaxAge}; HttpOnly; SameSite=Lax`
+        : `${ownerNextCookie}=; Path=/auth/callback; Max-Age=0; HttpOnly; SameSite=Lax`;
+      response.writeHead(302, headers);
       response.end();
       return;
     }

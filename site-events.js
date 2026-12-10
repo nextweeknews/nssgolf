@@ -106,13 +106,13 @@ export function mountEventsSidebar({ proSeason, proStage, rankedSeason, resortSe
     ["World Championship", "JUL", "/championship.html", "#9cdb84"],
     ["World Golf Masters", "AUG", "/masters.html", "#e5bd6c"],
     ["Super League S7", "SEP", "/superleague/index.html?season=7&page=season", "#bca1f1"],
-    ["World Cup", "NOV", "/worldcup.html?year=2026", "#79a7f2"],
+    ["World Cup", "NOV", "/worldcup.html?year=2026", "#5cabd8"],
   ];
   const yearSelect = sidebar.querySelector("select");
   const requestedYear = new URLSearchParams(location.search).get("year");
   if (["2024", "2025"].includes(requestedYear)) yearSelect.value = requestedYear;
   function renderEvents() {
-    const rows = yearSelect.value === "2026" ? tournaments : [["World Cup", "NOV", `/worldcup.html?year=${yearSelect.value}`, "#79a7f2"]];
+    const rows = yearSelect.value === "2026" ? tournaments : [["World Cup", "NOV", `/worldcup.html?year=${yearSelect.value}`, "#5cabd8"]];
     sidebar.querySelector(".events-tournaments").replaceChildren(...rows.map(row => linkRow(row, true)));
   }
   yearSelect.addEventListener("change", renderEvents);

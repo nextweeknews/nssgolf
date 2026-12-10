@@ -47,6 +47,10 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 #ranked-league .league-header-logo{height:84px;margin:-16px -8px -16px -1px}
 /* The Pro League artwork carries ~18% glow padding above and below the shield and wordmark. */
 #shotgun-pro-league .league-header-logo{height:82px;margin:-15px -9px -15px -1px}
+/* The World Cup band wears its 2026 logo: blue into green, with green marking the teams that qualified. */
+#tournament-worldcup{--theme-2:var(--c-worldcup-2,#8edfa2)}
+#tournament-worldcup .league-preview-header{background:linear-gradient(90deg,color-mix(in srgb,var(--theme) 30%,#070b14),color-mix(in srgb,var(--theme-2) 12%,#070b14) 70%);border-image:linear-gradient(90deg,var(--theme),var(--theme-2)) 1}
+#tournament-worldcup .league-header-logo{height:60px;margin:-4px 0}
 
 .league-season{grid-column:2;justify-self:center;padding:0;background:none;color:#fff;font-size:24px;font-weight:800;line-height:1.1;letter-spacing:.06em;text-align:center;text-transform:uppercase;white-space:nowrap}
 .league-more,.teamup-credit,.league-dashboard .view-rankings{display:inline-flex;align-items:center;gap:6px;padding:6px 0;background:none;border:0;color:var(--text);font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
@@ -154,7 +158,7 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 .league-dashboard .podium-place-suffix{font-size:.8em;font-weight:1000}
 .league-dashboard .podium-elo,.league-dashboard .podium-player[data-rank="1"] .podium-elo{font-size:20px;font-weight:800;font-style:normal;letter-spacing:-.01em;line-height:1.1;color:var(--text)}
 .league-dashboard .podium-player[data-rank="1"] .podium-elo{font-size:24px}
-.league-dashboard .podium-rate{font-size:11px;font-weight:500}
+.league-dashboard .podium-rate{font-size:12px;font-weight:600}
 
 .league-dashboard .ranking-preview-body{padding:0}
 .league-dashboard .ranking-preview-body>p{margin:0;padding:20px 16px}
@@ -303,7 +307,7 @@ html:has(body.home-dashboard-page){background:var(--bg)}
    The stage an admin chose (home-sections.mjs), in the World Cup page's markup and styles
    (/worldcup-stages.css): every group's table, or the whole knockout bracket with shorter cards. Both
    fit the band's width; on a narrow screen the groups and the bracket scroll sideways. */
-.wc-home-groups{--qualifier:var(--theme);display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--grid-gap)}
+.wc-home-groups{--qualifier:var(--theme-2,var(--theme));display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--grid-gap)}
 .wc-home-groups tr.is-qualified .wc-team-label-text{color:var(--qualifier)}
 .wc-home-groups .group-title{padding:11px 14px;font-size:12px}
 .league-dashboard .wc-home-groups .standings-table :is(th,td):first-child{width:46%;padding-left:14px;text-align:left}
@@ -311,7 +315,9 @@ html:has(body.home-dashboard-page){background:var(--bg)}
 .league-dashboard .wc-home-groups .standings-table td:first-child{font-weight:700}
 .wc-home-bracket{--wc-round-column-width:minmax(0,1fr);--wc-column-gap:24px}
 .wc-home-bracket .wc-bracket-grid{width:100%}
-.wc-home-bracket .wc-match-row{gap:6px;padding:0 8px;font-size:12px}
+.wc-home-bracket .wc-match-row{gap:6px;padding:0 8px 0 0;font-size:12px}
+.wc-home-bracket .wc-match-row .wc-team-label{gap:8px}
+.wc-home-bracket .wc-match-row .wc-team-label-text:first-child{padding-left:8px}
 @container (max-width:720px){
   .wc-home-groups{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:min(320px,86%);overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent;-webkit-overflow-scrolling:touch}
   .wc-home-groups>.group-card{scroll-snap-align:start}
@@ -449,6 +455,7 @@ html:has(body.home-dashboard-page){background:var(--bg)}
   #super-league .league-header-logo{height:86px;margin:-21px -14px -21px -1px}
   #ranked-league .league-header-logo{height:71px;margin:-14px -7px -13px -1px}
   #shotgun-pro-league .league-header-logo{height:70px;margin:-13px -8px -13px -1px}
+  #tournament-worldcup .league-header-logo{height:50px;margin:-3px 0}
   .league-more,.teamup-credit{font-size:12px}
   .ranked-preview-grid,.shotgun-preview-grid,.super-preview-grid{grid-template-columns:minmax(0,1fr)}
   .ranked-preview-grid{grid-template-rows:none;row-gap:0}

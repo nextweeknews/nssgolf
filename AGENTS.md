@@ -6,10 +6,29 @@ These rules apply to the entire repository. `main` is the production source. Dev
 
 - Never commit or push directly to `main`. Fetch `origin`, branch from the current `origin/main`, and merge only through a reviewed pull request.
 - Never merge, deploy, dispatch a production workflow, or perform another remote write unless the user explicitly approves the complete production release in the current task. Implementation or local-testing permission is not release permission.
-- Before editing, inspect the current branch and `git status`. Preserve unrelated user changes and keep each branch and PR limited to one requested scope.
+- Before editing, inspect the current branch and `git status`. Preserve unrelated user changes. All in-progress work goes on the single working branch described below.
 - The Supabase Dashboard, Supabase MCP, browser automation, and remote SQL editors are read-only inspection tools. Production SQL changes are deployed only from committed migrations with the local Supabase CLI.
 - Never expose or copy credentials. Before reporting missing GitHub or Supabase authentication, run `gh auth status`, or `supabase --help` followed by `supabase projects list`, so the native CLI can use macOS Keychain. If the sandbox blocks the check, request permission and retry before asking the user to authenticate.
 - Never run a bot, scanner, replay, import, or synchronization command against production merely to validate code. Use unit tests and the synthetic local environment unless the release scope explicitly requires the production operation.
+
+## One working branch, two preview ports
+
+These rules exist so the previews always show exactly what will ship and no effort goes into sorting out branches and ports.
+
+- **One working branch at a time.** Everything the user is building and reviewing lives on one working branch in one checkout. A new request made while that branch is open is added to it; do not start another branch or worktree for it unless the user explicitly asks for a separate branch. Never make changes on several branches and then preview only one of them.
+- **Finding the working branch.** It is the checkout the preview servers serve: `curl -s http://127.0.0.1:8082/__local/server` (or port `8080`) reports `{"mode","root"}`. If nothing serves the ports, or they serve a checkout whose branch is already merged, start a new working branch from current `origin/main` (step 1 of the promotion workflow) and make it the working branch.
+- **Port roles.** Each port has one job and always serves the working branch:
+
+  | Port | Command | Data and sign-in | Use it to |
+  | --- | --- | --- | --- |
+  | `8080` | `npm run dev` | Local Supabase stack with synthetic data and the synthetic admin/player (`/__local/login`) | Test migrations, RLS, admin and editing flows, and cosmetic changes against simulated data |
+  | `8082` | `npm run dev:owner` | Production's current data, read-only, plus one real login: the owner's Discord account | See exactly how the site will look in production with the working branch's cosmetic changes |
+
+  `8081` (`npm run dev:live`, anonymous production data) is not part of this workflow; start it only when the user asks for it.
+- **Serve the working branch.** Start each mode from the working branch's checkout, or with `-- --root <working checkout>`. Never start a mode on another port, run a copy of the dev script, or use a launch configuration that pins another checkout. After changing files, reload the page; restart a mode only when its server script changed. If `8080` or `8082` is held by a server you did not start, ask the user before stopping it.
+- **Use `127.0.0.1`, not `localhost`.** The owner server redirects any other host to `http://127.0.0.1:8082`, because the browser's session and production Auth's return address both live there.
+- **Owner login on `8082`.** The server needs `NSSGOLF_DEV_OWNER_DISCORD_ID` (the owner's numeric Discord ID) in its environment: keep it in the shell profile, or take it from the `nssgolf-owner` entry of the main checkout's untracked `.claude/launch.json`. Never commit it. Production Auth (Dashboard → Authentication → URL Configuration, a setting the user manages) must allow `http://127.0.0.1:8082/auth/callback` or `http://127.0.0.1:8082/**`. Production matches allowed URLs against the whole address, query included, so the relay always sends production the bare callback and keeps the page's `next` path in a short-lived cookie that the owner server puts back. If owner login fails, check in this order: the server's `root` is the working branch, the page was opened on `127.0.0.1:8082`, the owner ID is set, then ask the user to confirm the production redirect entry.
+- **Finishing a change.** Leave `8082` (and `8080` when the database or admin behavior changed) running on the working branch, and give the user the exact URLs to check.
 
 ## Sources of truth
 
@@ -27,7 +46,7 @@ These rules apply to the entire repository. `main` is the production source. Dev
 
 ## Local testing environment
 
-- The project uses Supabase project ID `nssgolf`, Docker network `nssgolf-local`, ports `54520`-`54529`, and fixed site ports: `8080` for `npm run dev`, `8081` for `npm run dev:live`, and `8082` for `npm run dev:owner`. Do not reuse another repository's project ID, network, ports, or containers. Never start a mode on another port or copy the dev script to change its port; to preview a different worktree, restart that mode with `-- --root <checkout>`. If the port is held by a server you did not start, ask the user before stopping it.
+- The project uses Supabase project ID `nssgolf`, Docker network `nssgolf-local`, ports `54520`-`54529`, and fixed site ports: `8080` for `npm run dev`, `8081` for `npm run dev:live`, and `8082` for `npm run dev:owner`. Do not reuse another repository's project ID, network, ports, or containers. Never start a mode on another port or copy the dev script to change its port. Which checkout `8080` and `8082` serve is set by "One working branch, two preview ports" above; to serve the working branch from another checkout, restart that mode with `-- --root <checkout>`. If the port is held by a server you did not start, ask the user before stopping it.
 - `npm run dev:reset` starts the project-scoped stack, replays every migration, loads synthetic fixtures, creates synthetic admin/player Auth users, attaches canonical Discord identities, and verifies fixture coverage.
 - `npm run dev` serves the current branch with local Supabase authentication and edits. Public homepage data and season configuration may read production through the anonymous, GET/HEAD-only public-data client. Public sheet reads go through the local server's GET-only `/__local/sheet` relay to the `small-mud-2771` Worker's anonymous read route. Use `NSSGOLF_DEV_PUBLIC_DATA=local npm run dev` for fixture-only public data. Never route Auth, membership checks, RPCs, or writes through the public-data client. Open `http://127.0.0.1:8080/__local/login` to enter as the synthetic admin or player. The login helper is generated by the local server and is not a deployable website asset.
 - `npm run dev:live` serves the current branch at `http://127.0.0.1:8081` with production's public data, read through the local server's anonymous, GET/HEAD-only relay. It has no sign-in and writes nothing. Its only Storage read is an uploaded Pro League team logo (`/storage/v1/object/public/team-logos/<team id>/<uuid>.png`), fetched anonymously; pages see `readOnly: true` in their config and open team dialogs view-only. Never route Auth, session tokens, or write methods through that relay.
@@ -39,7 +58,7 @@ These rules apply to the entire repository. `main` is the production source. Dev
 ## Local development to production promotion
 
 1. **Start from production and branch before editing.** Inspect the worktree, fetch `origin`, and create a short-lived `codex/<scope>` branch from current `origin/main`. There is no long-lived development branch.
-2. **Develop locally.** Use `npm run dev:reset` when data, Auth, RLS, migrations, or admin behavior matters; use `npm run dev` for browser acceptance. Leave an intentionally started user-testing server running unless the user asks to stop it or it fails.
+2. **Develop locally on the working branch.** Use `npm run dev:reset` when data, Auth, RLS, migrations, or admin behavior matters, and check those on `8080`. Check how the site looks with production data on `8082`. Leave both running on the working branch unless the user asks to stop them or they fail.
 3. **Classify the diff.** Application/assets/content only release through Pages. Database changes require a new forward migration. Discord data-shape or role-authorization changes may require the member scan. `worker/` changes require a Worker deployment. The Fly app is the long-running Discord global-ranks bot, so deploy it only when its bot, package, or container source changed. Ranking-data jobs may require the Internal Ranked workflow only when explicitly included.
 4. **Validate locally.** Run `npm test`, `npm run build`, and affected browser checks. For Supabase-related changes also run `npm run dev:reset`, `npm run dev:check`, and `npm run dev:smoke`. Review `git diff --check` and the complete diff against `origin/main`.
 5. **Promote through a PR.** Commit only the scoped files, push the feature branch, and open a PR to `main`. Require green `Application checks` and `Supabase migration checks`, a conflict-free exact head, primary review, and the native `/review` below.
